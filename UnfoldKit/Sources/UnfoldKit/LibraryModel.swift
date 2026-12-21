@@ -156,10 +156,20 @@ public final class SignInModel {
         case failed(String)
     }
 
+    /// What the address field shows while the person types: nothing yet, a check under way, the
+    /// server found (with its version), or what is wrong with it.
+    public enum ServerCheck: Equatable {
+        case none
+        case checking
+        case ready(String)
+        case problem(String)
+    }
+
     public var address = ""
     public var username = ""
     public var password = ""
     public private(set) var state = State.editing
+    public private(set) var serverCheck = ServerCheck.none
 
     private let transport: any HTTPTransport
 
@@ -172,10 +182,25 @@ public final class SignInModel {
             && !username.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty
     }
 
-    /// Shown under the address when it would go over plain http.
-    public var unencryptedWarning: String? {
-        guard let parsed = try? ServerAddress(parsing: address), !parsed.isEncrypted else { return nil }
-        return "This connection isn't encrypted."
+    /// Looks up the typed address as the person types (the view waits for a pause first). A
+    /// result for an address they have since changed is dropped.
+    public func checkServer() async {
+        let typed = address
+        guard !typed.trimmingCharacters(in: .whitespaces).isEmpty else {
+            serverCheck = .none
+            return
+        }
+        let result: ServerCheck
+        do {
+            let server = try ServerAddress(parsing: typed)
+            serverCheck = .checking
+            result = .ready(try await ABSClient.status(of: server, transport: transport).serverVersion ?? "")
+        } catch ABSError.offline {
+            result = .problem("Can't reach this server.")
+        } catch {
+            result = .problem(Self.message(for: error))
+        }
+        if address == typed { serverCheck = result }
     }
 
     /// Checks the server, signs in, and returns the credentials to keep. Nil when it failed.

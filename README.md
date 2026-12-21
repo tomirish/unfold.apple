@@ -9,8 +9,8 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 ## What works today (slice 1)
 
-- Sign in to any Audiobookshelf 2.26 or later with a username and password. https for servers on
-  the internet; plain http only for names on your home network.
+- Sign in to any Audiobookshelf 2.26 or later with a username and password, over https only (the
+  home network too).
 - Your library: Continue Listening, every book, search, and a library switcher when you have more
   than one.
 - A book's page, and playing it from where you left off, with lock-screen and headphone controls

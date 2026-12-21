@@ -26,8 +26,8 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
 
 ## Rules the code keeps
 
-- https for internet names; plain http only for home-network names (`NSAllowsLocalNetworking`).
-  No self-signed certificates.
+- https everywhere, the home network included (Tom, 2026-12-21): http is refused when typed and
+  when read back from the Keychain. No self-signed certificates.
 - Credentials in one Keychain item, this device only, readable after first unlock. The password is
   never stored.
 - Audio streams from the token-free public session route; no token in any URL or log.

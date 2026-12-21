@@ -134,6 +134,29 @@ struct SignInModelTests {
         #expect(model.password.isEmpty)
     }
 
+    @Test func checksTheServerAsItIsTyped() async {
+        let model = SignInModel(transport: FakeTransport.routes(["/status": (200, "status")]))
+        await model.checkServer()
+        #expect(model.serverCheck == .none)
+        model.address = "books.example.com"
+        await model.checkServer()
+        #expect(model.serverCheck == .ready("2.39.0"))
+        model.address = "http://books.example.com"
+        await model.checkServer()
+        #expect(model.serverCheck == .problem("Unfold needs an https address."))
+    }
+
+    @Test func saysWhenTheServerIsntAudiobookshelfOrCantBeReached() async {
+        let notABS = SignInModel(transport: FakeTransport { _ in HTTPResponse(status: 404, body: Data()) })
+        notABS.address = "example.com"
+        await notABS.checkServer()
+        #expect(notABS.serverCheck == .problem("That isn't an Audiobookshelf server."))
+        let away = SignInModel(transport: FakeTransport { _ in throw ABSError.offline })
+        away.address = "books.example.com"
+        await away.checkServer()
+        #expect(away.serverCheck == .problem("Can't reach this server."))
+    }
+
     @Test func showsPlainWordsForEachError() async {
         let model = SignInModel(transport: FakeTransport.routes(["/status": (200, "status"), "/login": (401, "")]))
         model.address = "books.example.com"
@@ -143,17 +166,10 @@ struct SignInModelTests {
         #expect(model.state == .failed("Wrong username or password."))
         model.address = "http://books.example.com"
         _ = await model.signIn()
-        #expect(model.state == .failed("Use https for a server on the internet."))
+        #expect(model.state == .failed("Unfold needs an https address."))
         #expect(SignInModel.message(for: ABSError.serverTooOld("2.19.4")) == "This server runs Audiobookshelf 2.19.4. Unfold needs 2.26.0 or later.")
     }
 
-    @Test func warnsWhenTheConnectionIsNotEncrypted() {
-        let model = SignInModel(transport: FakeTransport { _ in HTTPResponse(status: 500, body: Data()) })
-        model.address = "http://nas.local:13378"
-        #expect(model.unencryptedWarning == "This connection isn't encrypted.")
-        model.address = "books.example.com"
-        #expect(model.unencryptedWarning == nil)
-    }
 }
 
 struct FixtureHygieneTests {

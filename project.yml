@@ -36,9 +36,7 @@ targets:
                 UISceneClassName: CPTemplateApplicationScene
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
         ITSAppUsesNonExemptEncryption: false
-        NSLocalNetworkUsageDescription: Unfold connects to your Audiobookshelf server on your home network.
-        NSAppTransportSecurity:
-          NSAllowsLocalNetworking: true
+        NSLocalNetworkUsageDescription: Unfold connects to your Audiobookshelf server when it is on your home network.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

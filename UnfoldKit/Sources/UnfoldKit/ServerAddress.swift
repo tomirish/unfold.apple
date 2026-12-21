@@ -4,19 +4,17 @@ import Foundation
 public enum AddressError: Error, Equatable, Sendable {
     case empty
     case invalid
-    case unsupportedScheme
-    case plainHTTPOnInternet
+    case notHTTPS
 }
 
 /// An Audiobookshelf server's address, as the person typed it, made safe to use.
 ///
-/// No scheme means https. Plain http is allowed only for names on the home network
-/// (localhost, `.local`, a bare name, a private IP), which is all `NSAllowsLocalNetworking`
-/// permits. A path is kept, because Audiobookshelf can run under a base path.
+/// Always https: no scheme means https, and http is refused, on the home network too, so a
+/// password or a token never crosses any network in the clear. A path is kept, because
+/// Audiobookshelf can run under a base path.
 public struct ServerAddress: Codable, Hashable, Sendable {
     public let url: URL
 
-    public var isEncrypted: Bool { url.scheme == "https" }
     public var host: String { url.host() ?? "" }
 
     public init(parsing text: String) throws(AddressError) {
@@ -27,8 +25,7 @@ public struct ServerAddress: Codable, Hashable, Sendable {
               let scheme = parts.scheme?.lowercased(),
               let host = parts.host, !host.isEmpty
         else { throw .invalid }
-        guard scheme == "https" || scheme == "http" else { throw .unsupportedScheme }
-        if scheme == "http", !Self.isLocal(host) { throw .plainHTTPOnInternet }
+        guard scheme == "https" else { throw .notHTTPS }
         parts.scheme = scheme
         parts.query = nil
         parts.fragment = nil
@@ -36,6 +33,18 @@ public struct ServerAddress: Codable, Hashable, Sendable {
         parts.password = nil
         if !parts.path.hasSuffix("/") { parts.path += "/" }
         guard let url = parts.url else { throw .invalid }
+        self.url = url
+    }
+
+    enum CodingKeys: String, CodingKey { case url }
+
+    /// A saved address is checked again, so nothing stored can bring back plain http.
+    public init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let url = try container.decode(URL.self, forKey: .url)
+        guard url.scheme == "https", url.host() != nil else {
+            throw DecodingError.dataCorruptedError(forKey: .url, in: container, debugDescription: "Not an https address")
+        }
         self.url = url
     }
 
@@ -48,33 +57,6 @@ public struct ServerAddress: Codable, Hashable, Sendable {
         parts.queryItems = query
         return parts.url ?? joined
     }
-
-    /// True for names that can only be on the home network.
-    public static func isLocal(_ rawHost: String) -> Bool {
-        let host = rawHost.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]"))
-        if host == "localhost" || host.hasSuffix(".local") { return true }
-        if host.contains(":") { return isLocalIPv6(host) }
-        let octets = host.split(separator: ".", omittingEmptySubsequences: false).map { Int($0) }
-        if octets.count == 4, octets.allSatisfy({ $0 != nil && (0...255).contains($0!) }) {
-            let a = octets[0]!, b = octets[1]!
-            switch a {
-            case 10, 127: return true
-            case 172: return (16...31).contains(b)
-            case 192: return b == 168
-            case 169: return b == 254
-            case 100: return (64...127).contains(b)
-            default: return false
-            }
-        }
-        return !host.contains(".")
-    }
-
-    private static func isLocalIPv6(_ host: String) -> Bool {
-        if host == "::1" { return true }
-        let first = host.split(separator: ":").first.map(String.init) ?? ""
-        guard let word = UInt16(first, radix: 16) else { return false }
-        return word & 0xFFC0 == 0xFE80 || word & 0xFE00 == 0xFC00
-    }
 }
 
 extension AddressError {
@@ -83,8 +65,7 @@ extension AddressError {
         switch self {
         case .empty: "Enter your server's address."
         case .invalid: "That isn't a web address."
-        case .unsupportedScheme: "Use an address that starts with https://."
-        case .plainHTTPOnInternet: "Use https for a server on the internet."
+        case .notHTTPS: "Unfold needs an https address."
         }
     }
 }
