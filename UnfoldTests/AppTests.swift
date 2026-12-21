@@ -66,7 +66,10 @@ struct DeviceSupportTests {
     }
 
     @Test func turnsEveryWayOnIPadForMultitasking() throws {
-        let iPad = try #require(Bundle.main.object(forInfoDictionaryKey: "UISupportedInterfaceOrientations~ipad") as? [String])
+        // The raw Info.plist: the bundle hides keys for the other kind of device.
+        let url = try #require(Bundle.main.url(forResource: "Info", withExtension: "plist"))
+        let plist = try #require(NSDictionary(contentsOf: url) as? [String: Any])
+        let iPad = try #require(plist["UISupportedInterfaceOrientations~ipad"] as? [String])
         #expect(iPad.count == 4)
         #expect(Bundle.main.object(forInfoDictionaryKey: "UIRequiresFullScreen") as? Bool != true)
     }
