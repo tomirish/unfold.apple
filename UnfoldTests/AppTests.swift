@@ -58,3 +58,16 @@ struct BackgroundDownloaderTests {
         #expect(BackgroundDownloader.reason(for: 401).contains("Sign in"))
     }
 }
+
+struct DeviceSupportTests {
+    @Test func runsOnIPhoneAndIPad() throws {
+        let families = try #require(Bundle.main.object(forInfoDictionaryKey: "UIDeviceFamily") as? [Int])
+        #expect(Set(families) == [1, 2])
+    }
+
+    @Test func turnsEveryWayOnIPadForMultitasking() throws {
+        let iPad = try #require(Bundle.main.object(forInfoDictionaryKey: "UISupportedInterfaceOrientations~ipad") as? [String])
+        #expect(iPad.count == 4)
+        #expect(Bundle.main.object(forInfoDictionaryKey: "UIRequiresFullScreen") as? Bool != true)
+    }
+}

@@ -68,6 +68,14 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   animate, except with Reduce Motion on.
 - Unfolded, the right pane shows Continue Listening as big covers until a book is chosen.
 
+## iPad
+
+- The same app runs on iPad in every orientation and in Split View and Slide Over, with the
+  unfolded Duo layouts at regular width.
+- A Controls menu with keys: Space plays or pauses, Command-Left and Command-Right skip back 15 and
+  forward 30 seconds, and adding Shift moves by chapter.
+- CI runs the app tests on an iPad simulator as well as an iPhone.
+
 ## Build and test
 
 Needs Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).

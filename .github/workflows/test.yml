@@ -26,5 +26,7 @@ jobs:
         run: swift test --package-path UnfoldKit
       - name: Install XcodeGen
         run: brew install xcodegen
-      - name: App tests on a simulator
+      - name: App tests on an iPhone simulator
         run: scripts/test_app.sh
+      - name: App tests on an iPad simulator
+        run: DEVICE=iPad scripts/test_app.sh
