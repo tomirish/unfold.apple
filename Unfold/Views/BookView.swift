@@ -67,3 +67,14 @@ struct BookView: View {
         return "Starts at \(DurationText.clock(progress.currentTime))"
     }
 }
+
+#if DEBUG
+#Preview("Book") {
+    let client = PreviewData.client()
+    NavigationStack {
+        BookView(bookID: "b1", player: Player(api: client, engine: AVQueueAudioEngine(),
+                                              device: DeviceInfo(deviceId: "preview", clientVersion: "0", model: "iPhone")),
+                 client: client) {}
+    }
+}
+#endif

@@ -17,3 +17,13 @@ struct RootView: View {
         .task { await app.start() }
     }
 }
+
+#if DEBUG
+#Preview("Library, signed in") {
+    RootView().environment(PreviewData.app())
+}
+
+#Preview("Signed out") {
+    RootView().environment(AppModel(store: InMemorySecretStore(), transport: PreviewTransport()))
+}
+#endif

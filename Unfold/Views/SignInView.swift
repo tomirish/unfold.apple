@@ -65,7 +65,9 @@ struct SignInView: View {
     }
 }
 
+#if DEBUG
 #Preview("Sign In") {
-    SignInView(model: SignInModel(transport: URLSessionTransport()))
-        .environment(AppModel(store: InMemorySecretStore()))
+    SignInView(model: SignInModel(transport: PreviewTransport()))
+        .environment(AppModel(store: InMemorySecretStore(), transport: PreviewTransport()))
 }
+#endif

@@ -1,6 +1,6 @@
 #!/bin/bash
 # Generates the Xcode project and runs the app's tests on an iPhone simulator.
-# SIMULATOR names one (default: the newest available iPhone). On the Mac, scripts/local.env may
+# SIMULATOR names one, by name or UDID (default: the newest available iPhone). On the Mac, scripts/local.env may
 # set it; on CI the first available iPhone on the newest runtime is used.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -17,6 +17,7 @@ for runtime in reversed(runtimes):
         print(phones[-1]["udid"]); break
 ')
 fi
+if [[ "$SIMULATOR" =~ ^[0-9A-F-]{36}$ ]]; then where="id=${SIMULATOR}"; else where="name=${SIMULATOR}"; fi
 echo "Testing on simulator ${SIMULATOR}"
-xcodebuild test -project Unfold.xcodeproj -scheme Unfold -destination "platform=iOS Simulator,id=${SIMULATOR}" \
-  -quiet CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
+xcodebuild test -project Unfold.xcodeproj -scheme Unfold -destination "platform=iOS Simulator,arch=arm64,${where}" \
+  CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
