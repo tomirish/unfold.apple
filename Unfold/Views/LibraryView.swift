@@ -106,11 +106,22 @@ struct LibraryView: View {
                     EmptyView()
                 } else if library.shown.isEmpty, !library.books.isEmpty, library.search.isEmpty {
                     ContentUnavailableView("No \(library.filter.title) Books", systemImage: "line.3.horizontal.decrease.circle")
-                } else if library.books.isEmpty, !library.isLoading {
+                } else if library.books.isEmpty, library.isLoading {
+                    ProgressView("Loading your library")
+                } else if library.books.isEmpty {
                     if let error = library.error {
-                        ContentUnavailableView("Can't Load Books", systemImage: "wifi.exclamationmark", description: Text(error.message))
+                        ContentUnavailableView {
+                            Label("Can't Load Books", systemImage: "wifi.exclamationmark")
+                        } description: {
+                            Text(error.message)
+                        } actions: {
+                            Button("Try Again") { Task { await library.load() } }
+                                .buttonStyle(.borderedProminent)
+                                .foregroundStyle(Color("OnAccent"))
+                        }
                     } else {
-                        ContentUnavailableView("No Books Yet", systemImage: "books.vertical")
+                        ContentUnavailableView("No Books Yet", systemImage: "books.vertical",
+                                               description: Text("Books added to this library on your server show up here."))
                     }
                 }
             }

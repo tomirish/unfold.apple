@@ -113,6 +113,14 @@ struct SignInView: View {
                 await model.checkServer()
             }
             .onAppear { if model.address.isEmpty { focus = .address } }
+            .sensoryFeedback(trigger: model.state) { _, now in
+                if case .failed = now { return .error }
+                return nil
+            }
+            .sensoryFeedback(.success, trigger: model.serverCheck) { _, now in
+                if case .ready = now { return true }
+                return false
+            }
         }
     }
 
