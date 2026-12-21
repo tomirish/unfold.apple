@@ -36,6 +36,21 @@ final class NowPlayingBridge {
             MainActor.assumeIsolated { self?.player.skip(by: 30) }
             return .success
         }
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated { self?.player.nextChapter() }
+            return .success
+        }
+        center.previousTrackCommand.addTarget { [weak self] _ in
+            MainActor.assumeIsolated { self?.player.previousChapter() }
+            return .success
+        }
+        center.changePlaybackRateCommand.supportedPlaybackRates = BookSpeeds.choices.map { NSNumber(value: $0) }
+        center.changePlaybackRateCommand.addTarget { [weak self] event in
+            guard let change = event as? MPChangePlaybackRateCommandEvent else { return .commandFailed }
+            let rate = Double(change.playbackRate)
+            MainActor.assumeIsolated { self?.player.setSpeed(rate) }
+            return .success
+        }
         center.changePlaybackPositionCommand.addTarget { [weak self] event in
             guard let change = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             let time = change.positionTime
@@ -56,10 +71,16 @@ final class NowPlayingBridge {
             MPMediaItemPropertyArtist: session.displayAuthor ?? "",
             MPMediaItemPropertyPlaybackDuration: player.duration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: player.elapsed,
-            MPNowPlayingInfoPropertyPlaybackRate: player.isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: player.isPlaying ? player.speed : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: player.speed,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
         if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
+        if let chapter = player.chapter, let index = player.chapterIndex {
+            info[MPMediaItemPropertyAlbumTitle] = chapter.title
+            info[MPNowPlayingInfoPropertyChapterNumber] = index
+            info[MPNowPlayingInfoPropertyChapterCount] = player.chapters.count
+        }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 

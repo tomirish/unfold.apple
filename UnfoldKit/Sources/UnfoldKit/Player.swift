@@ -14,6 +14,7 @@ public protocol AudioEngine: AnyObject {
     func play()
     func pause()
     func seek(to position: TrackPosition)
+    func setRate(_ rate: Double)
     var position: TrackPosition { get }
     var onEvent: ((AudioEngineEvent) -> Void)? { get set }
 }
@@ -48,6 +49,34 @@ extension ABSClient: PlaybackAPI {
     }
 }
 
+/// The sleep timer: off, a number of seconds of playing left, or the end of a chapter.
+public enum SleepTimer: Equatable, Sendable {
+    case off
+    case remaining(Double)
+    case endOfChapter(Int)
+}
+
+/// Each book's speed, kept on this phone (Audiobookshelf keeps one speed per person, not per book).
+public struct BookSpeeds: @unchecked Sendable {
+    public static let choices: [Double] = [0.8, 1, 1.1, 1.2, 1.25, 1.3, 1.5, 1.75, 2, 2.5, 3]
+    private let defaults: UserDefaults
+    private let key = "bookSpeeds"
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    public func speed(for bookID: String) -> Double {
+        (defaults.dictionary(forKey: key)?[bookID] as? Double) ?? 1
+    }
+
+    public func set(_ speed: Double, for bookID: String) {
+        var all = defaults.dictionary(forKey: key) ?? [:]
+        all[bookID] = speed == 1 ? nil : speed
+        defaults.set(all, forKey: key)
+    }
+}
+
 /// Listening: one book at a time, its place kept on the server.
 ///
 /// The app calls `tick(_:)` once a second while it runs. Time listened counts time played, not
@@ -61,23 +90,34 @@ public final class Player {
     public private(set) var isPlaying = false
     public private(set) var elapsed: Double = 0
     public private(set) var failure: String?
+    public private(set) var speed: Double = 1
+    public private(set) var sleep = SleepTimer.off
 
     public var duration: Double { timeline.duration }
+    public var chapters: [Chapter] { session?.chapters ?? [] }
+    public var chapterIndex: Int? { chapters.index(at: elapsed) }
+    public var chapter: Chapter? { chapterIndex.map { chapters[$0] } }
+
+    /// Time left in the book at the current speed, as the screens show it.
+    public var remainingAtSpeed: Double { max(0, duration - elapsed) / speed }
 
     private let api: any PlaybackAPI
     private let engine: any AudioEngine
     private let device: DeviceInfo
     private let syncEvery: Double
+    private let speeds: BookSpeeds
     private var timeline = BookTimeline(tracks: [])
     private var unsynced: Double = 0
     private var sinceAttempt: Double = 0
     private var reopened = false
 
-    public init(api: any PlaybackAPI, engine: any AudioEngine, device: DeviceInfo, syncEvery: Double = 15) {
+    public init(api: any PlaybackAPI, engine: any AudioEngine, device: DeviceInfo, syncEvery: Double = 15,
+                speeds: BookSpeeds = BookSpeeds()) {
         self.api = api
         self.engine = engine
         self.device = device
         self.syncEvery = syncEvery
+        self.speeds = speeds
         engine.onEvent = { [weak self] event in
             guard let self else { return }
             Task { await self.handle(event) }
@@ -130,6 +170,35 @@ public final class Player {
         elapsed = target
     }
 
+    /// Sets this book's speed and remembers it for next time.
+    public func setSpeed(_ value: Double) {
+        let clamped = min(max(value, 0.5), 3)
+        speed = clamped
+        engine.setRate(clamped)
+        if let id = session?.libraryItemId { speeds.set(clamped, for: id) }
+    }
+
+    public func setSleep(_ timer: SleepTimer) {
+        sleep = timer
+    }
+
+    /// Sleep at the end of the chapter playing now (or after the book, with no chapters).
+    public func sleepAtEndOfChapter() {
+        sleep = .endOfChapter(chapterIndex ?? 0)
+    }
+
+    public func nextChapter() {
+        guard let i = chapterIndex, i + 1 < chapters.count else { return }
+        seek(to: chapters[i + 1].start)
+    }
+
+    /// Back to the start of this chapter, or to the one before when already near its start.
+    public func previousChapter() {
+        guard let i = chapterIndex else { return }
+        let here = chapters[i]
+        seek(to: elapsed - here.start > 3 || i == 0 ? here.start : chapters[i - 1].start)
+    }
+
     /// Closes the session with whatever listening has not been sent yet.
     public func stop() async {
         guard let open = session else { return }
@@ -148,6 +217,22 @@ public final class Player {
         sinceAttempt += seconds
         elapsed = timeline.bookTime(of: engine.position)
         if sinceAttempt >= syncEvery { await syncNow() }
+        switch sleep {
+        case .off:
+            break
+        case .remaining(let left):
+            if left - seconds <= 0 {
+                sleep = .off
+                await pause()
+            } else {
+                sleep = .remaining(left - seconds)
+            }
+        case .endOfChapter(let armed):
+            if let now = chapterIndex, now > armed {
+                sleep = .off
+                await pause()
+            }
+        }
     }
 
     public func handle(_ event: AudioEngineEvent) async {
@@ -156,6 +241,7 @@ public final class Player {
         case .trackEnded(let index):
             if index >= timeline.tracks.count - 1 {
                 isPlaying = false
+                sleep = .off
                 elapsed = timeline.duration
                 session = nil
                 let listened = unsynced
@@ -190,6 +276,8 @@ public final class Player {
         elapsed = min(max(0, time), timeline.duration)
         let urls = opened.audioTracks.map { api.trackURL(session: opened, track: $0) }
         engine.load(urls, at: timeline.locate(elapsed))
+        speed = speeds.speed(for: opened.libraryItemId)
+        engine.setRate(speed)
         engine.play()
         isPlaying = true
     }

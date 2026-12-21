@@ -11,6 +11,32 @@ public protocol LibraryAPI: Sendable {
 
 extension ABSClient: LibraryAPI {}
 
+/// Which books the list shows, by where the person is in them.
+public enum ProgressFilter: String, CaseIterable, Sendable {
+    case all, inProgress, notStarted, finished
+
+    public var title: String {
+        switch self {
+        case .all: "All"
+        case .inProgress: "In Progress"
+        case .notStarted: "Not Started"
+        case .finished: "Finished"
+        }
+    }
+}
+
+public enum BookSort: String, CaseIterable, Sendable {
+    case title, author, recentlyAdded
+
+    public var title: String {
+        switch self {
+        case .title: "Title"
+        case .author: "Author"
+        case .recentlyAdded: "Recently Added"
+        }
+    }
+}
+
 /// The main screen's data: the chosen library, Continue Listening, every book, and search.
 @MainActor
 @Observable
@@ -23,22 +49,48 @@ public final class LibraryModel {
     public private(set) var error: ABSError?
     public private(set) var isLoading = false
     public var search = ""
+    public var filter: ProgressFilter {
+        didSet { defaults.set(filter.rawValue, forKey: Self.filterKey) }
+    }
+    public var sort: BookSort {
+        didSet { defaults.set(sort.rawValue, forKey: Self.sortKey) }
+    }
 
     private let api: any LibraryAPI
     private let defaults: UserDefaults
     static let chosenKey = "chosenLibraryID"
+    static let filterKey = "libraryFilter"
+    static let sortKey = "librarySort"
 
     public init(api: any LibraryAPI, defaults: UserDefaults = .standard) {
         self.api = api
         self.defaults = defaults
+        self.filter = ProgressFilter(rawValue: defaults.string(forKey: Self.filterKey) ?? "") ?? .all
+        self.sort = BookSort(rawValue: defaults.string(forKey: Self.sortKey) ?? "") ?? .title
     }
 
-    /// The books that match the search, by title or author, ignoring case.
+    /// The books that pass the filter and match the search (title or author, ignoring case), in
+    /// the chosen order.
     public var shown: [BookSummary] {
         let words = search.trimmingCharacters(in: .whitespaces)
-        guard !words.isEmpty else { return books }
-        return books.filter {
-            $0.title.localizedStandardContains(words) || $0.author.localizedStandardContains(words)
+        let kept = books.filter { book in
+            (words.isEmpty || book.title.localizedStandardContains(words) || book.author.localizedStandardContains(words))
+                && passes(book)
+        }
+        switch sort {
+        case .title: return kept
+        case .author: return kept.sorted { ($0.author, $0.title) < ($1.author, $1.title) }
+        case .recentlyAdded: return kept.sorted { $0.addedAt > $1.addedAt }
+        }
+    }
+
+    private func passes(_ book: BookSummary) -> Bool {
+        let place = progress[book.id]
+        switch filter {
+        case .all: return true
+        case .inProgress: return place.map { !$0.isFinished && $0.currentTime > 0 } ?? false
+        case .notStarted: return place.map { !$0.isFinished && $0.currentTime == 0 } ?? true
+        case .finished: return place?.isFinished ?? false
         }
     }
 

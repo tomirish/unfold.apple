@@ -79,12 +79,15 @@ public struct BookSummary: Sendable, Identifiable, Hashable {
     public let title: String
     public let author: String
     public let duration: Double
+    /// When the book reached the server, in milliseconds since 1970 (Audiobookshelf's unit).
+    public let addedAt: Double
 
-    public init(id: String, title: String, author: String, duration: Double) {
+    public init(id: String, title: String, author: String, duration: Double, addedAt: Double = 0) {
         self.id = id
         self.title = title
         self.author = author
         self.duration = duration
+        self.addedAt = addedAt
     }
 }
 
@@ -100,14 +103,16 @@ struct RawItem: Decodable {
         let metadata: Metadata
         let duration: Double?
         let tracks: [AudioTrack]?
+        let chapters: [Chapter]?
     }
     let id: String
     let media: Media
     let userMediaProgress: MediaProgress?
+    let addedAt: Double?
 
     var summary: BookSummary {
         BookSummary(id: id, title: media.metadata.title ?? "Untitled",
-                    author: media.metadata.authorName ?? "", duration: media.duration ?? 0)
+                    author: media.metadata.authorName ?? "", duration: media.duration ?? 0, addedAt: addedAt ?? 0)
     }
 }
 
@@ -142,6 +147,7 @@ public struct MediaProgress: Decodable, Sendable, Equatable {
 
 struct MeResponse: Decodable {
     let mediaProgress: [MediaProgress]
+    let bookmarks: [Bookmark]?
 }
 
 /// One audio file of a book. `index` is the server's own track number (from 1).
@@ -166,13 +172,14 @@ public struct Book: Sendable, Identifiable, Equatable {
     public let summary: String
     public let duration: Double
     public let progress: MediaProgress?
+    public let chapters: [Chapter]
 }
 
 extension RawItem {
     var book: Book {
         Book(id: id, title: media.metadata.title ?? "Untitled", author: media.metadata.authorName ?? "",
              narrator: media.metadata.narratorName ?? "", summary: media.metadata.description ?? "",
-             duration: media.duration ?? 0, progress: userMediaProgress)
+             duration: media.duration ?? 0, progress: userMediaProgress, chapters: media.chapters ?? [])
     }
 }
 
@@ -202,6 +209,32 @@ struct PlayRequest: Encodable {
     let supportedMimeTypes = PlayRequest.supportedMimeTypes
 }
 
+/// A chapter: where it starts and ends in the book. Audiobookshelf makes one per file when a book
+/// has none of its own.
+public struct Chapter: Codable, Sendable, Equatable, Identifiable {
+    public let id: Int
+    public let start: Double
+    public let end: Double
+    public let title: String
+
+    public init(id: Int, start: Double, end: Double, title: String) {
+        self.id = id
+        self.start = start
+        self.end = end
+        self.title = title
+    }
+
+    public var duration: Double { max(0, end - start) }
+}
+
+extension Array where Element == Chapter {
+    /// The index of the chapter playing at `time`, or nil for a book without chapters.
+    public func index(at time: Double) -> Int? {
+        guard !isEmpty else { return nil }
+        return lastIndex { $0.start <= time + 0.001 } ?? 0
+    }
+}
+
 /// An open listening session: the server's record of this play, and the tracks to stream.
 public struct PlaybackSession: Decodable, Sendable, Equatable {
     public let id: String
@@ -211,9 +244,10 @@ public struct PlaybackSession: Decodable, Sendable, Equatable {
     public let currentTime: Double
     public let duration: Double
     public let audioTracks: [AudioTrack]
+    public let chapters: [Chapter]
 
     public init(id: String, libraryItemId: String, displayTitle: String?, displayAuthor: String?,
-                currentTime: Double, duration: Double, audioTracks: [AudioTrack]) {
+                currentTime: Double, duration: Double, audioTracks: [AudioTrack], chapters: [Chapter] = []) {
         self.id = id
         self.libraryItemId = libraryItemId
         self.displayTitle = displayTitle
@@ -221,6 +255,40 @@ public struct PlaybackSession: Decodable, Sendable, Equatable {
         self.currentTime = currentTime
         self.duration = duration
         self.audioTracks = audioTracks
+        self.chapters = chapters
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, libraryItemId, displayTitle, displayAuthor, currentTime, duration, audioTracks, chapters
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(String.self, forKey: .id)
+        libraryItemId = try c.decode(String.self, forKey: .libraryItemId)
+        displayTitle = try c.decodeIfPresent(String.self, forKey: .displayTitle)
+        displayAuthor = try c.decodeIfPresent(String.self, forKey: .displayAuthor)
+        currentTime = try c.decodeIfPresent(Double.self, forKey: .currentTime) ?? 0
+        duration = try c.decodeIfPresent(Double.self, forKey: .duration) ?? 0
+        audioTracks = try c.decodeIfPresent([AudioTrack].self, forKey: .audioTracks) ?? []
+        chapters = try c.decodeIfPresent([Chapter].self, forKey: .chapters) ?? []
+    }
+}
+
+/// A place someone marked in a book. The server knows a bookmark by its book and its time.
+public struct Bookmark: Codable, Sendable, Equatable, Identifiable {
+    public let libraryItemId: String
+    public let time: Double
+    public let title: String
+    public let createdAt: Double?
+
+    public var id: String { "\(libraryItemId)@\(time)" }
+
+    public init(libraryItemId: String, time: Double, title: String, createdAt: Double? = nil) {
+        self.libraryItemId = libraryItemId
+        self.time = time
+        self.title = title
+        self.createdAt = createdAt
     }
 }
 

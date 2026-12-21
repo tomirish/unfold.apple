@@ -8,7 +8,10 @@ final class FakeAudioEngine: AudioEngine {
     var position = TrackPosition(track: 0, offset: 0)
     var playing = false
     var seeks: [TrackPosition] = []
+    var rate: Double = 1
     var onEvent: ((AudioEngineEvent) -> Void)?
+
+    func setRate(_ rate: Double) { self.rate = rate }
 
     func load(_ tracks: [URL], at position: TrackPosition) {
         loaded = tracks
@@ -40,11 +43,13 @@ final class FakePlaybackAPI: PlaybackAPI, @unchecked Sendable {
     var opens: Int { lock.withLock { opened } }
 
     static let tracks = [AudioTrack(index: 1, duration: 50), AudioTrack(index: 2, duration: 60), AudioTrack(index: 3, duration: 70)]
+    static let chapters = [Chapter(id: 0, start: 0, end: 50, title: "Part 1"), Chapter(id: 1, start: 50, end: 110, title: "Part 2"),
+                           Chapter(id: 2, start: 110, end: 180, title: "Part 3")]
 
     func openSession(for bookID: String, device: DeviceInfo) async throws -> PlaybackSession {
         let n = lock.withLock { opened += 1; return opened }
         return PlaybackSession(id: "s\(n)", libraryItemId: bookID, displayTitle: "Three Parts", displayAuthor: "Ben Example",
-                               currentTime: startAt, duration: 180, audioTracks: Self.tracks)
+                               currentTime: startAt, duration: 180, audioTracks: Self.tracks, chapters: Self.chapters)
     }
 
     func sync(_ session: PlaybackSession, currentTime: Double, timeListened: Double) async throws {
@@ -67,8 +72,10 @@ struct PlayerTests {
     let engine = FakeAudioEngine()
     let device = DeviceInfo(deviceId: "d", clientVersion: "0.1.0", model: "iPhone")
 
+    let speeds = BookSpeeds(defaults: UserDefaults(suiteName: "unfold-player-\(UUID().uuidString)")!)
+
     private func player() -> Player {
-        Player(api: api, engine: engine, device: device, syncEvery: 15)
+        Player(api: api, engine: engine, device: device, syncEvery: 15, speeds: speeds)
     }
 
     @Test func opensASessionAndStartsAtItsCurrentTime() async {
@@ -185,6 +192,98 @@ struct PlayerTests {
         #expect(player.elapsed == 180)
         player.skip(by: -1000)
         #expect(player.elapsed == 0)
+    }
+}
+
+@MainActor
+struct ListeningControlsTests {
+    let api = FakePlaybackAPI()
+    let engine = FakeAudioEngine()
+    let speeds = BookSpeeds(defaults: UserDefaults(suiteName: "unfold-controls-\(UUID().uuidString)")!)
+
+    private func playing(at time: Double = 0) async -> Player {
+        api.startAt = time
+        let player = Player(api: api, engine: engine, device: DeviceInfo(deviceId: "d", clientVersion: "0", model: "iPhone"),
+                            speeds: speeds)
+        await player.play("book")
+        return player
+    }
+
+    @Test func knowsTheChapterPlaying() async {
+        let player = await playing(at: 61.5)
+        #expect(player.chapterIndex == 1)
+        #expect(player.chapter?.title == "Part 2")
+    }
+
+    @Test func nextAndPreviousChapter() async {
+        let player = await playing(at: 61.5)
+        player.nextChapter()
+        #expect(player.elapsed == 110)
+        player.previousChapter()
+        #expect(player.elapsed == 50)
+        player.skip(by: 10)
+        player.previousChapter()
+        #expect(player.elapsed == 50)
+        player.previousChapter()
+        #expect(player.elapsed == 0)
+        player.seek(to: 179)
+        player.nextChapter()
+        #expect(player.elapsed == 179)
+    }
+
+    @Test func speedIsKeptPerBook() async {
+        let player = await playing()
+        player.setSpeed(1.5)
+        #expect(engine.rate == 1.5)
+        #expect(speeds.speed(for: "book") == 1.5)
+        #expect(speeds.speed(for: "other") == 1)
+        let again = Player(api: api, engine: FakeAudioEngine(), device: DeviceInfo(deviceId: "d", clientVersion: "0", model: "iPhone"),
+                           speeds: speeds)
+        await again.play("book")
+        #expect(again.speed == 1.5)
+    }
+
+    @Test func timeLeftIsDividedBySpeed() async {
+        let player = await playing(at: 60)
+        player.setSpeed(2)
+        #expect(player.remainingAtSpeed == 60)
+    }
+
+    @Test func speedStaysInRange() async {
+        let player = await playing()
+        player.setSpeed(9)
+        #expect(player.speed == 3)
+    }
+
+    @Test func sleepTimerPausesWhenItRunsOut() async {
+        let player = await playing()
+        player.setSleep(.remaining(3))
+        await player.tick()
+        await player.tick()
+        #expect(player.isPlaying && player.sleep == .remaining(1))
+        await player.tick()
+        #expect(!player.isPlaying && player.sleep == .off)
+        #expect(api.reports.map(\.kind) == ["sync"])
+    }
+
+    @Test func sleepTimerCountsOnlyWhilePlaying() async {
+        let player = await playing()
+        player.setSleep(.remaining(2))
+        await player.pause()
+        await player.tick()
+        await player.tick()
+        #expect(player.sleep == .remaining(2))
+    }
+
+    @Test func sleepAtEndOfChapter() async {
+        let player = await playing(at: 45)
+        player.sleepAtEndOfChapter()
+        #expect(player.sleep == .endOfChapter(0))
+        await player.tick()
+        #expect(player.isPlaying)
+        engine.position = TrackPosition(track: 1, offset: 0.5)
+        await player.tick()
+        #expect(!player.isPlaying && player.sleep == .off)
     }
 }
 

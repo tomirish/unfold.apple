@@ -59,7 +59,7 @@ def main():
     call(base, "POST", f"/api/libraries/{lib['id']}/scan", None, rt)
     time.sleep(5)
 
-    seen = []
+    seen = [(rt, ACCESS), (root['user']['refreshToken'], REFRESH + "-root")]
     files = {}
     files["status.json"] = call(base, "GET", "/status")
     login = call(base, "POST", "/login", {"username": "demo", "password": demo_pw}, headers={"x-return-tokens": "true"})
@@ -85,7 +85,26 @@ def main():
     call(base, "POST", f"/api/session/{play['id']}/sync", {"currentTime": 61.5, "timeListened": 61.5, "duration": play["duration"]}, tok)
     call(base, "POST", f"/api/session/{play['id']}/close", {"currentTime": 61.5, "timeListened": 0, "duration": play["duration"]}, tok)
     files["items-in-progress.json"] = call(base, "GET", "/api/me/items-in-progress", None, tok)
+    files["bookmark-create.json"] = call(base, "POST", f"/api/me/item/{multi['id']}/bookmark",
+                                         {"time": 61.5, "title": "Where the bell rings"}, tok)
+    files["listening-stats.json"] = call(base, "GET", "/api/me/listening-stats", None, tok)
+    single = next(i for p in ("items-page-0.json", "items-page-1.json") for i in files[p]["results"]
+                  if i["media"]["metadata"]["title"] == "A Short Tone")
+    now_ms = int(time.time() * 1000)
+    files["session-local.json"] = call(base, "POST", "/api/session/local", {
+        "id": "play_local_test-offline-session", "libraryItemId": single["id"], "mediaType": "book",
+        "displayTitle": "A Short Tone", "displayAuthor": "Ada Example", "duration": single["media"]["duration"],
+        "playMethod": 3, "mediaPlayer": "AVPlayer", "deviceInfo": device, "startTime": 0, "currentTime": 30,
+        "timeListening": 30, "startedAt": now_ms - 30000, "updatedAt": now_ms}, tok)
     files["me.json"] = call(base, "GET", "/api/me", None, tok)
+    files["users.json"] = call(base, "GET", "/api/users", None, rt)
+    files["users-online.json"] = call(base, "GET", "/api/users/online", None, rt)
+    created = call(base, "POST", "/api/users", {"username": "reader", "password": secrets.token_urlsafe(12),
+                                               "type": "user", "isActive": True,
+                                               "permissions": {"accessAllLibraries": True, "accessAllTags": True}}, rt)
+    files["user-create.json"] = created
+    files["user-update.json"] = call(base, "PATCH", f"/api/users/{created['user']['id']}",
+                                     {"isActive": False, "permissions": {"download": False}}, rt)
     files["item-expanded.json"] = call(base, "GET", f"/api/items/{multi['id']}?expanded=1&include=progress", None, tok)
 
     OUT.mkdir(parents=True, exist_ok=True)

@@ -1,13 +1,13 @@
 {
   "audioTracks": [
     {
-      "addedAt": 1797822023268,
+      "addedAt": 1797824656961,
       "bitRate": 32000,
       "channelLayout": "mono",
       "channels": 1,
       "chapters": [],
       "codec": "mp3",
-      "contentUrl": "/api/items/020b1be5-9264-4a78-80ce-6c4a63f65188/file/516632",
+      "contentUrl": "/api/items/0e2e3f90-fccd-4b3d-8d8c-d001f8da2473/file/516632",
       "discNumFromFilename": null,
       "discNumFromMeta": null,
       "duration": 50.050612,
@@ -42,16 +42,16 @@
       "title": "01 Part 1.mp3",
       "trackNumFromFilename": 1,
       "trackNumFromMeta": 1,
-      "updatedAt": 1797822023268
+      "updatedAt": 1797824656961
     },
     {
-      "addedAt": 1797822023269,
+      "addedAt": 1797824656962,
       "bitRate": 32000,
       "channelLayout": "mono",
       "channels": 1,
       "chapters": [],
       "codec": "mp3",
-      "contentUrl": "/api/items/020b1be5-9264-4a78-80ce-6c4a63f65188/file/516633",
+      "contentUrl": "/api/items/0e2e3f90-fccd-4b3d-8d8c-d001f8da2473/file/516633",
       "discNumFromFilename": null,
       "discNumFromMeta": null,
       "duration": 60.029388,
@@ -86,16 +86,16 @@
       "title": "02 Part 2.mp3",
       "trackNumFromFilename": 2,
       "trackNumFromMeta": 2,
-      "updatedAt": 1797822023269
+      "updatedAt": 1797824656962
     },
     {
-      "addedAt": 1797822023269,
+      "addedAt": 1797824656962,
       "bitRate": 32000,
       "channelLayout": "mono",
       "channels": 1,
       "chapters": [],
       "codec": "mp3",
-      "contentUrl": "/api/items/020b1be5-9264-4a78-80ce-6c4a63f65188/file/516634",
+      "contentUrl": "/api/items/0e2e3f90-fccd-4b3d-8d8c-d001f8da2473/file/516634",
       "discNumFromFilename": null,
       "discNumFromMeta": null,
       "duration": 70.034286,
@@ -130,10 +130,10 @@
       "title": "03 Part 3.mp3",
       "trackNumFromFilename": 3,
       "trackNumFromMeta": 3,
-      "updatedAt": 1797822023269
+      "updatedAt": 1797824656962
     }
   ],
-  "bookId": "d2b8083e-faec-4e66-964b-b70d0c5a991d",
+  "bookId": "0e631de0-9b18-4f2c-8b93-27dadbdeb06c",
   "chapters": [
     {
       "end": 50.050612,
@@ -163,32 +163,32 @@
     "clientVersion": "0.1.0",
     "deviceId": "test-device",
     "deviceName": "Apple iPhone",
-    "id": "0e1dc410-732f-4e88-9427-58c55fc00dab",
+    "id": "cba837a6-114f-4e8a-814d-4387e499ce88",
     "ipAddress": "127.0.0.1",
     "manufacturer": "Apple",
     "model": "iPhone",
-    "userId": "a3271ffc-e636-4b17-b635-e4aee5cf4f59"
+    "userId": "16d8f47a-c0a4-466f-b75c-e8c162b9a5fb"
   },
   "displayAuthor": "Ben Example",
   "displayTitle": "Three Parts",
   "duration": 180.114286,
   "episodeId": null,
-  "id": "656ba5d2-6772-4215-8687-31eb17df5e9b",
-  "libraryId": "80b2a955-c66f-4d68-b04f-23e564d8d7ea",
+  "id": "0dd73f9e-9cb8-43ec-b1ea-de7a163e3ebd",
+  "libraryId": "fde82549-60f7-4746-9ba8-26dc91c25ddf",
   "libraryItem": {
-    "addedAt": 1797822023272,
+    "addedAt": 1797824656965,
     "birthtimeMs": 1797821864412,
     "ctimeMs": 1797821865648,
-    "folderId": "13fd5121-e9e6-40f4-9242-828877a3ab11",
-    "id": "020b1be5-9264-4a78-80ce-6c4a63f65188",
+    "folderId": "20275eb4-c062-4283-8504-1d762ea1b140",
+    "id": "0e2e3f90-fccd-4b3d-8d8c-d001f8da2473",
     "ino": "516630",
     "isFile": false,
     "isInvalid": false,
     "isMissing": false,
-    "lastScan": 1797822023271,
+    "lastScan": 1797824656963,
     "libraryFiles": [
       {
-        "addedAt": 1797822023119,
+        "addedAt": 1797824656792,
         "fileType": "audio",
         "ino": "516632",
         "isSupplementary": null,
@@ -202,10 +202,10 @@
           "relPath": "01 Part 1.mp3",
           "size": 200506
         },
-        "updatedAt": 1797822023119
+        "updatedAt": 1797824656792
       },
       {
-        "addedAt": 1797822023119,
+        "addedAt": 1797824656792,
         "fileType": "audio",
         "ino": "516633",
         "isSupplementary": null,
@@ -219,10 +219,10 @@
           "relPath": "02 Part 2.mp3",
           "size": 240422
         },
-        "updatedAt": 1797822023119
+        "updatedAt": 1797824656792
       },
       {
-        "addedAt": 1797822023119,
+        "addedAt": 1797824656792,
         "fileType": "audio",
         "ino": "516634",
         "isSupplementary": null,
@@ -236,14 +236,14 @@
           "relPath": "03 Part 3.mp3",
           "size": 280441
         },
-        "updatedAt": 1797822023119
+        "updatedAt": 1797824656792
       }
     ],
-    "libraryId": "80b2a955-c66f-4d68-b04f-23e564d8d7ea",
+    "libraryId": "fde82549-60f7-4746-9ba8-26dc91c25ddf",
     "media": {
       "audioFiles": [
         {
-          "addedAt": 1797822023268,
+          "addedAt": 1797824656961,
           "bitRate": 32000,
           "channelLayout": "mono",
           "channels": 1,
@@ -281,10 +281,10 @@
           "timeBase": "1/14112000",
           "trackNumFromFilename": 1,
           "trackNumFromMeta": 1,
-          "updatedAt": 1797822023268
+          "updatedAt": 1797824656961
         },
         {
-          "addedAt": 1797822023269,
+          "addedAt": 1797824656962,
           "bitRate": 32000,
           "channelLayout": "mono",
           "channels": 1,
@@ -322,10 +322,10 @@
           "timeBase": "1/14112000",
           "trackNumFromFilename": 2,
           "trackNumFromMeta": 2,
-          "updatedAt": 1797822023269
+          "updatedAt": 1797824656962
         },
         {
-          "addedAt": 1797822023269,
+          "addedAt": 1797824656962,
           "bitRate": 32000,
           "channelLayout": "mono",
           "channels": 1,
@@ -363,7 +363,7 @@
           "timeBase": "1/14112000",
           "trackNumFromFilename": 3,
           "trackNumFromMeta": 3,
-          "updatedAt": 1797822023269
+          "updatedAt": 1797824656962
         }
       ],
       "chapters": [
@@ -389,8 +389,8 @@
       "coverPath": null,
       "duration": 180.114286,
       "ebookFile": null,
-      "id": "d2b8083e-faec-4e66-964b-b70d0c5a991d",
-      "libraryItemId": "020b1be5-9264-4a78-80ce-6c4a63f65188",
+      "id": "0e631de0-9b18-4f2c-8b93-27dadbdeb06c",
+      "libraryItemId": "0e2e3f90-fccd-4b3d-8d8c-d001f8da2473",
       "metadata": {
         "abridged": false,
         "asin": null,
@@ -398,7 +398,7 @@
         "authorNameLF": "Example, Ben",
         "authors": [
           {
-            "id": "6ace59d4-738e-46ff-8541-fc02a4fe4ee7",
+            "id": "70c53be8-aa82-4112-9970-5d7de5a94eff",
             "name": "Ben Example"
           }
         ],
@@ -426,13 +426,13 @@
       "tags": [],
       "tracks": [
         {
-          "addedAt": 1797822023268,
+          "addedAt": 1797824656961,
           "bitRate": 32000,
           "channelLayout": "mono",
           "channels": 1,
           "chapters": [],
           "codec": "mp3",
-          "contentUrl": "/api/items/020b1be5-9264-4a78-80ce-6c4a63f65188/file/516632",
+          "contentUrl": "/api/items/0e2e3f90-fccd-4b3d-8d8c-d001f8da2473/file/516632",
           "discNumFromFilename": null,
           "discNumFromMeta": null,
           "duration": 50.050612,
@@ -467,16 +467,16 @@
           "title": "01 Part 1.mp3",
           "trackNumFromFilename": 1,
           "trackNumFromMeta": 1,
-          "updatedAt": 1797822023268
+          "updatedAt": 1797824656961
         },
         {
-          "addedAt": 1797822023269,
+          "addedAt": 1797824656962,
           "bitRate": 32000,
           "channelLayout": "mono",
           "channels": 1,
           "chapters": [],
           "codec": "mp3",
-          "contentUrl": "/api/items/020b1be5-9264-4a78-80ce-6c4a63f65188/file/516633",
+          "contentUrl": "/api/items/0e2e3f90-fccd-4b3d-8d8c-d001f8da2473/file/516633",
           "discNumFromFilename": null,
           "discNumFromMeta": null,
           "duration": 60.029388,
@@ -511,16 +511,16 @@
           "title": "02 Part 2.mp3",
           "trackNumFromFilename": 2,
           "trackNumFromMeta": 2,
-          "updatedAt": 1797822023269
+          "updatedAt": 1797824656962
         },
         {
-          "addedAt": 1797822023269,
+          "addedAt": 1797824656962,
           "bitRate": 32000,
           "channelLayout": "mono",
           "channels": 1,
           "chapters": [],
           "codec": "mp3",
-          "contentUrl": "/api/items/020b1be5-9264-4a78-80ce-6c4a63f65188/file/516634",
+          "contentUrl": "/api/items/0e2e3f90-fccd-4b3d-8d8c-d001f8da2473/file/516634",
           "discNumFromFilename": null,
           "discNumFromMeta": null,
           "duration": 70.034286,
@@ -555,7 +555,7 @@
           "title": "03 Part 3.mp3",
           "trackNumFromFilename": 3,
           "trackNumFromMeta": 3,
-          "updatedAt": 1797822023269
+          "updatedAt": 1797824656962
         }
       ]
     },
@@ -567,15 +567,15 @@
     "relPath": "Ben Example/Three Parts",
     "scanVersion": "2.39.0",
     "size": 721369,
-    "updatedAt": 1797822023272
+    "updatedAt": 1797824656965
   },
-  "libraryItemId": "020b1be5-9264-4a78-80ce-6c4a63f65188",
+  "libraryItemId": "0e2e3f90-fccd-4b3d-8d8c-d001f8da2473",
   "mediaMetadata": {
     "abridged": false,
     "asin": null,
     "authors": [
       {
-        "id": "6ace59d4-738e-46ff-8541-fc02a4fe4ee7",
+        "id": "70c53be8-aa82-4112-9970-5d7de5a94eff",
         "name": "Ben Example"
       }
     ],
@@ -597,8 +597,8 @@
   "playMethod": 0,
   "serverVersion": "2.39.0",
   "startTime": 0,
-  "startedAt": 1797822028201,
+  "startedAt": 1797824661872,
   "timeListening": 0,
-  "updatedAt": 1797822028201,
-  "userId": "a3271ffc-e636-4b17-b635-e4aee5cf4f59"
+  "updatedAt": 1797824661872,
+  "userId": "16d8f47a-c0a4-466f-b75c-e8c162b9a5fb"
 }

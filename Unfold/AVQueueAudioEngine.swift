@@ -11,6 +11,7 @@ final class AVQueueAudioEngine: AudioEngine {
     private var items: [AVPlayerItem] = []
     private var firstTrack = 0
     private var observers: [NSObjectProtocol] = []
+    private var rate: Float = 1
 
     init() {
         let session = AVAudioSession.sharedInstance()
@@ -24,7 +25,14 @@ final class AVQueueAudioEngine: AudioEngine {
 
     func play() {
         try? AVAudioSession.sharedInstance().setActive(true)
+        player.defaultRate = rate
         player.play()
+    }
+
+    func setRate(_ value: Double) {
+        rate = Float(value)
+        player.defaultRate = rate
+        if player.rate > 0 { player.rate = rate }
     }
 
     func pause() {
@@ -55,7 +63,11 @@ final class AVQueueAudioEngine: AudioEngine {
         observers.forEach(NotificationCenter.default.removeObserver)
         observers = []
         firstTrack = min(max(0, start.track), max(0, urls.count - 1))
-        items = urls.dropFirst(firstTrack).map { AVPlayerItem(url: $0) }
+        items = urls.dropFirst(firstTrack).map {
+            let item = AVPlayerItem(url: $0)
+            item.audioTimePitchAlgorithm = .timeDomain
+            return item
+        }
         for (offset, item) in items.enumerated() {
             let index = firstTrack + offset
             player.insert(item, after: nil)

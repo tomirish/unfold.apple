@@ -58,9 +58,9 @@ struct DurationTextTests {
 
 final class FakeLibraryAPI: LibraryAPI, @unchecked Sendable {
     let books = [
-        BookSummary(id: "1", title: "A Wizard of Earthsea", author: "Ursula K. Le Guin", duration: 25000),
-        BookSummary(id: "2", title: "Dune", author: "Frank Herbert", duration: 75000),
-        BookSummary(id: "3", title: "Emma", author: "Jane Austen", duration: 60000),
+        BookSummary(id: "1", title: "A Wizard of Earthsea", author: "Ursula K. Le Guin", duration: 25000, addedAt: 100),
+        BookSummary(id: "2", title: "Dune", author: "Frank Herbert", duration: 75000, addedAt: 200),
+        BookSummary(id: "3", title: "Emma", author: "Jane Austen", duration: 60000, addedAt: 300),
     ]
 
     func libraries() async throws -> [Library] {
@@ -160,7 +160,7 @@ struct FixtureHygieneTests {
     /// The fixtures come from a throwaway local server; nothing private may ride along.
     @Test func fixturesHoldNothingPrivate() throws {
         let names = Fixture.names()
-        #expect(names.count >= 9)
+        #expect(names.count >= 16)
         let ipv4 = try Regex(#"\b\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}\b"#)
         for name in names {
             let text = String(decoding: try Fixture.data(name), as: UTF8.self)

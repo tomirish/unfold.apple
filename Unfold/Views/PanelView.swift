@@ -1,0 +1,133 @@
+import SwiftUI
+import UnfoldKit
+
+/// The right pane beside the player (or a sheet, folded): Details, Chapters or Bookmarks.
+struct PanelView: View {
+    let panel: PlayerPanel
+    let player: Player
+    let client: ABSClient
+    let bookmarks: BookmarksModel?
+
+    var body: some View {
+        switch panel {
+        case .details:
+            if let id = player.session?.libraryItemId { DetailsPanel(bookID: id, client: client) }
+        case .chapters:
+            ChaptersPanel(player: player)
+        case .bookmarks:
+            if let bookmarks { BookmarksPanel(player: player, bookmarks: bookmarks) }
+        }
+    }
+}
+
+struct DetailsPanel: View {
+    let bookID: String
+    let client: ABSClient
+    @State private var book: Book?
+
+    var body: some View {
+        List {
+            if let book {
+                Section {
+                    LabeledContent("Author", value: book.author)
+                    if !book.narrator.isEmpty { LabeledContent("Narrator", value: book.narrator) }
+                    LabeledContent("Length", value: DurationText.length(book.duration))
+                    LabeledContent("Chapters", value: "\(book.chapters.count)")
+                }
+                if !book.summary.isEmpty {
+                    Section("About This Book") { Text(book.summary) }
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .task(id: bookID) { book = try? await client.book(bookID) }
+    }
+}
+
+struct ChaptersPanel: View {
+    let player: Player
+
+    var body: some View {
+        ScrollViewReader { proxy in
+            List(Array(player.chapters.enumerated()), id: \.element.id) { index, chapter in
+                Button {
+                    player.seek(to: chapter.start)
+                } label: {
+                    HStack {
+                        if index == player.chapterIndex {
+                            Image(systemName: "speaker.wave.2.fill").foregroundStyle(.tint).accessibilityLabel("Playing")
+                        }
+                        Text(chapter.title)
+                            .fontWeight(index == player.chapterIndex ? .semibold : .regular)
+                            .foregroundStyle(index < (player.chapterIndex ?? 0) ? .secondary : .primary)
+                        Spacer()
+                        Text(DurationText.clock(chapter.duration)).monospacedDigit().foregroundStyle(.secondary)
+                    }
+                }
+                .id(chapter.id)
+            }
+            .overlay {
+                if player.chapters.isEmpty { ContentUnavailableView("No Chapters", systemImage: "list.bullet") }
+            }
+            .onAppear {
+                if let i = player.chapterIndex { proxy.scrollTo(player.chapters[i].id, anchor: .center) }
+            }
+        }
+    }
+}
+
+struct BookmarksPanel: View {
+    let player: Player
+    let bookmarks: BookmarksModel
+    @State private var renaming: Bookmark?
+    @State private var newTitle = ""
+
+    var body: some View {
+        List {
+            Section {
+                Button("Add a Bookmark Here", systemImage: "bookmark.fill") {
+                    Task {
+                        await bookmarks.add(at: player.elapsed,
+                                            title: BookmarksModel.defaultTitle(at: player.elapsed, chapters: player.chapters))
+                    }
+                }
+            } footer: {
+                if let error = bookmarks.error { Text(error.message).foregroundStyle(.red) }
+            }
+            Section {
+                ForEach(bookmarks.bookmarks) { mark in
+                    Button {
+                        player.seek(to: mark.time)
+                    } label: {
+                        HStack {
+                            Text(mark.title)
+                            Spacer()
+                            Text(DurationText.clock(mark.time)).monospacedDigit().foregroundStyle(.secondary)
+                        }
+                    }
+                    .swipeActions {
+                        Button("Delete", role: .destructive) { Task { await bookmarks.delete(mark) } }
+                        Button("Rename") {
+                            newTitle = mark.title
+                            renaming = mark
+                        }
+                    }
+                }
+            }
+        }
+        .overlay {
+            if bookmarks.bookmarks.isEmpty {
+                ContentUnavailableView("No Bookmarks Yet", systemImage: "bookmark")
+            }
+        }
+        .alert("Rename Bookmark", isPresented: Binding(get: { renaming != nil }, set: { if !$0 { renaming = nil } })) {
+            TextField("Title", text: $newTitle)
+            Button("Cancel", role: .cancel) { renaming = nil }
+            Button("Save") {
+                if let mark = renaming { Task { await bookmarks.rename(mark, to: newTitle) } }
+                renaming = nil
+            }
+        }
+    }
+}

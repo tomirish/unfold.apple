@@ -1,9 +1,16 @@
 {
-  "bookmarks": [],
-  "createdAt": 1797822023097,
+  "bookmarks": [
+    {
+      "createdAt": 1797824661913,
+      "libraryItemId": "0e2e3f90-fccd-4b3d-8d8c-d001f8da2473",
+      "time": 61.5,
+      "title": "Where the bell rings"
+    }
+  ],
+  "createdAt": 1797824656770,
   "email": null,
   "hasOpenIDLink": false,
-  "id": "a3271ffc-e636-4b17-b635-e4aee5cf4f59",
+  "id": "16d8f47a-c0a4-466f-b75c-e8c162b9a5fb",
   "isActive": true,
   "isLocked": false,
   "itemTagsSelected": [],
@@ -18,15 +25,33 @@
       "episodeId": null,
       "finishedAt": null,
       "hideFromContinueListening": false,
-      "id": "6eafdac8-c8ec-4f0e-8849-f555400f73f2",
+      "id": "5635101b-4a08-44e8-a7a1-2baff608967d",
       "isFinished": false,
-      "lastUpdate": 1797822028216,
-      "libraryItemId": "020b1be5-9264-4a78-80ce-6c4a63f65188",
-      "mediaItemId": "d2b8083e-faec-4e66-964b-b70d0c5a991d",
+      "lastUpdate": 1797824661885,
+      "libraryItemId": "0e2e3f90-fccd-4b3d-8d8c-d001f8da2473",
+      "mediaItemId": "0e631de0-9b18-4f2c-8b93-27dadbdeb06c",
       "mediaItemType": "book",
       "progress": 0.3414498725548067,
-      "startedAt": 1797822028216,
-      "userId": "a3271ffc-e636-4b17-b635-e4aee5cf4f59"
+      "startedAt": 1797824661884,
+      "userId": "16d8f47a-c0a4-466f-b75c-e8c162b9a5fb"
+    },
+    {
+      "currentTime": 30,
+      "duration": 95.033469,
+      "ebookLocation": null,
+      "ebookProgress": 0,
+      "episodeId": null,
+      "finishedAt": null,
+      "hideFromContinueListening": false,
+      "id": "a1747487-6bfb-4bcb-a352-b3308c739028",
+      "isFinished": false,
+      "lastUpdate": 1797824661942,
+      "libraryItemId": "5bc6e8d3-539a-49f1-9566-9e7a86b01b9a",
+      "mediaItemId": "2645de65-52ab-473f-ba9e-5ad24b41dfdc",
+      "mediaItemType": "book",
+      "progress": 0.315678258572251,
+      "startedAt": 1797824661941,
+      "userId": "16d8f47a-c0a4-466f-b75c-e8c162b9a5fb"
     }
   ],
   "permissions": {

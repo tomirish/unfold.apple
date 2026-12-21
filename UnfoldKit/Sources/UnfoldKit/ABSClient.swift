@@ -110,8 +110,16 @@ public struct ABSClient: Sendable {
         try await send("POST", path, query: [], body: try JSONEncoder().encode(json))
     }
 
+    func send(_ method: String, _ path: String, body: some Encodable) async throws -> Data {
+        try await send(method, path, query: [], body: try JSONEncoder().encode(body))
+    }
+
+    func send(_ method: String, _ path: String) async throws -> Data {
+        try await send(method, path, query: [], body: nil)
+    }
+
     /// One authorized call: on a 401 it refreshes once and tries again.
-    private func send(_ method: String, _ path: String, query: [URLQueryItem], body: Data?) async throws -> Data {
+    func send(_ method: String, _ path: String, query: [URLQueryItem], body: Data?) async throws -> Data {
         let url = server.endpoint(path, query: query)
         func attempt(_ token: String) async throws -> HTTPResponse {
             var request = URLRequest(url: url)
@@ -132,11 +140,52 @@ public struct ABSClient: Sendable {
         return response.body
     }
 
-    private func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
+    func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {
         do {
             return try JSONDecoder().decode(type, from: data)
         } catch {
             throw ABSError.server(200)
         }
     }
+}
+
+// MARK: Bookmarks
+
+/// The bookmark calls, so tests can stand in for the server.
+public protocol BookmarkAPI: Sendable {
+    func bookmarks() async throws -> [Bookmark]
+    func addBookmark(to bookID: String, at time: Double, title: String) async throws -> Bookmark
+    func renameBookmark(_ bookmark: Bookmark, to title: String) async throws
+    func deleteBookmark(_ bookmark: Bookmark) async throws
+}
+
+extension ABSClient: BookmarkAPI {
+    /// Every bookmark the signed-in person has, from /api/me.
+    public func bookmarks() async throws -> [Bookmark] {
+        try decode(MeResponse.self, try await get("api/me")).bookmarks ?? []
+    }
+
+    public func addBookmark(to bookID: String, at time: Double, title: String) async throws -> Bookmark {
+        let data = try await post("api/me/item/\(bookID)/bookmark", json: BookmarkBody(time: time, title: title))
+        return try decode(Bookmark.self, data)
+    }
+
+    public func renameBookmark(_ bookmark: Bookmark, to title: String) async throws {
+        _ = try await send("PATCH", "api/me/item/\(bookmark.libraryItemId)/bookmark",
+                           body: BookmarkBody(time: bookmark.time, title: title))
+    }
+
+    public func deleteBookmark(_ bookmark: Bookmark) async throws {
+        _ = try await send("DELETE", "api/me/item/\(bookmark.libraryItemId)/bookmark/\(Self.number(bookmark.time))")
+    }
+
+    /// A time as the server reads it back with Number(): "61.5", "60".
+    static func number(_ value: Double) -> String {
+        value == value.rounded() ? String(Int(value)) : String(value)
+    }
+}
+
+struct BookmarkBody: Encodable {
+    let time: Double
+    let title: String
 }

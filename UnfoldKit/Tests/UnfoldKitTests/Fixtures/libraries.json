@@ -1,21 +1,21 @@
 {
   "libraries": [
     {
-      "createdAt": 1797822023065,
+      "createdAt": 1797824656742,
       "displayOrder": 1,
       "folders": [
         {
-          "addedAt": 1797822023068,
+          "addedAt": 1797824656745,
           "fullPath": "/audiobooks",
-          "id": "13fd5121-e9e6-40f4-9242-828877a3ab11",
-          "libraryId": "80b2a955-c66f-4d68-b04f-23e564d8d7ea"
+          "id": "20275eb4-c062-4283-8504-1d762ea1b140",
+          "libraryId": "fde82549-60f7-4746-9ba8-26dc91c25ddf"
         }
       ],
       "icon": "database",
-      "id": "80b2a955-c66f-4d68-b04f-23e564d8d7ea",
-      "lastScan": 1797822023342,
+      "id": "fde82549-60f7-4746-9ba8-26dc91c25ddf",
+      "lastScan": 1797824657040,
       "lastScanVersion": "2.39.0",
-      "lastUpdate": 1797822023342,
+      "lastUpdate": 1797824657040,
       "mediaType": "book",
       "name": "Audiobooks",
       "provider": "google",

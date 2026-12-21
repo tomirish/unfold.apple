@@ -1,0 +1,98 @@
+{
+  "dayOfWeek": {
+    "Monday": 61.5
+  },
+  "days": {
+    "2026-12-21": 61.5
+  },
+  "items": {
+    "0e2e3f90-fccd-4b3d-8d8c-d001f8da2473": {
+      "id": "0e2e3f90-fccd-4b3d-8d8c-d001f8da2473",
+      "mediaMetadata": {
+        "abridged": false,
+        "asin": null,
+        "authors": [
+          {
+            "id": "70c53be8-aa82-4112-9970-5d7de5a94eff",
+            "name": "Ben Example"
+          }
+        ],
+        "description": null,
+        "explicit": false,
+        "genres": [],
+        "isbn": null,
+        "language": null,
+        "narrators": [],
+        "publishedDate": null,
+        "publishedYear": null,
+        "publisher": null,
+        "series": [],
+        "subtitle": null,
+        "title": "Three Parts"
+      },
+      "timeListening": 61.5
+    }
+  },
+  "recentSessions": [
+    {
+      "bookId": "0e631de0-9b18-4f2c-8b93-27dadbdeb06c",
+      "chapters": [],
+      "coverPath": null,
+      "currentTime": 61.5,
+      "date": "2026-12-21",
+      "dayOfWeek": "Monday",
+      "deviceInfo": {
+        "clientName": "Unfold",
+        "clientVersion": "0.1.0",
+        "deviceId": "test-device",
+        "deviceName": "Apple iPhone",
+        "id": "cba837a6-114f-4e8a-814d-4387e499ce88",
+        "ipAddress": "127.0.0.1",
+        "manufacturer": "Apple",
+        "model": "iPhone",
+        "sdkVersion": "",
+        "userId": "16d8f47a-c0a4-466f-b75c-e8c162b9a5fb"
+      },
+      "displayAuthor": "Ben Example",
+      "displayTitle": "Three Parts",
+      "duration": 180.114286,
+      "episodeId": null,
+      "id": "0dd73f9e-9cb8-43ec-b1ea-de7a163e3ebd",
+      "libraryId": "fde82549-60f7-4746-9ba8-26dc91c25ddf",
+      "libraryItemId": "0e2e3f90-fccd-4b3d-8d8c-d001f8da2473",
+      "mediaMetadata": {
+        "abridged": false,
+        "asin": null,
+        "authors": [
+          {
+            "id": "70c53be8-aa82-4112-9970-5d7de5a94eff",
+            "name": "Ben Example"
+          }
+        ],
+        "description": null,
+        "explicit": false,
+        "genres": [],
+        "isbn": null,
+        "language": null,
+        "narrators": [],
+        "publishedDate": null,
+        "publishedYear": null,
+        "publisher": null,
+        "series": [],
+        "subtitle": null,
+        "title": "Three Parts"
+      },
+      "mediaPlayer": "AVPlayer",
+      "mediaType": "book",
+      "playMethod": 0,
+      "serverVersion": "2.39.0",
+      "startTime": 0,
+      "startedAt": 1797824661872,
+      "timeListening": 61.5,
+      "updatedAt": 1797824661882,
+      "userId": "16d8f47a-c0a4-466f-b75c-e8c162b9a5fb"
+    }
+  ],
+  "today": 61.5,
+  "totalTime": 61.5
+}

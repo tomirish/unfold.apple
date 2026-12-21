@@ -56,10 +56,10 @@
   "user": {
     "accessToken": "test-access-token",
     "bookmarks": [],
-    "createdAt": 1797822023097,
+    "createdAt": 1797824656770,
     "email": null,
     "hasOpenIDLink": false,
-    "id": "a3271ffc-e636-4b17-b635-e4aee5cf4f59",
+    "id": "16d8f47a-c0a4-466f-b75c-e8c162b9a5fb",
     "isActive": true,
     "isLocked": false,
     "itemTagsSelected": [],
@@ -83,5 +83,5 @@
     "type": "user",
     "username": "demo"
   },
-  "userDefaultLibraryId": "80b2a955-c66f-4d68-b04f-23e564d8d7ea"
+  "userDefaultLibraryId": "fde82549-60f7-4746-9ba8-26dc91c25ddf"
 }

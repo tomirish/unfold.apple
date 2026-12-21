@@ -18,8 +18,18 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Your place saved to the server every 15 seconds of listening, on pause, and when you stop.
 - On a foldable iPhone unfolded, the library and the book side by side.
 
-Chapters, speed, sleep timer, bookmarks, downloads, CarPlay, stats and user management come in
-later slices.
+## Slice 2: listening controls and the foldable layout
+
+- Chapters: the one playing, previous and next, and a list that jumps.
+- Speed from 0.8x to 3x, kept per book on the phone. Time left is shown at that speed.
+- A sleep timer (5 to 60 minutes, or the end of the chapter) that counts only while playing.
+- Bookmarks: add at the current place, rename, delete, jump.
+- Library filter (in progress, not started, finished) and sort (title, author, recently added).
+- Unfolded: Now Playing fills the screen, cover on the left; Details, Chapters and Bookmarks open
+  on the right with the player beside them; or the player moves to a left sidebar with the library
+  on the right.
+
+Downloads, CarPlay, stats and the admin tools come in later slices.
 
 ## Build and test
 
