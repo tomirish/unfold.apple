@@ -22,14 +22,27 @@ struct BookView: View {
                     Label("Downloaded", systemImage: "arrow.down.circle.fill").font(.footnote).foregroundStyle(.secondary)
                 }
             } else if failed {
-                ContentUnavailableView("Can't Load This Book", systemImage: "exclamationmark.triangle")
+                ContentUnavailableView {
+                    Label("Can't Load This Book", systemImage: "exclamationmark.triangle")
+                } description: {
+                    Text("Check the connection and try again.")
+                } actions: {
+                    Button("Try Again") { Task { await load() } }
+                }
             } else {
                 ProgressView().padding(.top, 80)
             }
         }
-        .navigationBarTitleDisplayMode(.inline)
-        .task {
-            do { book = try await client.book(bookID) } catch { failed = true }
+        .inlineTitle()
+        .task { await load() }
+    }
+
+    private func load() async {
+        do {
+            book = try await client.book(bookID)
+            failed = false
+        } catch {
+            failed = true
         }
     }
 
@@ -122,6 +135,13 @@ struct DownloadControl: View {
         }
         .font(.subheadline)
         .padding(.top, 4)
+        .sensoryFeedback(trigger: downloads.state(of: book.id)) { _, now in
+            switch now {
+            case .downloaded: .success
+            case .failed: .error
+            default: nil
+            }
+        }
     }
 }
 

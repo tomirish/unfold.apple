@@ -76,6 +76,22 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   forward 30 seconds, and adding Shift moves by chapter.
 - CI runs the app tests on an iPad simulator as well as an iPhone.
 
+## Mac
+
+- A native Mac app on the same code: a sidebar (Continue Listening, All Books, Downloaded,
+  Listening Stats, and Users for admins), a grid of covers with search, filter and sort, the book
+  page, and a player bar along the bottom with chapters, speed, the sleep timer and Details,
+  Chapters and Bookmarks in popovers. The Controls menu has the same keys as the iPad.
+- Sandboxed, with outgoing network only. Downloads and offline listening work as on the phone.
+
+## The look
+
+- The fold moment: unfold with Now Playing open and the cover glides to the left half while the
+  controls slide in beside it; fold and they come back. A spring, off with Reduce Motion.
+- Haptics for play and pause, a new chapter, a saved bookmark, a finished or failed download, the
+  server found and a refused sign-in.
+- Loading, empty and error states in plain words, with Try Again where it helps.
+
 ## Build and test
 
 Needs Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
@@ -83,6 +99,8 @@ Needs Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 ```bash
 swift test --package-path UnfoldKit   # the client, player and models (runs on the Mac, no simulator)
 scripts/test_app.sh                   # generates Unfold.xcodeproj and runs the app's tests on a simulator
+DEVICE=iPad scripts/test_app.sh       # the same on an iPad simulator
+scripts/build_mac.sh                  # builds the Mac app
 xcodegen generate && open Unfold.xcodeproj
 ```
 
@@ -98,8 +116,10 @@ python3 scripts/record_fixtures.py http://127.0.0.1:13378 "$PWD/build/abs-books"
 ## Layout
 
 - `UnfoldKit/`: a Swift package with everything that isn't a screen (the Audiobookshelf client,
-  sign-in and token refresh, the player's rules). The Mac and Apple TV apps will share it.
-- `Unfold/`: the iPhone app (SwiftUI).
+  sign-in and token refresh, the player's rules, downloads, stats, accounts). Every app shares it.
+- `Unfold/`: the iPhone and iPad app, with CarPlay (SwiftUI). Its models, audio, Keychain and
+  several screens are shared with the Mac app (`project.yml` lists which).
+- `Mac/`: the Mac app's own screens.
 - `docs/icon/`: the icon's source drawings.
 
 ## License

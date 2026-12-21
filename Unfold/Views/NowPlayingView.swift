@@ -2,27 +2,6 @@ import AVKit
 import SwiftUI
 import UnfoldKit
 
-/// What opens beside the player: the book, its chapters, or its bookmarks.
-enum PlayerPanel: String, CaseIterable, Identifiable {
-    case details, chapters, bookmarks
-
-    var id: String { rawValue }
-    var title: String {
-        switch self {
-        case .details: "Details"
-        case .chapters: "Chapters"
-        case .bookmarks: "Bookmarks"
-        }
-    }
-    var symbol: String {
-        switch self {
-        case .details: "info.circle"
-        case .chapters: "list.bullet"
-        case .bookmarks: "bookmark"
-        }
-    }
-}
-
 /// Now Playing, laid out as the Duo Player Mockup: unfolded, the cover fills the left half and the
 /// controls the right; Details, Chapters and Bookmarks open in the right pane with the player
 /// squeezed to the left. Folded, one column, and the panels open as sheets. Folding or unfolding
@@ -38,7 +17,8 @@ struct NowPlayingView: View {
     @Environment(\.displayScale) private var scale
     @State private var panel: PlayerPanel?
     @State private var bookmarks: BookmarksModel?
-    @State private var tint = Color(red: 0.11, green: 0.04, blue: 0.14)
+    @State private var tint = CoverStore.plum
+    @Namespace private var fold
 
     init(player: Player, client: ABSClient, panel: PlayerPanel? = nil, toSidebar: (() -> Void)? = nil) {
         self.player = player
@@ -63,11 +43,13 @@ struct NowPlayingView: View {
                             if let id = player.session?.libraryItemId {
                                 CoverView(bookID: id, client: client,
                                           size: max(120, min(space.size.width / 2 - 64, space.size.height - 48)))
+                                    .matchedGeometryEffect(id: "cover", in: fold)
                                     .shadow(color: .black.opacity(0.45), radius: 24, y: 14)
                                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
                             ScrollView {
                                 PlayerControls(player: player, client: client, bookmarks: bookmarks, panel: $panel, compact: false)
+                                    .matchedGeometryEffect(id: "controls", in: fold)
                                     .frame(maxWidth: 520)
                                     .frame(minHeight: space.size.height)
                             }
@@ -79,9 +61,11 @@ struct NowPlayingView: View {
                         VStack(spacing: 24) {
                             if let id = player.session?.libraryItemId {
                                 CoverView(bookID: id, client: client, size: max(120, min(space.size.width - 48, 360)))
+                                    .matchedGeometryEffect(id: "cover", in: fold)
                                     .shadow(color: .black.opacity(0.45), radius: 20, y: 12)
                             }
                             PlayerControls(player: player, client: client, bookmarks: bookmarks, panel: $panel, compact: false)
+                                .matchedGeometryEffect(id: "controls", in: fold)
                         }
                         .padding()
                     }
@@ -98,7 +82,7 @@ struct NowPlayingView: View {
                     }
                 }
             }
-            .animation(reduceMotion ? nil : .smooth, value: width)
+            .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.18), value: width)
             .animation(reduceMotion ? nil : .smooth, value: panel)
             .background {
                 LinearGradient(colors: [tint, tint.mix(with: .black, by: 0.55)], startPoint: .top, endPoint: .bottom)
@@ -109,8 +93,8 @@ struct NowPlayingView: View {
                 guard let id = player.session?.libraryItemId else { return }
                 let model = BookmarksModel(bookID: id, api: client)
                 bookmarks = model
-                if let image = await CoverStore.shared.image(for: id, pixels: Int(360 * scale), client: client, saved: store) {
-                    let found = Color(uiColor: CoverStore.shared.tint(of: image, bookID: id))
+                if await CoverStore.shared.image(for: id, pixels: Int(360 * scale), client: client, saved: store) != nil {
+                    let found = CoverStore.shared.tint(for: id)
                     if reduceMotion { tint = found } else { withAnimation(.easeInOut(duration: 0.6)) { tint = found } }
                 }
                 await model.load()
@@ -184,6 +168,7 @@ struct PlayerControls: View {
             if let failure = player.failure { Text(failure).foregroundStyle(.red) }
         }
         .padding()
+        .sensoryFeedback(.success, trigger: bookmarks?.bookmarks.count ?? 0) { old, new in new > old }
     }
 
     private var scrubber: some View {
@@ -242,6 +227,7 @@ struct PlayerControls: View {
                 .disabled(player.chapters.isEmpty)
         }
         .labelStyle(.iconOnly)
+        .sensoryFeedback(.selection, trigger: player.chapterIndex)
     }
 
     private func addBookmark() async {
@@ -252,55 +238,6 @@ struct PlayerControls: View {
     private func spoken(_ seconds: Double, of total: Double) -> String {
         let style = Duration.UnitsFormatStyle(allowedUnits: [.hours, .minutes], width: .wide)
         return "\(Duration.seconds(seconds).formatted(style)) of \(Duration.seconds(total).formatted(style))"
-    }
-}
-
-struct SpeedMenu: View {
-    let player: Player
-
-    var body: some View {
-        Menu {
-            Picker("Speed", selection: Binding(get: { player.speed }, set: { player.setSpeed($0) })) {
-                ForEach(BookSpeeds.choices, id: \.self) { value in
-                    Text(Self.label(value)).tag(value)
-                }
-            }
-        } label: {
-            Text(Self.label(player.speed)).font(.subheadline.weight(.semibold)).monospacedDigit()
-        }
-        .accessibilityLabel("Speed")
-        .accessibilityValue(Self.label(player.speed))
-    }
-
-    static func label(_ value: Double) -> String {
-        value.formatted(.number.precision(.fractionLength(0...2))) + "×"
-    }
-}
-
-struct SleepMenu: View {
-    let player: Player
-
-    var body: some View {
-        Menu {
-            Button("Off") { player.setSleep(.off) }
-            ForEach([5, 10, 15, 30, 45, 60], id: \.self) { minutes in
-                Button("\(minutes) Minutes") { player.setSleep(.remaining(Double(minutes * 60))) }
-            }
-            Button("End of Chapter") { player.sleepAtEndOfChapter() }
-                .disabled(player.chapters.isEmpty)
-        } label: {
-            Label(label, systemImage: player.sleep == .off ? "moon" : "moon.fill")
-                .font(.subheadline)
-        }
-        .accessibilityLabel("Sleep Timer")
-    }
-
-    private var label: String {
-        switch player.sleep {
-        case .off: "Sleep"
-        case .remaining(let left): DurationText.clock(left)
-        case .endOfChapter: "End of Chapter"
-        }
     }
 }
 

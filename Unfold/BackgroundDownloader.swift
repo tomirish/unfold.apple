@@ -15,7 +15,9 @@ final class BackgroundDownloader: NSObject, FileFetcher, URLSessionDownloadDeleg
     @MainActor weak var model: DownloadsModel?
     private lazy var session: URLSession = {
         let configuration = URLSessionConfiguration.background(withIdentifier: Self.identifier)
+        #if os(iOS)
         configuration.sessionSendsLaunchEvents = true
+        #endif
         configuration.isDiscretionary = false
         return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
     }()

@@ -8,12 +8,12 @@ struct CoverView: View {
     let size: CGFloat
     @Environment(\.downloadStore) private var store
     @Environment(\.displayScale) private var scale
-    @State private var image: UIImage?
+    @State private var image: PlatformImage?
 
     var body: some View {
         Group {
             if let image {
-                Image(uiImage: image).resizable().scaledToFill()
+                Image(platform: image).resizable().scaledToFill()
             } else {
                 Rectangle().fill(.quaternary)
                     .overlay { Image(systemName: "book.closed").foregroundStyle(.secondary) }

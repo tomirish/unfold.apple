@@ -18,9 +18,14 @@ struct KeychainSecretStore: SecretStore {
     }
 
     private var query: [String: Any] {
-        [kSecClass as String: kSecClassGenericPassword,
-         kSecAttrService as String: service,
-         kSecAttrAccount as String: "credentials"]
+        var query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+                                    kSecAttrService as String: service,
+                                    kSecAttrAccount as String: "credentials"]
+        #if os(macOS)
+        // The iOS-style keychain on the Mac, where the accessibility class below applies.
+        query[kSecUseDataProtectionKeychain as String] = true
+        #endif
+        return query
     }
 
     func load() throws -> Credentials? {

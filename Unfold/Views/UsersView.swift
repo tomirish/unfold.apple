@@ -128,8 +128,7 @@ struct AddUserView: View {
             Form {
                 TextField("Username", text: $username)
                     .textContentType(.username)
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
+                    .plainEntry()
                 SecureField("Password", text: $password)
                     .textContentType(.newPassword)
                 Picker("Type", selection: $type) {
@@ -143,7 +142,7 @@ struct AddUserView: View {
                 }
             }
             .navigationTitle("Add User")
-            .navigationBarTitleDisplayMode(.inline)
+            .inlineTitle()
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {

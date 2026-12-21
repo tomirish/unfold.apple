@@ -1,13 +1,15 @@
 import Foundation
 import Observation
+#if canImport(UIKit)
 import UIKit
+#endif
 import UnfoldKit
 
 /// The signed-in world: the client, the library and the player, made once credentials exist.
 @MainActor
 @Observable
 final class AppModel {
-    /// One per app: the phone's window and the car share it.
+    /// One per app: the windows and the car share it.
     static let shared = AppModel()
 
     private(set) var client: ABSClient?
@@ -109,6 +111,11 @@ final class AppModel {
             return new
         }()
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
-        return DeviceInfo(deviceId: id, clientVersion: version, model: UIDevice.current.model)
+        #if os(iOS) || os(tvOS)
+        let model = UIDevice.current.model
+        #else
+        let model = "Mac"
+        #endif
+        return DeviceInfo(deviceId: id, clientVersion: version, model: model)
     }
 }

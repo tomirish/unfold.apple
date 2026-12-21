@@ -14,8 +14,10 @@ final class AVQueueAudioEngine: AudioEngine {
     private var rate: Float = 1
 
     init() {
+        #if os(iOS) || os(tvOS)
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
+        #endif
     }
 
     func load(_ tracks: [URL], at position: TrackPosition) {
@@ -24,7 +26,9 @@ final class AVQueueAudioEngine: AudioEngine {
     }
 
     func play() {
+        #if os(iOS) || os(tvOS)
         try? AVAudioSession.sharedInstance().setActive(true)
+        #endif
         player.defaultRate = rate
         player.play()
     }

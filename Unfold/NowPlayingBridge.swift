@@ -1,5 +1,5 @@
 import MediaPlayer
-import UIKit
+import SwiftUI
 import UnfoldKit
 
 /// The lock screen, Control Center and headphone controls, kept in step with the player.
@@ -89,7 +89,7 @@ final class NowPlayingBridge {
         artwork = nil
         let client = self.client
         Task { [weak self] in
-            guard let data = try? await client.cover(of: id, width: 600), let image = UIImage(data: data) else { return }
+            guard let data = try? await client.cover(of: id, width: 600), let image = PlatformImage(data: data) else { return }
             self?.artwork = MPMediaItemArtwork(boundsSize: image.size) { _ in image }
         }
     }

@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: net.tomirish
   deploymentTarget:
     iOS: "26.0"
+    macOS: "26.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -55,6 +56,44 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: Unfold/Unfold.entitlements
+  UnfoldMac:
+    type: application
+    platform: macOS
+    sources:
+      - Mac
+      - Unfold/Assets.xcassets
+      - Unfold/Platform.swift
+      - Unfold/AppModel.swift
+      - Unfold/AVQueueAudioEngine.swift
+      - Unfold/KeychainSecretStore.swift
+      - Unfold/NowPlayingBridge.swift
+      - Unfold/BackgroundDownloader.swift
+      - Unfold/CoverStore.swift
+      - Unfold/PlaybackCommands.swift
+      - Unfold/Views/BookView.swift
+      - Unfold/Views/CoverView.swift
+      - Unfold/Views/PanelView.swift
+      - Unfold/Views/PlayerParts.swift
+      - Unfold/Views/StatsView.swift
+      - Unfold/Views/UsersView.swift
+      - Unfold/Preview
+    dependencies:
+      - package: UnfoldKit
+    info:
+      path: Mac/Info.plist
+      properties:
+        CFBundleDisplayName: Unfold
+        LSApplicationCategoryType: public.app-category.books
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.tomirish.unfold
+        PRODUCT_NAME: Unfold
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Mac/UnfoldMac.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
   UnfoldTests:
     type: bundle.unit-test
     platform: iOS
@@ -75,3 +114,7 @@ schemes:
     test:
       targets:
         - UnfoldTests
+  UnfoldMac:
+    build:
+      targets:
+        UnfoldMac: all
