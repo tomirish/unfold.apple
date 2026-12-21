@@ -14,6 +14,14 @@ struct AccountView: View {
                         LabeledContent("Audiobookshelf", value: version)
                     }
                 }
+                if let client = app.client {
+                    Section {
+                        NavigationLink("Listening Stats") { StatsView(api: client) }
+                        if app.credentials?.isAdmin == true, let me = app.credentials?.userID {
+                            NavigationLink("Users") { UsersView(model: UsersModel(api: client, myID: me)) }
+                        }
+                    }
+                }
                 Section("This iPhone") {
                     Button("Sign Out", role: .destructive) {
                         Task {

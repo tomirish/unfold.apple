@@ -40,7 +40,23 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - A Downloaded filter in the library.
 - Downloads belong to one account on one server: signing in as someone else clears them.
 
-CarPlay, stats and the admin tools come in later slices.
+## Slice 4: CarPlay
+
+- Three tabs in the car: Continue Listening, the library by first letter, and Downloaded.
+- Choosing a book plays it and opens the system Now Playing screen, with a speed button that steps
+  through 1x to 2x. Chapters skip with the car's next and previous buttons.
+- With no connection, Downloaded still plays. Apple HomeView shows Unfold the same way.
+- The CarPlay audio entitlement is in `Unfold/Unfold.entitlements`; a signed build needs it on the
+  App ID's provisioning profile.
+
+## Slice 5: listening stats and the admin tools
+
+- Listening Stats in Account: today, days in a row, all time, the last seven days as bars, the
+  books heard most and recent sessions. These are the server's record, from every device.
+- Users, for admins: who has an account and who is listening now; add an account with a type
+  and download permission; switch an account off or on, change its type or download permission,
+  reset its password, or delete it after a confirmation. Root can only be changed by root and is
+  never deleted, and nobody deletes or switches off their own account.
 
 ## Build and test
 
