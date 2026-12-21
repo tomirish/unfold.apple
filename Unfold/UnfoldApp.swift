@@ -4,7 +4,7 @@ import UnfoldKit
 @main
 struct UnfoldApp: App {
     @UIApplicationDelegateAdaptor private var delegate: AppDelegate
-    @State private var app = AppModel()
+    @State private var app = AppModel.shared
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {

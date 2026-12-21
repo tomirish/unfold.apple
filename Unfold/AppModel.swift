@@ -7,6 +7,9 @@ import UnfoldKit
 @MainActor
 @Observable
 final class AppModel {
+    /// One per app: the phone's window and the car share it.
+    static let shared = AppModel()
+
     private(set) var client: ABSClient?
     private(set) var library: LibraryModel?
     private(set) var player: Player?

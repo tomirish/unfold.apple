@@ -34,3 +34,27 @@ struct AssetTests {
         #expect(UIColor(named: "OnAccent") != nil)
     }
 }
+
+struct CarPlaySetupTests {
+    @Test func declaresTheCarPlayScene() throws {
+        let manifest = try #require(Bundle.main.object(forInfoDictionaryKey: "UIApplicationSceneManifest") as? [String: Any])
+        let configurations = try #require(manifest["UISceneConfigurations"] as? [String: Any])
+        let car = try #require((configurations["CPTemplateApplicationSceneSessionRoleApplication"] as? [[String: Any]])?.first)
+        #expect(car["UISceneDelegateClassName"] as? String == "Unfold.CarPlaySceneDelegate")
+        #expect(NSClassFromString("Unfold.CarPlaySceneDelegate") != nil)
+    }
+}
+
+struct BackgroundDownloaderTests {
+    @Test func readsWhichBookAndFileATaskIsFor() {
+        #expect(BackgroundDownloader.parse("b1|track-2.mp3")?.bookID == "b1")
+        #expect(BackgroundDownloader.parse("b1|track-2.mp3")?.fileName == "track-2.mp3")
+        #expect(BackgroundDownloader.parse("nothing") == nil)
+        #expect(BackgroundDownloader.parse(nil) == nil)
+    }
+
+    @Test func explainsARefusedDownload() {
+        #expect(BackgroundDownloader.reason(for: 403).contains("allowed to download"))
+        #expect(BackgroundDownloader.reason(for: 401).contains("Sign in"))
+    }
+}
