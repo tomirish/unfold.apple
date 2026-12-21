@@ -1,0 +1,47 @@
+{
+  "bookmarks": [],
+  "createdAt": 1797822023097,
+  "email": null,
+  "hasOpenIDLink": false,
+  "id": "a3271ffc-e636-4b17-b635-e4aee5cf4f59",
+  "isActive": true,
+  "isLocked": false,
+  "itemTagsSelected": [],
+  "lastSeen": null,
+  "librariesAccessible": [],
+  "mediaProgress": [
+    {
+      "currentTime": 61.5,
+      "duration": 180.114286,
+      "ebookLocation": null,
+      "ebookProgress": 0,
+      "episodeId": null,
+      "finishedAt": null,
+      "hideFromContinueListening": false,
+      "id": "6eafdac8-c8ec-4f0e-8849-f555400f73f2",
+      "isFinished": false,
+      "lastUpdate": 1797822028216,
+      "libraryItemId": "020b1be5-9264-4a78-80ce-6c4a63f65188",
+      "mediaItemId": "d2b8083e-faec-4e66-964b-b70d0c5a991d",
+      "mediaItemType": "book",
+      "progress": 0.3414498725548067,
+      "startedAt": 1797822028216,
+      "userId": "a3271ffc-e636-4b17-b635-e4aee5cf4f59"
+    }
+  ],
+  "permissions": {
+    "accessAllLibraries": true,
+    "accessAllTags": true,
+    "accessExplicitContent": false,
+    "createEreader": false,
+    "delete": false,
+    "download": true,
+    "selectedTagsNotAccessible": false,
+    "update": false,
+    "upload": false
+  },
+  "seriesHideFromContinueListening": [],
+  "token": "test-access-token",
+  "type": "user",
+  "username": "demo"
+}

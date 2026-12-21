@@ -1,0 +1,30 @@
+name: test
+# Builds and tests on every pull request and on main. The repo is public, so GitHub's Mac runners
+# cost nothing. Xcode 26.6 is the newest the runner image has (2026-12), which is why the app
+# targets iOS 26 for now.
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions: {}
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  test:
+    runs-on: macos-26
+    timeout-minutes: 40
+    permissions:
+      contents: read
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: UnfoldKit tests
+        run: swift test --package-path UnfoldKit
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: App tests on a simulator
+        run: scripts/test_app.sh
