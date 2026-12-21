@@ -13,7 +13,7 @@ extension ABSClient: LibraryAPI {}
 
 /// Which books the list shows, by where the person is in them.
 public enum ProgressFilter: String, CaseIterable, Sendable {
-    case all, inProgress, notStarted, finished
+    case all, inProgress, notStarted, finished, downloaded
 
     public var title: String {
         switch self {
@@ -21,6 +21,7 @@ public enum ProgressFilter: String, CaseIterable, Sendable {
         case .inProgress: "In Progress"
         case .notStarted: "Not Started"
         case .finished: "Finished"
+        case .downloaded: "Downloaded"
         }
     }
 }
@@ -49,6 +50,8 @@ public final class LibraryModel {
     public private(set) var error: ABSError?
     public private(set) var isLoading = false
     public var search = ""
+    /// The books on the phone, which the Downloaded filter shows (set by the app from its downloads).
+    public var downloadedIDs: Set<String> = []
     public var filter: ProgressFilter {
         didSet { defaults.set(filter.rawValue, forKey: Self.filterKey) }
     }
@@ -91,6 +94,7 @@ public final class LibraryModel {
         case .inProgress: return place.map { !$0.isFinished && $0.currentTime > 0 } ?? false
         case .notStarted: return place.map { !$0.isFinished && $0.currentTime == 0 } ?? true
         case .finished: return place?.isFinished ?? false
+        case .downloaded: return downloadedIDs.contains(book.id)
         }
     }
 

@@ -41,7 +41,12 @@ struct LibraryView: View {
         .sheet(isPresented: $showAccount) {
             AccountView()
         }
-        .task { await library.load() }
+        .task {
+            library.downloadedIDs = Set(app.downloads.downloaded.map(\.id))
+            await library.load()
+            await app.sendOfflineListening()
+        }
+        .onChange(of: app.downloads.downloaded) { _, now in library.downloadedIDs = Set(now.map(\.id)) }
         .onChange(of: library.error) { _, error in
             if error == .signedOut { Task { await app.signOut() } }
         }
@@ -53,14 +58,16 @@ struct LibraryView: View {
                 if library.search.isEmpty, !library.continueListening.isEmpty {
                     Section("Continue Listening") {
                         ForEach(library.continueListening) { book in
-                            BookRow(book: book, detail: library.leftText(for: book), client: client)
+                            BookRow(book: book, detail: library.leftText(for: book), client: client,
+                                    downloaded: library.downloadedIDs.contains(book.id))
                                 .tag(book.id)
                         }
                     }
                 }
-                Section("All Books") {
-                    ForEach(library.shown) { book in
-                        BookRow(book: book, detail: "\(book.author) · \(DurationText.length(book.duration))", client: client)
+                Section(isOffline ? "Downloaded" : "All Books") {
+                    ForEach(rows) { book in
+                        BookRow(book: book, detail: "\(book.author) · \(DurationText.length(book.duration))", client: client,
+                                downloaded: library.downloadedIDs.contains(book.id))
                             .tag(book.id)
                     }
                 }
@@ -89,7 +96,9 @@ struct LibraryView: View {
                 }
             }
             .overlay {
-                if library.shown.isEmpty, !library.books.isEmpty, library.search.isEmpty {
+                if isOffline {
+                    EmptyView()
+                } else if library.shown.isEmpty, !library.books.isEmpty, library.search.isEmpty {
                     ContentUnavailableView("No \(library.filter.title) Books", systemImage: "line.3.horizontal.decrease.circle")
                 } else if library.books.isEmpty, !library.isLoading {
                     if let error = library.error {
@@ -110,6 +119,15 @@ struct LibraryView: View {
                 ContentUnavailableView("Choose a Book", systemImage: "book")
             }
         }
+    }
+
+    /// With no connection, the books on the phone stand in for the library.
+    private var isOffline: Bool {
+        library.books.isEmpty && library.error == .offline && !app.downloads.downloaded.isEmpty
+    }
+
+    private var rows: [BookSummary] {
+        isOffline ? app.downloads.downloaded.map(\.summary) : library.shown
     }
 
     /// The person's initial as a system symbol, as the house style asks.
@@ -166,6 +184,7 @@ struct BookRow: View {
     let book: BookSummary
     let detail: String
     let client: ABSClient
+    var downloaded = false
 
     var body: some View {
         HStack(spacing: 12) {
@@ -173,6 +192,10 @@ struct BookRow: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(book.title).font(.headline)
                 Text(detail).font(.subheadline).foregroundStyle(.secondary)
+            }
+            if downloaded {
+                Spacer()
+                Image(systemName: "arrow.down.circle.fill").foregroundStyle(.secondary).accessibilityLabel("Downloaded")
             }
         }
         .accessibilityElement(children: .combine)

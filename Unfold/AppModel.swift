@@ -14,16 +14,30 @@ final class AppModel {
     private(set) var serverVersion: String?
     private(set) var isStarting = true
     let signIn: SignInModel
+    let downloadStore: DownloadStore
+    let downloads: DownloadsModel
 
     private let transport: any HTTPTransport
     private let keeper: TokenKeeper
     private var bridge: NowPlayingBridge?
     private var ticker: Task<Void, Never>?
+    private var offline: OfflinePlayback?
 
     init(store: any SecretStore = KeychainSecretStore(), transport: any HTTPTransport = URLSessionTransport()) {
         self.transport = transport
         self.keeper = TokenKeeper(store: store, transport: transport)
         self.signIn = SignInModel(transport: transport)
+        let store = (try? DownloadStore.standard())
+            ?? DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Downloads"))
+        let downloader = BackgroundDownloader(store: store)
+        self.downloadStore = store
+        self.downloads = DownloadsModel(store: store, fetcher: downloader)
+        downloader.model = downloads
+    }
+
+    /// Sends listening done with no connection. Called when Unfold comes to the front.
+    func sendOfflineListening() async {
+        await offline?.sendPending()
     }
 
     func start() async {
@@ -46,6 +60,7 @@ final class AppModel {
         await keeper.signOut()
         bridge = nil
         player = nil
+        offline = nil
         library = nil
         client = nil
         credentials = nil
@@ -54,7 +69,11 @@ final class AppModel {
 
     private func open(_ saved: Credentials) {
         let client = ABSClient(server: saved.server, keeper: keeper, transport: transport)
-        let player = Player(api: client, engine: AVQueueAudioEngine(), device: Self.device())
+        downloadStore.claim(for: "\(saved.server.host)|\(saved.userID)")
+        downloads.reload()
+        let offline = OfflinePlayback(remote: client, local: client, store: downloadStore)
+        let player = Player(api: offline, engine: AVQueueAudioEngine(), device: Self.device())
+        self.offline = offline
         self.client = client
         self.credentials = saved
         self.library = LibraryModel(api: client)
@@ -63,6 +82,7 @@ final class AppModel {
         startTicker()
         let transport = self.transport
         Task { serverVersion = try? await ABSClient.status(of: saved.server, transport: transport).serverVersion }
+        Task { await offline.sendPending() }
     }
 
     private func startTicker() {

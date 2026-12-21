@@ -115,6 +115,10 @@ struct LibraryFilterTests {
         #expect(model.shown.map(\.id) == ["1", "3"])
         model.filter = .finished
         #expect(model.shown.isEmpty)
+        model.filter = .downloaded
+        #expect(model.shown.isEmpty)
+        model.downloadedIDs = ["3"]
+        #expect(model.shown.map(\.id) == ["3"])
     }
 
     @Test func sortsByAuthorAndRecentlyAdded() async {

@@ -29,7 +29,18 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   on the right with the player beside them; or the player moves to a left sidebar with the library
   on the right.
 
-Downloads, CarPlay, stats and the admin tools come in later slices.
+## Slice 3: downloads and listening offline
+
+- Download a book from its page: it keeps coming with the phone locked or Unfold closed, and the
+  cover comes with it. Cancel, or remove a download.
+- A downloaded book plays from the phone. With a connection the server still gets a normal
+  session, so progress syncs as usual.
+- With no connection, the library shows what is downloaded and those books play. Listening done
+  offline is kept on the phone and sent when Unfold next has a connection.
+- A Downloaded filter in the library.
+- Downloads belong to one account on one server: signing in as someone else clears them.
+
+CarPlay, stats and the admin tools come in later slices.
 
 ## Build and test
 

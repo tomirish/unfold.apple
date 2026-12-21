@@ -6,40 +6,21 @@ struct BookView: View {
     let player: Player
     let client: ABSClient
     let openPlayer: () -> Void
+    @Environment(AppModel.self) private var app
     @State private var book: Book?
     @State private var failed = false
 
     var body: some View {
         ScrollView {
             if let book {
-                VStack(spacing: 10) {
-                    CoverView(bookID: book.id, client: client, size: 260)
-                        .shadow(radius: 12, y: 8)
-                        .padding(.bottom, 8)
-                    Text(book.title).font(.title2.bold()).multilineTextAlignment(.center)
-                    Text(byline(book)).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    Text("\(DurationText.length(book.duration)) · \(DurationText.left(duration: book.duration, progress: book.progress))")
-                        .font(.subheadline).foregroundStyle(.secondary)
-                    Button {
-                        Task {
-                            await player.play(book.id)
-                            openPlayer()
-                        }
-                    } label: {
-                        Text(actionTitle(book)).frame(maxWidth: .infinity)
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .foregroundStyle(Color("OnAccent"))
-                    .controlSize(.large)
-                    .padding(.top, 8)
-                    Text(startsAt(book)).font(.footnote).foregroundStyle(.secondary)
-                    if !book.summary.isEmpty {
-                        Text(book.summary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
-                    }
+                details(title: book.title, byline: byline(book), length: book.duration, progress: book.progress,
+                        summary: book.summary) {
+                    DownloadControl(book: book, downloads: app.downloads, client: client)
                 }
-                .padding()
-                .frame(maxWidth: 560)
-                .frame(maxWidth: .infinity)
+            } else if failed, let saved = app.downloads.downloaded.first(where: { $0.id == bookID }) {
+                details(title: saved.title, byline: saved.author, length: saved.duration, progress: nil, summary: "") {
+                    Label("Downloaded", systemImage: "arrow.down.circle.fill").font(.footnote).foregroundStyle(.secondary)
+                }
             } else if failed {
                 ContentUnavailableView("Can't Load This Book", systemImage: "exclamationmark.triangle")
             } else {
@@ -52,19 +33,95 @@ struct BookView: View {
         }
     }
 
+    private func details(title: String, byline: String, length: Double, progress: MediaProgress?, summary: String,
+                         @ViewBuilder download: () -> some View) -> some View {
+        VStack(spacing: 10) {
+            CoverView(bookID: bookID, client: client, size: 260)
+                .shadow(radius: 12, y: 8)
+                .padding(.bottom, 8)
+            Text(title).font(.title2.bold()).multilineTextAlignment(.center)
+            Text(byline).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(lengthLine(length, progress)).font(.subheadline).foregroundStyle(.secondary)
+            Button {
+                Task {
+                    await player.play(bookID)
+                    if player.session?.libraryItemId == bookID { openPlayer() }
+                }
+            } label: {
+                Text(actionTitle(progress)).frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .foregroundStyle(Color("OnAccent"))
+            .controlSize(.large)
+            .padding(.top, 8)
+            Text(startsAt(progress)).font(.footnote).foregroundStyle(.secondary)
+            download()
+            if let failure = player.failure {
+                Text(failure).font(.footnote).foregroundStyle(.red)
+            }
+            if !summary.isEmpty {
+                Text(summary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
+            }
+        }
+        .padding()
+        .frame(maxWidth: 560)
+        .frame(maxWidth: .infinity)
+    }
+
     private func byline(_ book: Book) -> String {
         book.narrator.isEmpty ? book.author : "\(book.author) · Read by \(book.narrator)"
     }
 
-    private func actionTitle(_ book: Book) -> String {
-        if player.session?.libraryItemId == book.id, player.isPlaying { return "Now Playing" }
-        guard let progress = book.progress else { return "Play" }
+    private func lengthLine(_ length: Double, _ progress: MediaProgress?) -> String {
+        "\(DurationText.length(length)) · \(DurationText.left(duration: length, progress: progress))"
+    }
+
+    private func actionTitle(_ progress: MediaProgress?) -> String {
+        if player.session?.libraryItemId == bookID, player.isPlaying { return "Now Playing" }
+        guard let progress else { return "Play" }
         return progress.isFinished ? "Listen Again" : "Resume"
     }
 
-    private func startsAt(_ book: Book) -> String {
-        guard let progress = book.progress, !progress.isFinished, progress.currentTime > 0 else { return "Starts at the beginning" }
+    private func startsAt(_ progress: MediaProgress?) -> String {
+        guard let progress, !progress.isFinished, progress.currentTime > 0 else { return "Starts at the beginning" }
         return "Starts at \(DurationText.clock(progress.currentTime))"
+    }
+}
+
+/// Download, follow, cancel or remove one book.
+struct DownloadControl: View {
+    let book: Book
+    let downloads: DownloadsModel
+    let client: ABSClient
+    @State private var confirmRemove = false
+
+    var body: some View {
+        Group {
+            switch downloads.state(of: book.id) {
+            case .none:
+                Button("Download", systemImage: "arrow.down.circle") { Task { await downloads.download(book, client: client) } }
+            case .downloading(let fraction):
+                HStack {
+                    ProgressView(value: fraction).accessibilityLabel("Downloading")
+                    Button("Cancel Download", systemImage: "xmark.circle") { Task { await downloads.cancel(book.id) } }
+                        .labelStyle(.iconOnly)
+                }
+            case .downloaded:
+                Button("Remove Download", systemImage: "arrow.down.circle.fill") { confirmRemove = true }
+                    .confirmationDialog("Remove the download?", isPresented: $confirmRemove) {
+                        Button("Remove Download", role: .destructive) { downloads.delete(book.id) }
+                    } message: {
+                        Text("The book stays in your library to stream or download again.")
+                    }
+            case .failed(let reason):
+                VStack(spacing: 4) {
+                    Text(reason).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                    Button("Try Again", systemImage: "arrow.clockwise") { Task { await downloads.download(book, client: client) } }
+                }
+            }
+        }
+        .font(.subheadline)
+        .padding(.top, 4)
     }
 }
 
@@ -76,5 +133,6 @@ struct BookView: View {
                                               device: DeviceInfo(deviceId: "preview", clientVersion: "0", model: "iPhone")),
                  client: client) {}
     }
+    .environment(PreviewData.app())
 }
 #endif

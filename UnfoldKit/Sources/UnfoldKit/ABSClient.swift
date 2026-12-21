@@ -102,6 +102,10 @@ public struct ABSClient: Sendable {
 
     // MARK: Sending
 
+    func keeperToken() async throws -> String {
+        try await keeper.accessToken()
+    }
+
     func get(_ path: String, query: [URLQueryItem] = []) async throws -> Data {
         try await send("GET", path, query: query, body: nil)
     }

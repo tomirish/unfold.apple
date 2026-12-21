@@ -136,6 +136,8 @@ public final class Player {
         do {
             let opened = try await api.openSession(for: bookID, device: device)
             start(opened, at: opened.currentTime)
+        } catch ABSError.offline {
+            failure = "No connection. Downloaded books play without one."
         } catch {
             failure = "Couldn't play this book."
         }

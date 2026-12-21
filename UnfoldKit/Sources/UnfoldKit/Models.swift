@@ -151,15 +151,31 @@ struct MeResponse: Decodable {
 }
 
 /// One audio file of a book. `index` is the server's own track number (from 1).
-public struct AudioTrack: Decodable, Sendable, Equatable {
+public struct AudioTrack: Codable, Sendable, Equatable {
     public let index: Int
     public let duration: Double
     public let mimeType: String?
+    /// The server's path for this file ("/api/items/<id>/file/<ino>"); used for downloads.
+    public let contentUrl: String?
 
-    public init(index: Int, duration: Double, mimeType: String? = nil) {
+    public init(index: Int, duration: Double, mimeType: String? = nil, contentUrl: String? = nil) {
         self.index = index
         self.duration = duration
         self.mimeType = mimeType
+        self.contentUrl = contentUrl
+    }
+
+    /// The file extension to save this track under.
+    public var fileExtension: String {
+        switch mimeType {
+        case "audio/mpeg": "mp3"
+        case "audio/mp4", "audio/x-m4a": "m4a"
+        case "audio/x-m4b": "m4b"
+        case "audio/aac": "aac"
+        case "audio/flac", "audio/x-flac": "flac"
+        case "audio/ogg": "ogg"
+        default: "audio"
+        }
     }
 }
 
@@ -173,13 +189,14 @@ public struct Book: Sendable, Identifiable, Equatable {
     public let duration: Double
     public let progress: MediaProgress?
     public let chapters: [Chapter]
+    public let tracks: [AudioTrack]
 }
 
 extension RawItem {
     var book: Book {
         Book(id: id, title: media.metadata.title ?? "Untitled", author: media.metadata.authorName ?? "",
              narrator: media.metadata.narratorName ?? "", summary: media.metadata.description ?? "",
-             duration: media.duration ?? 0, progress: userMediaProgress, chapters: media.chapters ?? [])
+             duration: media.duration ?? 0, progress: userMediaProgress, chapters: media.chapters ?? [], tracks: media.tracks ?? [])
     }
 }
 

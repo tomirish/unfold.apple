@@ -47,8 +47,9 @@ struct LibraryAPITests {
     @Test func readsProgressFromMe() async throws {
         let net = FakeTransport { _ in HTTPResponse(status: 200, body: try Fixture.data("me")) }
         let progress = try await client(net).progress()
-        #expect(progress.count == 1)
-        #expect(progress.values.first?.currentTime == 61.5)
+        // Three Parts was played and synced; A Short Tone was played offline and sent as a local session.
+        #expect(progress.count == 2)
+        #expect(progress["0e2e3f90-fccd-4b3d-8d8c-d001f8da2473"]?.currentTime == 61.5)
     }
 
     @Test func decodesTheExpandedBook() async throws {
