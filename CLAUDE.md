@@ -40,9 +40,9 @@ CarPlay Audio on.
   Mac with no GitHub app CI. Unfold is public, so GitHub's Mac runners cost nothing: `test.yml`
   runs on every PR and on main, `secrets.yml` runs gitleaks. The TestFlight script will gate
   uploads as well.
-- **Minimum iOS 26.0, not 27.1.** GitHub's newest runner image has Xcode 26.6 (2026-12), so the
-  app targets iOS 26 until the runners have Xcode 27. Whether to stay on 26 for reach is decided
-  before publishing (plan, choice 8).
+- **Minimum iOS 26.0, not 27.1, for now.** GitHub's newest runner image has Xcode 26.6 (2026-12).
+  When the runners have Xcode 27, move to iOS 27.1: `project.yml`, `UnfoldKit/Package.swift`
+  (macOS 27 too), `test.yml`'s `DEVELOPER_DIR`, and drop this line (decided 2026-12-21).
 - **The main screen's title is the library's name, not a greeting.** Apple's library apps title
   the screen with what it shows, and the title doubles as the library switcher.
 - **The accent has two appearances:** plum `#6E2C7B` in light mode, coral `#FF8A5C` in dark, with
