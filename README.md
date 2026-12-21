@@ -84,6 +84,12 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   Chapters and Bookmarks in popovers. The Controls menu has the same keys as the iPad.
 - Sandboxed, with outgoing network only. Downloads and offline listening work as on the phone.
 
+## Apple TV
+
+- Sign in with the remote, Continue Listening and the library as shelves of covers, and a Now
+  Playing screen in the cover's colour. The remote's Play/Pause button plays and pauses.
+- Apple TV streams only; it keeps no downloads.
+
 ## The look
 
 - The fold moment: unfold with Now Playing open and the cover glides to the left half while the
@@ -101,6 +107,7 @@ swift test --package-path UnfoldKit   # the client, player and models (runs on t
 scripts/test_app.sh                   # generates Unfold.xcodeproj and runs the app's tests on a simulator
 DEVICE=iPad scripts/test_app.sh       # the same on an iPad simulator
 scripts/build_mac.sh                  # builds the Mac app
+scripts/build_tv.sh                   # builds the Apple TV app
 xcodegen generate && open Unfold.xcodeproj
 ```
 
@@ -118,8 +125,9 @@ python3 scripts/record_fixtures.py http://127.0.0.1:13378 "$PWD/build/abs-books"
 - `UnfoldKit/`: a Swift package with everything that isn't a screen (the Audiobookshelf client,
   sign-in and token refresh, the player's rules, downloads, stats, accounts). Every app shares it.
 - `Unfold/`: the iPhone and iPad app, with CarPlay (SwiftUI). Its models, audio, Keychain and
-  several screens are shared with the Mac app (`project.yml` lists which).
+  several screens are shared with the Mac and Apple TV apps (`project.yml` lists which).
 - `Mac/`: the Mac app's own screens.
+- `TV/`: the Apple TV app's own screens.
 - `docs/icon/`: the icon's source drawings.
 
 ## License

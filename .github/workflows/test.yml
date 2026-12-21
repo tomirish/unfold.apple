@@ -1,6 +1,6 @@
 name: test
 # Builds and tests on every pull request and on main: UnfoldKit, the iPhone and iPad app tests,
-# and a build of the Mac app. The repo is public, so GitHub's Mac runners
+# and builds of the Mac and Apple TV apps. The repo is public, so GitHub's Mac runners
 # cost nothing. Xcode 26.6 is the newest the runner image has (2026-12), which is why the app
 # targets iOS 26 for now.
 on:
@@ -33,3 +33,5 @@ jobs:
         run: DEVICE=iPad scripts/test_app.sh
       - name: Mac app build
         run: scripts/build_mac.sh
+      - name: Apple TV app build
+        run: scripts/build_tv.sh

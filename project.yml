@@ -4,6 +4,7 @@ options:
   deploymentTarget:
     iOS: "26.0"
     macOS: "26.0"
+    tvOS: "26.0"
   createIntermediateGroups: true
 settings:
   base:
@@ -94,6 +95,37 @@ targets:
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: Mac/UnfoldMac.entitlements
         ENABLE_HARDENED_RUNTIME: YES
+  UnfoldTV:
+    type: application
+    platform: tvOS
+    sources:
+      - TV
+      - Unfold/Assets.xcassets
+      - Unfold/Platform.swift
+      - Unfold/AppModel.swift
+      - Unfold/AVQueueAudioEngine.swift
+      - Unfold/KeychainSecretStore.swift
+      - Unfold/NowPlayingBridge.swift
+      - Unfold/BackgroundDownloader.swift
+      - Unfold/CoverStore.swift
+      - Unfold/Views/CoverView.swift
+      - Unfold/Views/PlayerParts.swift
+    dependencies:
+      - package: UnfoldKit
+    info:
+      path: TV/Info.plist
+      properties:
+        CFBundleDisplayName: Unfold
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.tomirish.unfold
+        PRODUCT_NAME: Unfold
+        TARGETED_DEVICE_FAMILY: "3"
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
   UnfoldTests:
     type: bundle.unit-test
     platform: iOS
@@ -118,3 +150,7 @@ schemes:
     build:
       targets:
         UnfoldMac: all
+  UnfoldTV:
+    build:
+      targets:
+        UnfoldTV: all
