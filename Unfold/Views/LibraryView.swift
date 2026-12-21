@@ -13,6 +13,8 @@ struct LibraryView: View {
     @State private var showAccount = false
     @State private var nowPlaying: NowPlayingRequest?
     @State private var playerInSidebar = false
+    @Namespace private var playerZoom
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         Group {
@@ -31,13 +33,17 @@ struct LibraryView: View {
                 split.safeAreaInset(edge: .bottom) {
                     if player.session != nil {
                         MiniPlayerBar(player: player, client: client) { nowPlaying = NowPlayingRequest(panel: nil) }
+                            .matchedTransitionSource(id: "player", in: playerZoom)
                     }
                 }
             }
         }
-        .sheet(item: $nowPlaying) { request in
+        .fullScreenCover(item: $nowPlaying) { request in
             NowPlayingView(player: player, client: client, panel: request.panel) { playerInSidebar = true }
+                .navigationTransition(.zoom(sourceID: "player", in: playerZoom))
         }
+        .animation(reduceMotion ? nil : .smooth, value: playerInSidebar)
+        .animation(reduceMotion ? nil : .smooth, value: width)
         .sheet(isPresented: $showAccount) {
             AccountView()
         }
@@ -115,6 +121,8 @@ struct LibraryView: View {
                     if !playerInSidebar { nowPlaying = NowPlayingRequest(panel: nil) }
                 }
                 .id(selection)
+            } else if !library.continueListening.isEmpty {
+                ContinueShelf(library: library, player: player, client: client) { id in selection = id }
             } else {
                 ContentUnavailableView("Choose a Book", systemImage: "book")
             }
@@ -199,5 +207,48 @@ struct BookRow: View {
             }
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// The right pane before a book is chosen, unfolded: the books in progress as big covers, with
+/// how much is left and a play button on each.
+struct ContinueShelf: View {
+    let library: LibraryModel
+    let player: Player
+    let client: ABSClient
+    let open: (String) -> Void
+    @ScaledMetric(relativeTo: .body) private var cover: CGFloat = 180
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                Text("Continue Listening").font(.title2.bold())
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: cover), spacing: 20, alignment: .top)], spacing: 24) {
+                    ForEach(library.continueListening) { book in
+                        VStack(alignment: .leading, spacing: 6) {
+                            Button { open(book.id) } label: {
+                                CoverView(bookID: book.id, client: client, size: cover)
+                                    .shadow(radius: 8, y: 4)
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(book.title)
+                            .accessibilityHint("Shows the book")
+                            Text(book.title).font(.headline).lineLimit(2)
+                            HStack {
+                                Text(library.leftText(for: book)).font(.subheadline).foregroundStyle(.secondary)
+                                Spacer()
+                                Button("Play \(book.title)", systemImage: "play.circle.fill") {
+                                    Task { await player.play(book.id) }
+                                }
+                                .labelStyle(.iconOnly)
+                                .font(.title2)
+                            }
+                        }
+                        .frame(width: cover)
+                    }
+                }
+            }
+            .padding(24)
+        }
     }
 }

@@ -49,6 +49,11 @@ extension ABSClient: PlaybackAPI {
     }
 }
 
+/// Whether the scrubber shows the whole book or the chapter playing.
+public enum ProgressScope: String, CaseIterable, Sendable {
+    case book, chapter
+}
+
 /// The sleep timer: off, a number of seconds of playing left, or the end of a chapter.
 public enum SleepTimer: Equatable, Sendable {
     case off
@@ -97,6 +102,13 @@ public final class Player {
     public var chapters: [Chapter] { session?.chapters ?? [] }
     public var chapterIndex: Int? { chapters.index(at: elapsed) }
     public var chapter: Chapter? { chapterIndex.map { chapters[$0] } }
+
+    /// The stretch the scrubber covers: the whole book, or the chapter playing (the whole book
+    /// when there are no chapters).
+    public func span(_ scope: ProgressScope) -> ClosedRange<Double> {
+        if scope == .chapter, let chapter, chapter.end > chapter.start { return chapter.start...chapter.end }
+        return 0...max(duration, 1)
+    }
 
     /// Time left in the book at the current speed, as the screens show it.
     public var remainingAtSpeed: Double { max(0, duration - elapsed) / speed }

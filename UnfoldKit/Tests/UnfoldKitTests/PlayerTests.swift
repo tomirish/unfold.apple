@@ -164,6 +164,16 @@ struct PlayerTests {
         #expect(engine.seeks.isEmpty)
     }
 
+    @Test func theScrubberCoversTheBookOrTheChapter() async {
+        let player = player()
+        await player.play("book")
+        player.seek(to: 70)
+        #expect(player.span(.book) == 0...180)
+        #expect(player.span(.chapter) == 50...110)
+        player.seek(to: 150)
+        #expect(player.span(.chapter) == 110...180)
+    }
+
     @Test func aFailedTrackReopensTheSessionOnce() async {
         let player = player()
         await player.play("book")

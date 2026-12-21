@@ -58,6 +58,16 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   reset its password, or delete it after a confirmation. Root can only be changed by root and is
   never deleted, and nobody deletes or switches off their own account.
 
+## Duo polish
+
+- Now Playing opens full screen from the mini player with a zoom, and takes its background from
+  the cover's colour, darkened so white text stays easy to read.
+- The cover sizes to the screen, folded or unfolded, and the play button grows with Dynamic Type.
+- Tap the time left to switch the scrubber between the whole book and the chapter playing.
+- Folding or unfolding keeps the open panel: a side pane becomes a sheet and back. Layout changes
+  animate, except with Reduce Motion on.
+- Unfolded, the right pane shows Continue Listening as big covers until a book is chosen.
+
 ## Build and test
 
 Needs Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).

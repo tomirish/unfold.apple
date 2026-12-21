@@ -25,15 +25,20 @@ enum PlayerPanel: String, CaseIterable, Identifiable {
 
 /// Now Playing, laid out as the Duo Player Mockup: unfolded, the cover fills the left half and the
 /// controls the right; Details, Chapters and Bookmarks open in the right pane with the player
-/// squeezed to the left. Folded, one column, and the panels open as sheets.
+/// squeezed to the left. Folded, one column, and the panels open as sheets. Folding or unfolding
+/// keeps the open panel: a pane becomes a sheet and back. The background takes the cover's colour.
 struct NowPlayingView: View {
     let player: Player
     let client: ABSClient
     let toSidebar: (() -> Void)?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var width
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.downloadStore) private var store
+    @Environment(\.displayScale) private var scale
     @State private var panel: PlayerPanel?
     @State private var bookmarks: BookmarksModel?
+    @State private var tint = Color(red: 0.11, green: 0.04, blue: 0.14)
 
     init(player: Player, client: ABSClient, panel: PlayerPanel? = nil, toSidebar: (() -> Void)? = nil) {
         self.player = player
@@ -44,7 +49,7 @@ struct NowPlayingView: View {
 
     var body: some View {
         NavigationStack {
-            Group {
+            GeometryReader { space in
                 if width == .regular {
                     HStack(spacing: 0) {
                         if let panel {
@@ -53,22 +58,28 @@ struct NowPlayingView: View {
                             Divider()
                             PanelView(panel: panel, player: player, client: client, bookmarks: bookmarks)
                                 .frame(maxWidth: .infinity)
+                                .transition(.move(edge: .trailing).combined(with: .opacity))
                         } else {
                             if let id = player.session?.libraryItemId {
-                                CoverView(bookID: id, client: client, size: 420)
-                                    .shadow(radius: 16, y: 10)
-                                    .frame(maxWidth: .infinity)
+                                CoverView(bookID: id, client: client,
+                                          size: max(120, min(space.size.width / 2 - 64, space.size.height - 48)))
+                                    .shadow(color: .black.opacity(0.45), radius: 24, y: 14)
+                                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                             }
-                            PlayerControls(player: player, client: client, bookmarks: bookmarks, panel: $panel, compact: false)
-                                .frame(maxWidth: 520)
-                                .frame(maxWidth: .infinity)
+                            ScrollView {
+                                PlayerControls(player: player, client: client, bookmarks: bookmarks, panel: $panel, compact: false)
+                                    .frame(maxWidth: 520)
+                                    .frame(minHeight: space.size.height)
+                            }
+                            .frame(maxWidth: .infinity)
                         }
                     }
                 } else {
                     ScrollView {
                         VStack(spacing: 24) {
                             if let id = player.session?.libraryItemId {
-                                CoverView(bookID: id, client: client, size: 300).shadow(radius: 16, y: 10)
+                                CoverView(bookID: id, client: client, size: max(120, min(space.size.width - 48, 360)))
+                                    .shadow(color: .black.opacity(0.45), radius: 20, y: 12)
                             }
                             PlayerControls(player: player, client: client, bookmarks: bookmarks, panel: $panel, compact: false)
                         }
@@ -87,10 +98,21 @@ struct NowPlayingView: View {
                     }
                 }
             }
+            .animation(reduceMotion ? nil : .smooth, value: width)
+            .animation(reduceMotion ? nil : .smooth, value: panel)
+            .background {
+                LinearGradient(colors: [tint, tint.mix(with: .black, by: 0.55)], startPoint: .top, endPoint: .bottom)
+                    .ignoresSafeArea()
+            }
+            .environment(\.colorScheme, .dark)
             .task(id: player.session?.libraryItemId) {
                 guard let id = player.session?.libraryItemId else { return }
                 let model = BookmarksModel(bookID: id, api: client)
                 bookmarks = model
+                if let image = await CoverStore.shared.image(for: id, pixels: Int(360 * scale), client: client, saved: store) {
+                    let found = Color(uiColor: CoverStore.shared.tint(of: image, bookID: id))
+                    if reduceMotion { tint = found } else { withAnimation(.easeInOut(duration: 0.6)) { tint = found } }
+                }
                 await model.load()
             }
             .toolbar {
@@ -106,6 +128,7 @@ struct NowPlayingView: View {
                     }
                 }
             }
+            .toolbarBackground(.hidden, for: .navigationBar)
         }
     }
 }
@@ -118,6 +141,8 @@ struct PlayerControls: View {
     @Binding var panel: PlayerPanel?
     let compact: Bool
     @State private var scrubbing: Double?
+    @AppStorage("progressScope") private var scope = ProgressScope.book
+    @ScaledMetric(relativeTo: .largeTitle) private var playSize: CGFloat = 64
 
     var body: some View {
         VStack(alignment: .leading, spacing: compact ? 14 : 20) {
@@ -162,25 +187,34 @@ struct PlayerControls: View {
     }
 
     private var scrubber: some View {
-        VStack(spacing: 6) {
-            Slider(value: Binding(get: { scrubbing ?? player.elapsed }, set: { scrubbing = $0 }),
-                   in: 0...max(player.duration, 1), step: 1) { editing in
+        let span = player.span(scope)
+        let here = min(max(scrubbing ?? player.elapsed, span.lowerBound), span.upperBound)
+        return VStack(spacing: 6) {
+            Slider(value: Binding(get: { here }, set: { scrubbing = $0 }), in: span, step: 1) { editing in
                 if !editing, let target = scrubbing {
                     player.seek(to: target)
                     scrubbing = nil
                 }
             }
-            .accessibilityLabel("Position")
-            .accessibilityValue(spoken(scrubbing ?? player.elapsed))
+            .accessibilityLabel(scope == .chapter ? "Position in chapter" : "Position")
+            .accessibilityValue(spoken(here - span.lowerBound, of: span.upperBound - span.lowerBound))
             .accessibilityAdjustableAction { direction in
                 player.skip(by: direction == .increment ? 30 : -30)
             }
             HStack {
-                Text(DurationText.clock(scrubbing ?? player.elapsed))
+                Text(DurationText.clock(here - span.lowerBound))
                 Spacer()
-                Text(DurationText.length(player.remainingAtSpeed) + " left")
+                Button {
+                    scope = scope == .book ? .chapter : .book
+                } label: {
+                    Text(scope == .chapter && player.chapter != nil
+                         ? "Chapter, " + DurationText.clock((span.upperBound - here) / player.speed) + " left"
+                         : DurationText.length(player.remainingAtSpeed) + " left")
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(scope == .book ? "Shows the chapter instead" : "Shows the whole book instead")
                 Spacer()
-                Text("-" + DurationText.clock(player.duration - (scrubbing ?? player.elapsed)))
+                Text("-" + DurationText.clock(span.upperBound - here))
             }
             .font(.footnote.monospacedDigit())
             .foregroundStyle(.secondary)
@@ -198,7 +232,8 @@ struct PlayerControls: View {
             Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.circle.fill" : "play.circle.fill") {
                 Task { await player.toggle() }
             }
-            .font(.system(size: compact ? 52 : 64))
+            .font(.system(size: compact ? playSize * 0.8 : playSize))
+            .sensoryFeedback(.impact(weight: .medium), trigger: player.isPlaying)
             Spacer()
             Button("Forward 30 Seconds", systemImage: "goforward.30") { player.skip(by: 30) }
                 .font(.title)
@@ -214,9 +249,9 @@ struct PlayerControls: View {
         await bookmarks.add(at: player.elapsed, title: BookmarksModel.defaultTitle(at: player.elapsed, chapters: player.chapters))
     }
 
-    private func spoken(_ seconds: Double) -> String {
+    private func spoken(_ seconds: Double, of total: Double) -> String {
         let style = Duration.UnitsFormatStyle(allowedUnits: [.hours, .minutes], width: .wide)
-        return "\(Duration.seconds(seconds).formatted(style)) of \(Duration.seconds(player.duration).formatted(style))"
+        return "\(Duration.seconds(seconds).formatted(style)) of \(Duration.seconds(total).formatted(style))"
     }
 }
 
