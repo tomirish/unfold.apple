@@ -47,4 +47,4 @@ CarPlay Audio on.
   the screen with what it shows, and the title doubles as the library switcher.
 - **The accent has two appearances:** plum `#6E2C7B` in light mode, coral `#FF8A5C` in dark, with
   `OnAccent` (white, or deep plum `#1B0A23` on coral) for text on a filled button, because white on
-  coral fails contrast. A default until the owner chooses (plan, question 4).
+  coral fails contrast (decided 2026-12-21; the iOS style guide has it too).
