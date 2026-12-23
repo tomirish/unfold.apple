@@ -48,6 +48,12 @@ CarPlay Audio on.
   window if need be. `PlaybackIntents.swift` is in both targets; `WidgetActions` is each target's own.
   `WidgetBridge` writes the file they read. A field added there leaves the app: a test lists them.
 - Time listened is wall time spent playing, not distance moved: a skip adds nothing.
+- Nothing in `MainView` or the pages may read `player.elapsed` or `CurrentBook`: each second would draw
+  all the tabs again. `TabsTests` counts it (`Redraws`). `LeftText` is a view of its own for that.
+- The player beside the pages sits inside each tab: with half the window, the system hides the menu of
+  a phone held wide.
+- Skip lengths come from `player.settings` (`SkipButton`), never a number in a view.
+- What the Lock Screen and the car show is made in one place, `NowPlayingCard`.
 - The player's slider covers the chapter, and the thin line above it the whole book
   (`Player.chapterSpan`, `Player.slide`). Far moves go through the chapter list.
 - iOS leaves the keyboard out of screenshots while a password field has the focus: a Sign In picture

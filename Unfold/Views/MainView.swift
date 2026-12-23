@@ -2,7 +2,7 @@ import SwiftUI
 import UnfoldKit
 
 /// The signed-in app: the tabs, the current book in a small bar with them, and Now Playing over
-/// everything. On a wide screen the player can keep the left half, with the tabs on the right.
+/// everything. On a wide screen the player can keep the left half, with the page on the right.
 ///
 /// Nothing here reads where the book is: that changes every second, and would draw all the tabs again.
 struct MainView: View {
@@ -22,66 +22,87 @@ struct MainView: View {
 
     var body: some View {
         let _ = Redraws.count("MainView")
-        GeometryReader { space in
-            HStack(spacing: 0) {
-                if showsPlayerBeside {
-                    PlayerSidebar(player: player, client: client, close: { navigation.isPlayerBeside = false }) { panel in
-                        navigation.nowPlaying = NowPlayingRequest(panel: panel)
-                    }
-                    .frame(width: space.size.width / 2)
-                    Divider()
-                }
-                // Always here, so opening the player beside it loses nobody's place in a list.
-                tabs.environment(\.horizontalSizeClass, showsPlayerBeside ? .compact : width)
+        tabs
+            .fullScreenCover(item: $navigation.nowPlaying) { request in
+                NowPlayingView(player: player, client: client, panel: request.panel) { navigation.isPlayerBeside = true }
+                    .navigationTransition(.zoom(sourceID: "player", in: playerZoom))
             }
-        }
-        .fullScreenCover(item: $navigation.nowPlaying) { request in
-            NowPlayingView(player: player, client: client, panel: request.panel) { navigation.isPlayerBeside = true }
-                .navigationTransition(.zoom(sourceID: "player", in: playerZoom))
-        }
-        .sheet(item: $navigation.bookPage, onDismiss: { navigation.bookPageClosed(isWide: isWide) }) { page in
-            NavigationStack {
-                BookView(bookID: page.id, player: player, client: client, openPlayer: openPlayer)
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Close", systemImage: "xmark") { navigation.bookPage = nil }
+            .sheet(item: $navigation.bookPage, onDismiss: { navigation.bookPageClosed(isWide: isWide) }) { page in
+                NavigationStack {
+                    BookView(bookID: page.id, player: player, client: client, openPlayer: openPlayer)
+                        .toolbar {
+                            ToolbarItem(placement: .cancellationAction) {
+                                Button("Close", systemImage: "xmark") { navigation.bookPage = nil }
+                            }
                         }
-                    }
+                }
             }
-        }
-        .animation(reduceMotion ? nil : .smooth, value: showsPlayerBeside)
-        .onChange(of: tappedBook, initial: true) { showTappedBook() }
-        .onChange(of: app.isSigningOut) { navigation.closeEverything() }
-        .task {
-            library.downloadedIDs = Set(app.downloads.downloaded.map(\.id))
-            await library.load()
-            await app.sendOfflineListening()
-        }
-        .onChange(of: app.downloads.downloaded) { _, now in library.downloadedIDs = Set(now.map(\.id)) }
+            .animation(reduceMotion ? nil : .smooth, value: showsPlayerBeside)
+            .onChange(of: tappedBook, initial: true) { showTappedBook() }
+            .onChange(of: app.isSigningOut) { navigation.closeEverything() }
+            .task {
+                library.downloadedIDs = Set(app.downloads.downloaded.map(\.id))
+                await library.load()
+                await app.sendOfflineListening()
+            }
+            .onChange(of: app.downloads.downloaded) { _, now in library.downloadedIDs = Set(now.map(\.id)) }
     }
 
     private var tabs: some View {
         TabView(selection: $navigation.tab) {
             Tab("Home", systemImage: "house", value: MainTab.home) {
-                HomeView(library: library, player: player, client: client, path: $navigation.homePath, openPlayer: openPlayer)
+                beside(.home) {
+                    HomeView(library: library, player: player, client: client, path: $navigation.homePath, openPlayer: openPlayer)
+                }
             }
             Tab("Library", systemImage: "books.vertical", value: MainTab.library) {
-                LibraryView(library: library, player: player, client: client, selection: $navigation.chosenBook, openPlayer: openPlayer)
+                beside(.library) {
+                    LibraryView(library: library, player: player, client: client, selection: $navigation.chosenBook, openPlayer: openPlayer)
+                }
             }
             Tab("Stats", systemImage: "chart.bar", value: MainTab.stats) {
-                NavigationStack { StatsView(client: client, library: library) }
+                beside(.stats) {
+                    NavigationStack { StatsView(client: client, library: library) }
+                }
             }
             Tab("Settings", systemImage: "gearshape", value: MainTab.settings) {
-                SettingsView()
+                beside(.settings) { SettingsView() }
             }
             Tab(value: MainTab.search, role: .search) {
-                SearchView(library: library, player: player, client: client, navigation: navigation, openPlayer: openPlayer)
+                beside(.search) {
+                    SearchView(library: library, player: player, client: client, navigation: navigation, openPlayer: openPlayer)
+                }
             }
         }
         .tabViewStyle(.sidebarAdaptable)
         .currentBookBar(isShown: hasCurrentBook && !showsPlayerBeside) {
             CurrentBookBar(library: library, player: player, client: client) { show($0) }
                 .matchedTransitionSource(id: "player", in: playerZoom)
+        }
+    }
+
+    /// A page, with the player in the left half when it is kept there. Inside the tab, because the
+    /// system hides the menu of tabs that have only half the window.
+    private func beside(_ tab: MainTab, @ViewBuilder page: @escaping () -> some View) -> some View {
+        GeometryReader { space in
+            HStack(spacing: 0) {
+                if showsPlayerBeside {
+                    Group {
+                        // Only in the tab on screen: it follows the book each second.
+                        if navigation.tab == tab {
+                            PlayerSidebar(player: player, client: client, close: { navigation.isPlayerBeside = false }) { panel in
+                                navigation.nowPlaying = NowPlayingRequest(panel: panel)
+                            }
+                        } else {
+                            Color.clear
+                        }
+                    }
+                    .frame(width: space.size.width / 2)
+                    Divider().ignoresSafeArea()
+                }
+                // Always here, so opening the player beside it loses nobody's place in a list.
+                page().environment(\.horizontalSizeClass, showsPlayerBeside ? .compact : width)
+            }
         }
     }
 

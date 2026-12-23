@@ -25,7 +25,7 @@ final class Navigation {
     var bookPage: BookPageRequest?
     /// The player opens once the page over the tabs has gone.
     private var playerIsNext = false
-    /// On a wide screen: the player keeps the left half, with the tabs on the right.
+    /// On a wide screen: the player keeps the left half, with the page on the right.
     var isPlayerBeside = false
 
     /// Opens Now Playing, unless the player is on the screen already. A page over the tabs goes first.

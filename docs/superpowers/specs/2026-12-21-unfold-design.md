@@ -11,7 +11,8 @@ their own server. iPhone first, with a two-pane layout for foldable iPhones unfo
 2. **The two-pane layout and listening controls:** full-width library with the book on the right;
    full-width Now Playing; Details, Chapters and Bookmarks open in the right pane; a toggle to a
    sidebar player. Chapters, speed per book, sleep timer, bookmarks, filters and sort, collections
-   and playlists. Planned and waiting on a yes: equalizer, smart rewind after a pause, upcoming
+   and playlists. Going back a little after a
+   stop. Planned and waiting on a yes: equalizer, upcoming
    books in a series, playing the next book in a series.
 3. **Downloads and offline**, with progress synced on reconnect.
 4. **CarPlay and HomeView.** Widgets for the Home Screen and Lock Screen.
@@ -33,6 +34,15 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
 - Audio streams from the token-free public session route; no token in any URL or log.
 - Time listened is time played. Progress syncs every 15 s of listening, on pause and on stop; a
   failed sync carries its time into the next.
+- Going back after a stop moves the place, so it has narrow rules: only Play does it (not the end of a
+  call), once per stop, only when the place is where the sound stopped on this device, and never further
+  back than the time before. The server keeps the true place until the next one is written down. Where
+  the sound stopped is kept on the device (`stops.json`), so it holds when Unfold was closed.
+- The system is told about the book playing on a change, and at most once a minute for the time left:
+  told every second it stops listening. A drag on its bar is for the chapter it showed, which may be
+  over when the drag arrives (`NowPlayingFeed`).
+- What opens over the tabs has one owner, `Navigation`: the player or a book's page, never both. The
+  tabs never read the place, which changes every second; only the small bar does.
 - The widgets are told by the app and ask nobody: the file in the App Group holds the book, its
   place, length and speed. No token, address, username or history; the Keychain
   item stays the app's own. A playing book is renewed every 30 minutes and offers Play an hour after

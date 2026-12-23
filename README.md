@@ -76,7 +76,6 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Now Playing opens full screen from the mini player with a zoom, and takes its background from
   the cover's colour, darkened so white text stays easy to read.
 - The cover sizes to the screen, folded or unfolded, and the play button grows with Dynamic Type.
-- Tap the time left to switch the scrubber between the whole book and the chapter playing.
 - Folding or unfolding keeps the open panel: a side pane becomes a sheet and back. Layout changes
   animate, except with Reduce Motion on.
 - Unfolded, the right pane shows Continue Listening as big covers until a book is chosen.
@@ -87,17 +86,36 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   and of an unfolded one held upright, down the side of a folded one and of an unfolded one held
   wide, along the top on iPad.
 - Home: Continue Listening, then what was added last. With no connection, what is on the device.
-- Settings: the account and server, the downloads and the room they take, what the player's slider
-  shows, Users for admins, and Sign Out.
-- The current book sits in a small bar with the tabs: the time left, how far it is, back 15 seconds,
-  Play and Pause. Tap it for Now Playing. Before anything plays it is the book heard last.
+- Library: the list pushes the book on a narrow screen, and has it alongside on a wide one, lying or
+  upright.
+- Settings, on one page: the account and server, Playback, the downloads and the room they take, Users
+  for admins, and the versions.
+- The current book sits in a small bar with the tabs: the time left, how far it is, the skip back,
+  Play and Pause. Tap it for Now Playing. Before anything plays it is the book heard last, and a tap
+  shows its page: only Play starts the sound.
+- On a wide screen the player can stay in the left half, with the menu and its pages beside it.
+
+## Playback settings
+
+- Skip Back and Skip Forward: 5, 10, 15, 30, 45 or 60 seconds, 15 and 30 at first. The same in the
+  player, the small bar, on the Lock Screen, in the car and with the keys.
+- Speed for New Books: only for books never started. One under way keeps its own.
+- Rewind When You Come Back: after 10 seconds away Play goes back 5 seconds, after 5 minutes 10,
+  after an hour 20, after a day 30. Once per stop, and never where you or another device chose the place.
+- Lock the Progress Bar: it only shows, in the player, on the Lock Screen and in the car.
+
+## The Lock Screen, Control Center and the car
+
+- The bar follows the chapter, as in the player. The first line is the chapter, the second the whole
+  book: `35% · 10 h 55 min left · The Long Road North`. The car can show the author too.
+- A book without chapters has its title first, and the bar covers all of it.
 
 ## iPad
 
 - The same app runs on iPad in every orientation and in Split View and Slide Over, with the
   unfolded Duo layouts at regular width.
-- A Controls menu with keys: Space plays or pauses, Command-Left and Command-Right skip back 15 and
-  forward 30 seconds, and adding Shift moves by chapter.
+- A Controls menu with keys: Space plays or pauses, Command-Left and Command-Right skip back and
+  forward, and adding Shift moves by chapter.
 - CI runs the app tests on an iPad simulator as well as an iPhone.
 
 ## Mac
