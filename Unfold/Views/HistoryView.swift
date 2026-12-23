@@ -19,6 +19,7 @@ struct HistoryPanel: View {
                 .contentShape(Rectangle())
             }
             .rowButton()
+            .tint(.primary)
             .accessibilityHint("Goes to \(DurationText.clock(line.from))")
         }
         .overlay {

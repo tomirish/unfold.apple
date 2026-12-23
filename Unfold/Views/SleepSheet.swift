@@ -23,8 +23,11 @@ struct SleepSheet: View {
                         }
                     }
                     Stepper(value: $ownMinutes, in: 5...SleepRules.ownMinutes.upperBound, step: 5) {
-                        Button(ownMinutes == 60 ? "1 Hour" : DurationText.length(Double(ownMinutes * 60))) {
-                            start { player.sleep(inMinutes: ownMinutes) }
+                        Button { start { player.sleep(inMinutes: ownMinutes) } } label: {
+                            VStack(alignment: .leading) {
+                                Text(DurationText.length(Double(ownMinutes * 60)))
+                                Text("Your Own").font(.subheadline).foregroundStyle(Color.secondary)
+                            }
                         }
                         .buttonStyle(.borderless)
                         .accessibilityHint("Starts the sleep timer")
@@ -69,6 +72,7 @@ struct SleepSheet: View {
                     }
                 }
                 .rowButton()
+                .tint(.primary)
             }
         }
     }
