@@ -1,0 +1,63 @@
+{
+  "collapseseries": false,
+  "include": "",
+  "limit": 1,
+  "mediaType": "book",
+  "minified": true,
+  "offset": 1,
+  "page": 1,
+  "results": [
+    {
+      "addedAt": 1797824656965,
+      "birthtimeMs": 1797821864412,
+      "ctimeMs": 1797821865648,
+      "folderId": "20275eb4-c062-4283-8504-1d762ea1b140",
+      "id": "0e2e3f90-fccd-4b3d-8d8c-d001f8da2473",
+      "ino": "516630",
+      "isFile": false,
+      "isInvalid": false,
+      "isMissing": false,
+      "libraryId": "fde82549-60f7-4746-9ba8-26dc91c25ddf",
+      "media": {
+        "coverPath": null,
+        "duration": 180.114286,
+        "id": "0e631de0-9b18-4f2c-8b93-27dadbdeb06c",
+        "metadata": {
+          "abridged": false,
+          "asin": null,
+          "authorName": "Ben Example",
+          "authorNameLF": "Example, Ben",
+          "description": null,
+          "explicit": false,
+          "genres": [],
+          "isbn": null,
+          "language": null,
+          "narratorName": "",
+          "publishedDate": null,
+          "publishedYear": null,
+          "publisher": null,
+          "seriesName": "",
+          "subtitle": null,
+          "title": "Three Parts",
+          "titleIgnorePrefix": "Three Parts"
+        },
+        "numAudioFiles": 3,
+        "numChapters": 3,
+        "numTracks": 3,
+        "size": 721369,
+        "tags": []
+      },
+      "mediaType": "book",
+      "mtimeMs": 1797821865648,
+      "numFiles": 3,
+      "oldLibraryItemId": null,
+      "path": "/audiobooks/Ben Example/Three Parts",
+      "relPath": "Ben Example/Three Parts",
+      "size": 721369,
+      "updatedAt": 1797824656965
+    }
+  ],
+  "sortBy": "media.metadata.title",
+  "sortDesc": false,
+  "total": 2
+}

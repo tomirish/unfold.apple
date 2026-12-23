@@ -1,0 +1,340 @@
+import Foundation
+import Observation
+
+/// The library calls the screens need, so tests can stand in for the server.
+public protocol LibraryAPI: Sendable {
+    func libraries() async throws -> [Library]
+    func allBooks(in libraryID: String, pageSize: Int) async throws -> [BookSummary]
+    func itemsInProgress() async throws -> [BookSummary]
+    func progress() async throws -> [String: MediaProgress]
+}
+
+extension ABSClient: LibraryAPI {}
+
+/// Which books the list shows, by where the person is in them.
+public enum ProgressFilter: String, CaseIterable, Sendable {
+    case all, inProgress, notStarted, finished, downloaded
+
+    public var title: String {
+        switch self {
+        case .all: "All"
+        case .inProgress: "In Progress"
+        case .notStarted: "Not Started"
+        case .finished: "Finished"
+        case .downloaded: "Downloaded"
+        }
+    }
+}
+
+public enum BookSort: String, CaseIterable, Sendable {
+    case title, author, recentlyAdded
+
+    public var title: String {
+        switch self {
+        case .title: "Title"
+        case .author: "Author"
+        case .recentlyAdded: "Recently Added"
+        }
+    }
+}
+
+/// The main screen's data: the chosen library, Continue Listening, every book, and search.
+@MainActor
+@Observable
+public final class LibraryModel {
+    public private(set) var libraries: [Library] = []
+    public private(set) var current: Library?
+    public private(set) var books: [BookSummary] = []
+    public private(set) var continueListening: [BookSummary] = []
+    public private(set) var progress: [String: MediaProgress] = [:]
+    public private(set) var error: ABSError?
+    public private(set) var isLoading = false
+    public var search = ""
+    /// Told the places the server holds, after each load that got them.
+    public var onProgress: (([String: MediaProgress]) -> Void)?
+    /// The books on the phone, which the Downloaded filter shows (set by the app from its downloads).
+    public var downloadedIDs: Set<String> = []
+    /// The newest place this device knows for a book, heard here or told by the server (set by the
+    /// app). It decides between the two: the clocks of the devices may differ.
+    public var placeHere: ((String) -> MediaProgress?)?
+    public var filter: ProgressFilter {
+        didSet { defaults.set(filter.rawValue, forKey: Self.filterKey) }
+    }
+    public var sort: BookSort {
+        didSet { defaults.set(sort.rawValue, forKey: Self.sortKey) }
+    }
+
+    private let api: any LibraryAPI
+    private let defaults: UserDefaults
+    private var loads = 0
+    private var loadedAt: Date?
+    /// The books heard on this device that the server's answers don't have yet, the last one last.
+    private var heard: [String] = []
+    static let chosenKey = "chosenLibraryID"
+    static let filterKey = "libraryFilter"
+    static let sortKey = "librarySort"
+
+    public init(api: any LibraryAPI, defaults: UserDefaults = .standard) {
+        self.api = api
+        self.defaults = defaults
+        self.filter = ProgressFilter(rawValue: defaults.string(forKey: Self.filterKey) ?? "") ?? .all
+        self.sort = BookSort(rawValue: defaults.string(forKey: Self.sortKey) ?? "") ?? .title
+    }
+
+    /// Nothing to show from the server, whatever the reason: the screens show what is on the device instead.
+    public var couldNotLoad: Bool { books.isEmpty && error != nil }
+
+    /// The books that pass the filter and match the search (title or author, ignoring case), in
+    /// the chosen order.
+    public var shown: [BookSummary] {
+        let kept = matching(books).filter(passes)
+        switch sort {
+        case .title: return kept
+        case .author: return kept.sorted { ($0.author, $0.title) < ($1.author, $1.title) }
+        case .recentlyAdded: return kept.sorted { $0.addedAt > $1.addedAt }
+        }
+    }
+
+    /// The books among these that the search finds, all of them with nothing typed.
+    public func matching(_ books: [BookSummary]) -> [BookSummary] {
+        let words = search.trimmingCharacters(in: .whitespaces)
+        guard !words.isEmpty else { return books }
+        return books.filter { $0.title.localizedStandardContains(words) || $0.author.localizedStandardContains(words) }
+    }
+
+    private func passes(_ book: BookSummary) -> Bool {
+        let place = progress[book.id]
+        switch filter {
+        case .all: return true
+        case .inProgress: return place.map { !$0.isFinished && $0.currentTime > 0 } ?? false
+        case .notStarted: return place.map { !$0.isFinished && $0.currentTime == 0 } ?? true
+        case .finished: return place?.isFinished ?? false
+        case .downloaded: return downloadedIDs.contains(book.id)
+        }
+    }
+
+    public func leftText(for book: BookSummary) -> String {
+        DurationText.left(duration: book.duration, progress: progress[book.id])
+    }
+
+    public func load() async {
+        await counted {
+            libraries = try await api.libraries()
+            let remembered = defaults.string(forKey: Self.chosenKey)
+            current = libraries.first { $0.id == remembered } ?? libraries.first
+            try await loadBooks()
+        }
+    }
+
+    /// Loads again only when the last answer is older than this: the car asks on every tap of a tab.
+    public func load(ifOlderThan age: TimeInterval, now: Date = Date()) async {
+        if let loadedAt, !books.isEmpty, now.timeIntervalSince(loadedAt) < age { return }
+        await load()
+    }
+
+    /// The phone and the car may load at the same time.
+    private func counted(_ work: () async throws -> Void) async {
+        loads += 1
+        isLoading = true
+        do {
+            try await work()
+        } catch {
+            show(error)
+        }
+        loads -= 1
+        isLoading = loads > 0
+    }
+
+    /// A cancelled load (the screen went away) says nothing about the server.
+    private func show(_ failure: any Error) {
+        if failure is CancellationError { return }
+        error = failure as? ABSError ?? .server(0)
+    }
+
+    public func choose(_ library: Library) async {
+        if library != current {
+            books = []
+            continueListening = []
+        }
+        current = library
+        defaults.set(library.id, forKey: Self.chosenKey)
+        await counted { try await loadBooks() }
+    }
+
+    /// The books are what matters: places or Continue Listening that don't load stay as they were.
+    /// An answer, or a failure, for a library no longer chosen is dropped.
+    private func loadBooks() async throws {
+        guard let library = current else {
+            books = []
+            continueListening = []
+            error = nil
+            return
+        }
+        async let all = api.allBooks(in: library.id, pageSize: 200)
+        async let started = api.itemsInProgress()
+        async let places = api.progress()
+        do {
+            let (books, begun, reached) = (try await all, try? await started, try? await places)
+            guard library == current else { return }
+            self.books = books
+            loadedAt = Date()
+            takeIn(started: begun, places: reached)
+            error = nil
+        } catch {
+            if library == current { throw error }
+        }
+    }
+
+    /// For when Unfold comes to the front: everything after a load that failed, else only the places.
+    public func catchUp() async {
+        if error == nil { await refreshPlaces() } else { await load() }
+    }
+
+    /// Asks the server only where the person is in their books.
+    public func refreshPlaces() async {
+        guard !books.isEmpty else { return }
+        async let started = api.itemsInProgress()
+        async let places = api.progress()
+        takeIn(started: try? await started, places: try? await places)
+    }
+
+    private func takeIn(started: [BookSummary]?, places: [String: MediaProgress]?) {
+        let inThisLibrary = Set(books.map(\.id))
+        continueListening = (started ?? continueListening).filter { inThisLibrary.contains($0.id) }
+        guard let places else { return }
+        progress = places
+        onProgress?(places)
+        for id in heard {
+            if let here = placeHere?(id), here.currentTime != places[id]?.currentTime {
+                show(here, of: id)
+            } else {
+                heard.removeAll { $0 == id }
+            }
+        }
+    }
+
+    /// The player reached this place, whether or not the server has it yet.
+    public func note(_ place: MediaProgress) {
+        guard let id = place.libraryItemId else { return }
+        heard.removeAll { $0 == id }
+        heard.append(id)
+        show(place, of: id)
+    }
+
+    /// For a book's own page: its place now, with what the server just `told` about it.
+    public func recall(_ id: String, told: MediaProgress? = nil) {
+        if let told { onProgress?([id: told]) }
+        if let here = placeHere?(id) ?? told { progress[id] = here }
+    }
+
+    /// The book listened to last comes first; a finished one leaves Continue Listening.
+    private func show(_ place: MediaProgress, of id: String) {
+        progress[id] = place
+        guard place.isFinished || continueListening.first?.id != id,
+              let book = books.first(where: { $0.id == id }) else { return }
+        continueListening.removeAll { $0.id == id }
+        if !place.isFinished { continueListening.insert(book, at: 0) }
+    }
+}
+
+/// The sign-in form.
+@MainActor
+@Observable
+public final class SignInModel {
+    public enum State: Equatable {
+        case editing
+        case working
+        case failed(String)
+    }
+
+    /// What the address field shows while the person types: nothing yet, a check under way, the
+    /// server found (with its version), or what is wrong with it.
+    public enum ServerCheck: Equatable {
+        case none
+        case checking
+        case ready(String)
+        case problem(String)
+    }
+
+    public var address = ""
+    public var username = ""
+    public var password = ""
+    public private(set) var state = State.editing
+    public private(set) var serverCheck = ServerCheck.none
+
+    private let transport: any HTTPTransport
+
+    public init(transport: any HTTPTransport) {
+        self.transport = transport
+    }
+
+    public var canSignIn: Bool {
+        state != .working && !address.trimmingCharacters(in: .whitespaces).isEmpty
+            && !username.trimmingCharacters(in: .whitespaces).isEmpty && !password.isEmpty
+    }
+
+    /// Looks up the typed address as the person types (the view waits for a pause first). A
+    /// result for an address they have since changed is dropped.
+    public func checkServer() async {
+        let typed = address
+        guard !typed.trimmingCharacters(in: .whitespaces).isEmpty else {
+            serverCheck = .none
+            return
+        }
+        let result: ServerCheck
+        do {
+            let server = try ServerAddress(parsing: typed)
+            serverCheck = .checking
+            result = .ready(try await ABSClient.status(of: server, transport: transport).serverVersion ?? "")
+        } catch ABSError.offline {
+            result = .problem("Can't reach this server.")
+        } catch is CancellationError {
+            result = .none
+        } catch {
+            result = .problem(Self.message(for: error))
+        }
+        if address == typed { serverCheck = result }
+    }
+
+    /// Checks the server, signs in, and returns the credentials to keep. Nil when it failed.
+    public func signIn() async -> Credentials? {
+        guard canSignIn else { return nil }
+        state = .working
+        do {
+            let server = try ServerAddress(parsing: address)
+            _ = try await ABSClient.status(of: server, transport: transport)
+            let credentials = try await ABSClient.signIn(
+                to: server, username: username.trimmingCharacters(in: .whitespaces),
+                password: password, transport: transport)
+            password = ""
+            state = .editing
+            return credentials
+        } catch is CancellationError {
+            state = .editing
+            return nil
+        } catch {
+            state = .failed(Self.message(for: error))
+            return nil
+        }
+    }
+
+    /// The address and username of an account the server wants signed in again.
+    public func fill(from known: Credentials) {
+        let typed = known.server.url.absoluteString.dropFirst("https://".count)
+        address = String(typed.hasSuffix("/") ? typed.dropLast() : typed)
+        username = known.username
+    }
+
+    /// Signed in, but the device refused to keep it.
+    public func couldNotSave() {
+        state = .failed("Couldn't save your sign-in on this device.")
+    }
+
+    public static func message(for error: any Error) -> String {
+        switch error {
+        case let failure as AddressError: failure.message
+        case let failure as ABSError: failure.message
+        default: "Something went wrong. Try again."
+        }
+    }
+}

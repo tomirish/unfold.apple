@@ -2,10 +2,139 @@
 
 A native Apple player for [Audiobookshelf](https://www.audiobookshelf.org/), the self-hosted
 audiobook server: iPhone first (with CarPlay, which also brings it to Apple HomeView), then Mac
-and Apple TV. Sign in to your own Audiobookshelf server; listen offline, with progress synced
-when you are back online.
+and Apple TV. Sign in to your own Audiobookshelf server and listen, with your place kept on the
+server so every other app picks up where you stopped.
 
-No app code yet: the design comes first.
+Unfold is an independent app for Audiobookshelf. It is not made by the Audiobookshelf project.
+
+## What works today (slice 1)
+
+- Sign in to any Audiobookshelf 2.26 or later with a username and password, over https only (the
+  home network too).
+- Your library: Continue Listening, every book, search, and a library switcher when you have more
+  than one.
+- A book's page, and playing it from where you left off, with lock-screen and headphone controls
+  and playback that keeps going with the phone locked.
+- Your place saved to the server every 15 seconds of listening, on pause, and when you stop.
+- On a foldable iPhone unfolded, the library and the book side by side.
+
+## Slice 2: listening controls and the foldable layout
+
+- Chapters: the one playing, previous and next, and a list that jumps.
+- Speed from 0.8x to 3x, kept per book on the phone. Time left is shown at that speed.
+- A sleep timer (5 to 60 minutes, or the end of the chapter) that counts only while playing.
+- Bookmarks: add at the current place, rename, delete, jump.
+- Library filter (in progress, not started, finished) and sort (title, author, recently added).
+- Unfolded: Now Playing fills the screen, cover on the left; Details, Chapters and Bookmarks open
+  on the right with the player beside them; or the player moves to a left sidebar with the library
+  on the right.
+
+## Slice 3: downloads and listening offline
+
+- Download a book from its page: it keeps coming with the phone locked or Unfold closed, and the
+  cover comes with it. Cancel, or remove a download. A file that fails is asked for again by
+  itself; the files already here stay, and Try Again fetches only the rest.
+- A downloaded book plays from the phone. With a connection the server still gets a normal
+  session, so progress syncs as usual.
+- With no connection, the library shows what is downloaded and those books play. Listening done
+  offline is kept on the phone and sent when Unfold next has a connection.
+- A Downloaded filter in the library.
+- Downloads belong to one account on one server: signing in as someone else clears them.
+
+## Slice 4: CarPlay
+
+- Three tabs in the car: Continue Listening, the library by first letter, and Downloaded.
+- Choosing a book plays it and opens the system Now Playing screen, with a speed button that steps
+  through 1x to 2x. Chapters skip with the car's next and previous buttons.
+- With no connection, Downloaded still plays. Apple HomeView shows Unfold the same way.
+- The CarPlay audio entitlement is in `Unfold/Unfold.entitlements`; a signed build needs it on the
+  App ID's provisioning profile.
+
+## Slice 5: listening stats and the admin tools
+
+- Listening Stats in Account: today, days in a row, all time, the last seven days as bars, the
+  books heard most and recent sessions. These are the server's record, from every device.
+- Users, for admins: who has an account and who is listening now (heard on the server in the last two minutes); add an account with a type
+  and download permission; switch an account off or on, change its type or download permission,
+  reset its password, or delete it after a confirmation. Root can only be changed by root and is
+  never deleted, and nobody deletes or switches off their own account.
+
+## Duo polish
+
+- Now Playing opens full screen from the mini player with a zoom, and takes its background from
+  the cover's colour, darkened so white text stays easy to read.
+- The cover sizes to the screen, folded or unfolded, and the play button grows with Dynamic Type.
+- Tap the time left to switch the scrubber between the whole book and the chapter playing.
+- Folding or unfolding keeps the open panel: a side pane becomes a sheet and back. Layout changes
+  animate, except with Reduce Motion on.
+- Unfolded, the right pane shows Continue Listening as big covers until a book is chosen.
+
+## iPad
+
+- The same app runs on iPad in every orientation and in Split View and Slide Over, with the
+  unfolded Duo layouts at regular width.
+- A Controls menu with keys: Space plays or pauses, Command-Left and Command-Right skip back 15 and
+  forward 30 seconds, and adding Shift moves by chapter.
+- CI runs the app tests on an iPad simulator as well as an iPhone.
+
+## Mac
+
+- A native Mac app on the same code: a sidebar (Continue Listening, All Books, Downloaded,
+  Listening Stats, and Users for admins), a grid of covers with search, filter and sort, the book
+  page, and a player bar along the bottom with chapters, speed, the sleep timer and Details,
+  Chapters and Bookmarks in popovers. The Controls menu has the same keys as the iPad.
+- Sandboxed, with outgoing network only. Downloads and offline listening work as on the phone.
+
+## Apple TV
+
+- Sign in with the remote, Continue Listening and the library as shelves of covers, and a Now
+  Playing screen in the cover's colour. The remote's Play/Pause button plays and pauses.
+- Apple TV streams only; it keeps no downloads.
+
+## The look
+
+- The fold moment: unfold with Now Playing open and the cover glides to the left half while the
+  controls slide in beside it; fold and they come back. A spring, off with Reduce Motion.
+- Haptics for play and pause, a new chapter, a saved bookmark, a finished or failed download, the
+  server found and a refused sign-in.
+- Loading, empty and error states in plain words, with Try Again where it helps.
+
+## Build and test
+
+Needs Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+
+```bash
+swift test --package-path UnfoldKit   # the client, player and models (runs on the Mac, no simulator)
+scripts/test_app.sh                   # generates Unfold.xcodeproj and runs the app's tests on a simulator
+DEVICE=iPad scripts/test_app.sh       # the same on an iPad simulator
+scripts/build_mac.sh                  # builds the Mac app
+scripts/build_tv.sh                   # builds the Apple TV app
+xcodegen generate && open Unfold.xcodeproj
+```
+
+`scripts/testflight.sh` tests, builds and uploads the iPhone and iPad app to TestFlight. It needs a
+clean checkout of main's newest commit, the team's Apple Distribution certificate and the `Unfold App
+Store` profile on the Mac, and `ASC_KEY_ITEM` in `scripts/local.env` (the script's header says what
+that is). Each successful upload writes its time to `~/.local/share/unfold/testflight-last-upload`.
+
+The tests never touch a real server. They read responses recorded from a throwaway local
+Audiobookshelf seeded with generated tones:
+
+```bash
+scripts/make_test_audio.sh build/abs-books
+# start Audiobookshelf from source on 127.0.0.1:13378, then:
+python3 scripts/record_fixtures.py http://127.0.0.1:13378 "$PWD/build/abs-books"
+```
+
+## Layout
+
+- `UnfoldKit/`: a Swift package with everything that isn't a screen (the Audiobookshelf client,
+  sign-in and token refresh, the player's rules, downloads, stats, accounts). Every app shares it.
+- `Unfold/`: the iPhone and iPad app, with CarPlay (SwiftUI). Its models, audio, Keychain and
+  several screens are shared with the Mac and Apple TV apps (`project.yml` lists which).
+- `Mac/`: the Mac app's own screens.
+- `TV/`: the Apple TV app's own screens.
+- `docs/icon/`: the icon's source drawings.
 
 ## License
 

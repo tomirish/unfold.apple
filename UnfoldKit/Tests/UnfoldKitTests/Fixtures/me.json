@@ -1,0 +1,72 @@
+{
+  "bookmarks": [
+    {
+      "createdAt": 1797824661913,
+      "libraryItemId": "0e2e3f90-fccd-4b3d-8d8c-d001f8da2473",
+      "time": 61.5,
+      "title": "Where the bell rings"
+    }
+  ],
+  "createdAt": 1797824656770,
+  "email": null,
+  "hasOpenIDLink": false,
+  "id": "16d8f47a-c0a4-466f-b75c-e8c162b9a5fb",
+  "isActive": true,
+  "isLocked": false,
+  "itemTagsSelected": [],
+  "lastSeen": null,
+  "librariesAccessible": [],
+  "mediaProgress": [
+    {
+      "currentTime": 61.5,
+      "duration": 180.114286,
+      "ebookLocation": null,
+      "ebookProgress": 0,
+      "episodeId": null,
+      "finishedAt": null,
+      "hideFromContinueListening": false,
+      "id": "5635101b-4a08-44e8-a7a1-2baff608967d",
+      "isFinished": false,
+      "lastUpdate": 1797824661885,
+      "libraryItemId": "0e2e3f90-fccd-4b3d-8d8c-d001f8da2473",
+      "mediaItemId": "0e631de0-9b18-4f2c-8b93-27dadbdeb06c",
+      "mediaItemType": "book",
+      "progress": 0.3414498725548067,
+      "startedAt": 1797824661884,
+      "userId": "16d8f47a-c0a4-466f-b75c-e8c162b9a5fb"
+    },
+    {
+      "currentTime": 30,
+      "duration": 95.033469,
+      "ebookLocation": null,
+      "ebookProgress": 0,
+      "episodeId": null,
+      "finishedAt": null,
+      "hideFromContinueListening": false,
+      "id": "a1747487-6bfb-4bcb-a352-b3308c739028",
+      "isFinished": false,
+      "lastUpdate": 1797824661942,
+      "libraryItemId": "5bc6e8d3-539a-49f1-9566-9e7a86b01b9a",
+      "mediaItemId": "2645de65-52ab-473f-ba9e-5ad24b41dfdc",
+      "mediaItemType": "book",
+      "progress": 0.315678258572251,
+      "startedAt": 1797824661941,
+      "userId": "16d8f47a-c0a4-466f-b75c-e8c162b9a5fb"
+    }
+  ],
+  "permissions": {
+    "accessAllLibraries": true,
+    "accessAllTags": true,
+    "accessExplicitContent": false,
+    "createEreader": false,
+    "delete": false,
+    "download": true,
+    "selectedTagsNotAccessible": false,
+    "update": false,
+    "upload": false
+  },
+  "seriesHideFromContinueListening": [],
+  "token": "test-access-token",
+  "type": "user",
+  "username": "demo"
+}

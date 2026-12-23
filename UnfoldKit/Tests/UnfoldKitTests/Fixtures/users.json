@@ -1,0 +1,56 @@
+{
+  "users": [
+    {
+      "createdAt": 1797824656683,
+      "email": null,
+      "hasOpenIDLink": false,
+      "id": "e81a8e2f-7d19-458a-b5d6-3acf9bb79e28",
+      "isActive": true,
+      "isLocked": false,
+      "itemTagsSelected": [],
+      "lastSeen": null,
+      "librariesAccessible": [],
+      "permissions": {
+        "accessAllLibraries": true,
+        "accessAllTags": true,
+        "accessExplicitContent": true,
+        "createEreader": true,
+        "delete": true,
+        "download": true,
+        "selectedTagsNotAccessible": false,
+        "update": true,
+        "upload": true
+      },
+      "seriesHideFromContinueListening": [],
+      "token": "test-access-token",
+      "type": "root",
+      "username": "root"
+    },
+    {
+      "createdAt": 1797824656770,
+      "email": null,
+      "hasOpenIDLink": false,
+      "id": "16d8f47a-c0a4-466f-b75c-e8c162b9a5fb",
+      "isActive": true,
+      "isLocked": false,
+      "itemTagsSelected": [],
+      "lastSeen": null,
+      "librariesAccessible": [],
+      "permissions": {
+        "accessAllLibraries": true,
+        "accessAllTags": true,
+        "accessExplicitContent": false,
+        "createEreader": false,
+        "delete": false,
+        "download": true,
+        "selectedTagsNotAccessible": false,
+        "update": false,
+        "upload": false
+      },
+      "seriesHideFromContinueListening": [],
+      "token": "test-access-token",
+      "type": "user",
+      "username": "demo"
+    }
+  ]
+}
