@@ -59,6 +59,12 @@ public final class AheadDownloads {
     /// The server doesn't let this account download.
     public private(set) var isNotAllowed = false
 
+    /// Why books wait, in words for the screen, when it is more than a slow connection.
+    public var waitingReason: String? {
+        if isNotAllowed { return "Your server doesn't let this account download. An admin can allow it." }
+        return needsRoom ? "There is no room for the next book: 5 GB always stay free." : nil
+    }
+
     /// Room that is always left: enough for photos and a system update, which the system asks for in
     /// gigabytes, on the smallest phones too.
     static let roomToLeave: Int64 = 5_000_000_000

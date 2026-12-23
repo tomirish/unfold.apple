@@ -321,6 +321,7 @@ struct AheadDownloadTests {
         await phone.load()
         await phone.play("s1")
         #expect(phone.next == ["s2", "s3"] && phone.ahead.needsRoom)
+        #expect(phone.ahead.waitingReason?.contains("5 GB") == true)
         phone.room += 1_000_000_000
         phone.ahead.check()
         await phone.ahead.settled()
@@ -328,7 +329,7 @@ struct AheadDownloadTests {
         phone.room += 10_000_000_000
         phone.ahead.check()
         await phone.ahead.settled()
-        #expect(phone.next.count == 5 && !phone.ahead.needsRoom)
+        #expect(phone.next.count == 5 && !phone.ahead.needsRoom && phone.ahead.waitingReason == nil)
     }
 
     @Test func anAccountThatMayNotDownloadIsNotTried() async {
@@ -337,6 +338,7 @@ struct AheadDownloadTests {
         await phone.load()
         await phone.play("s1")
         #expect(phone.next.isEmpty && phone.ahead.isNotAllowed)
+        #expect(phone.ahead.waitingReason?.contains("admin") == true)
         #expect(await phone.fetcher.started.isEmpty)
         phone.rights.mayDownload = true
         await phone.load()
@@ -687,6 +689,24 @@ struct AheadDownloadTests {
         try await phone.arrive("p1")
         await phone.load()
         #expect(phone.there.contains("p1"))
+    }
+}
+
+/// A whole series taken off at once, what is here and what is on its way.
+@MainActor
+struct RemoveSeriesTests {
+    @Test func aSeriesGoesAndDoesNotComeBackByItself() async throws {
+        let phone = DownloadingPhone()
+        await phone.load()
+        await phone.play("s1")
+        try await phone.arrive("s1")
+        #expect(phone.downloads.state(of: "s1") == .downloaded && phone.next == ["s2", "s3"])
+        await phone.downloads.remove(["s1", "s2", "s3"])
+        await phone.ahead.settled()
+        for id in ["s1", "s2", "s3"] { #expect(phone.downloads.state(of: id) == .none) }
+        phone.ahead.check()
+        await phone.ahead.settled()
+        #expect(phone.next.isEmpty && phone.there.isEmpty)
     }
 }
 

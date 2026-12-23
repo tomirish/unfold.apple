@@ -602,6 +602,13 @@ public final class DownloadsModel {
         client = nil
     }
 
+    /// The person removes several books, a series say: what is here and what is on its way.
+    public func remove(_ bookIDs: [String]) async {
+        for id in bookIDs {
+            if isDownloaded(id) { delete(id) } else { await cancel(id) }
+        }
+    }
+
     /// The person removes a book from the device.
     public func delete(_ bookID: String) {
         onTakenBack?(bookID)

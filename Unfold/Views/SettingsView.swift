@@ -104,29 +104,3 @@ private struct PlaybackSection: View {
         }
     }
 }
-
-/// The books on this device and the room each takes. Swipe to remove one.
-struct DownloadsView: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        List {
-            ForEach(app.downloads.downloaded) { book in
-                if let client = app.client {
-                    BookRow(book: book.summary, detail: app.downloadStore.size(of: book).formatted(.byteCount(style: .file)), client: client)
-                }
-            }
-            .onDelete { gone in
-                for id in gone.map({ app.downloads.downloaded[$0].id }) { app.downloads.delete(id) }
-            }
-        }
-        .overlay {
-            if app.downloads.downloaded.isEmpty {
-                ContentUnavailableView("No Downloads", systemImage: "arrow.down.circle",
-                                       description: Text("Download a book from its page to listen with no connection."))
-            }
-        }
-        .navigationTitle("Downloads")
-        .navigationBarTitleDisplayMode(.inline)
-    }
-}
