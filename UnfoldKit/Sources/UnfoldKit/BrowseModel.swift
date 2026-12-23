@@ -51,6 +51,12 @@ public struct BookList: Sendable, Equatable, Identifiable {
     public let name: String
     /// Its books that are in the library on the screen, in the order of the list.
     public let books: [BookSummary]
+
+    /// The book its one button plays: the first that was not heard out, or the first again.
+    public func next(in places: [String: MediaProgress]) -> BookSummary? {
+        let playable = books.filter(\.isPlayable)
+        return playable.first { places[$0.id]?.isFinished != true } ?? playable.first
+    }
 }
 
 /// The Library by series, author, narrator and list, and the search over all of it.
@@ -78,6 +84,8 @@ public final class BrowseModel {
         didSet { if query != oldValue { look() } }
     }
     public private(set) var finds = LibraryFinds()
+    /// The finds are still those of what was typed before.
+    public private(set) var isLooking = false
 
     private let library: LibraryModel
     private let api: any BrowseAPI
@@ -204,11 +212,15 @@ public final class BrowseModel {
         let mine = looks, query = query
         guard let search = now?.search, !query.isEmpty else {
             if !finds.isEmpty { finds = LibraryFinds() }
+            isLooking = now == nil && !query.isEmpty
             return
         }
+        isLooking = true
         looking = Task {
             let found = await Task.detached(priority: .userInitiated) { search.find(query) }.value
-            if mine == looks, found != finds { finds = found }
+            guard mine == looks else { return }
+            if found != finds { finds = found }
+            isLooking = false
         }
     }
 
