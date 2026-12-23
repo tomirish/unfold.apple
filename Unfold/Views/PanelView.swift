@@ -58,6 +58,7 @@ struct TimedRow<Title: View>: View {
             title.frame(maxWidth: .infinity, alignment: .leading)
             Text(DurationText.clock(seconds)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
         }
+        .contentShape(Rectangle())
     }
 }
 
@@ -81,6 +82,7 @@ struct ChaptersPanel: View {
                         }
                     }
                 }
+                .rowButton()
                 .id(chapter.id)
             }
             .overlay {
@@ -118,6 +120,7 @@ struct BookmarksPanel: View {
                     } label: {
                         TimedRow(seconds: mark.time) { Text(mark.title) }
                     }
+                    .rowButton()
                     .swipeActions {
                         Button("Delete", role: .destructive) { Task { await bookmarks.delete(mark) } }
                         Button("Rename") {

@@ -69,10 +69,9 @@ struct BookView: View {
                     if player.session?.libraryItemId == bookID { openPlayer() }
                 }
             } label: {
-                Text(actionTitle(progress)).frame(maxWidth: .infinity)
+                Text(actionTitle(progress)).onAccent().frame(maxWidth: .infinity)
             }
             .buttonStyle(.borderedProminent)
-            .foregroundStyle(Color("OnAccent"))
             .controlSize(.large)
             .padding(.top, 8)
             Text(startsAt(progress)).font(.footnote).foregroundStyle(.secondary)
