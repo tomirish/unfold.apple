@@ -16,6 +16,8 @@ struct ListeningRecord: Codable, Sendable, Equatable, Identifiable {
     /// Seconds heard since this device went on without knowing where the server had got to; nil
     /// once it knows.
     var unchecked: Double?
+    /// The listener called the book finished, or not finished after all, and the server is still to be told.
+    var mark: Bool?
 
     /// This much heard is somebody listening here: it then counts as newer than what another
     /// device did meanwhile. Less, and the server's place wins.
@@ -59,7 +61,7 @@ struct ListeningRecord: Codable, Sendable, Equatable, Identifiable {
 
     var id: String { session.id }
     var bookID: String { session.libraryItemId }
-    var hasNews: Bool { isPlaceUnsent || unsent > 0 }
+    var hasNews: Bool { isPlaceUnsent || unsent > 0 || mark != nil }
     /// A no said three times is not a passing trouble: the book was deleted there, or is closed to
     /// this person. It is kept, and tried once a day.
     var isRefused: Bool { refusals ?? 0 >= 3 }
@@ -123,13 +125,22 @@ struct ListeningStore: Sendable {
         records().first { $0.bookID == bookID && $0.isPlaceUnsent }
     }
 
+    /// The book is marked as finished here, and the server doesn't know yet.
+    func finishMark(of bookID: String) -> ListeningRecord? {
+        records().first { $0.bookID == bookID && $0.mark == true }
+    }
+
     /// The newest place known for a book, heard here or told by the server.
-    func lastPlace(of bookID: String) -> KnownPlace? { newer(of: held(of: bookID), and: serverPlace(of: bookID)) }
+    func lastPlace(of bookID: String) -> KnownPlace? {
+        newer(of: finishMark(of: bookID) == nil ? held(of: bookID) : nil, and: serverPlace(of: bookID))
+    }
 
     /// The same for every book, with one look at the disk.
     func lastPlaces() -> [String: KnownPlace] {
-        let told = places()
-        let held = Dictionary(records().filter(\.isPlaceUnsent).map { ($0.bookID, $0) }, uniquingKeysWith: { newest, _ in newest })
+        let told = places(), records = records()
+        let marked = Set(records.filter { $0.mark == true }.map(\.bookID))
+        let held = Dictionary(records.filter { $0.isPlaceUnsent && !marked.contains($0.bookID) }.map { ($0.bookID, $0) },
+                              uniquingKeysWith: { newest, _ in newest })
         return told.merging(held.compactMapValues { newer(of: $0, and: told[$0.bookID]) }) { $1 }
     }
 

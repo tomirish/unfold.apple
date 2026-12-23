@@ -19,6 +19,8 @@ final class AVQueueAudioEngine: AudioEngine {
     private var statusObservers: [NSKeyValueObservation] = []
     private var playerObserver: NSKeyValueObservation?
     private var rate: Float = 1
+    /// The way to another volume, twenty small steps a second.
+    private var ramp: Task<Void, Never>?
 
     /// Unfold wants sound, whatever the system is doing.
     private var wantsSound = false
@@ -72,6 +74,24 @@ final class AVQueueAudioEngine: AudioEngine {
         rate = Float(value)
         player.defaultRate = rate
         if player.rate > 0 { player.rate = rate }
+    }
+
+    var volume: Double { Double(player.volume) }
+
+    func setVolume(_ volume: Double, over seconds: Double) {
+        ramp?.cancel()
+        let from = player.volume, to = Float(volume), steps = Int(seconds * 20)
+        guard steps > 0 else {
+            player.volume = to
+            return
+        }
+        ramp = Task { [player] in
+            for step in 1...steps {
+                try? await Task.sleep(for: .milliseconds(50))
+                if Task.isCancelled { return }
+                player.volume = from + (to - from) * Float(step) / Float(steps)
+            }
+        }
     }
 
     var state: AudioEngineState {

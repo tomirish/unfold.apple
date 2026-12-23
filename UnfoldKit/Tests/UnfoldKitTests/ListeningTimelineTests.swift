@@ -22,7 +22,7 @@ final class FakeServer: @unchecked Sendable {
     }
 
     /// The calls that can be slow, one by one.
-    enum Route: CaseIterable { case play, sync, close, local, place }
+    enum Route: CaseIterable { case play, sync, close, local, place, mark }
 
     enum Answer {
         case normally, never
@@ -225,6 +225,18 @@ final class FakeServer: @unchecked Sendable {
         }
     }
 
+    /// As in Audiobookshelf 3.0.0: a book that is no longer finished starts at its beginning.
+    fileprivate func unfinish(_ book: String, _ user: String) throws {
+        try lock.withLock {
+            try check()
+            marksTakenOff += 1
+            guard let row = rows["\(user)|\(book)"], row.isFinished else { return }
+            rows["\(user)|\(book)"] = Row(time: 0, updatedAt: stamp)
+        }
+    }
+    private var marksTakenOff = 0
+    var unfinishes: Int { lock.withLock { marksTakenOff } }
+
     private func check() throws { if !reachable { throw ABSError.offline } }
 
     /// A first row is stamped now and never finished, whatever was sent.
@@ -287,7 +299,16 @@ struct FakeConnection: PlaybackAPI, LocalSessionAPI {
         await server.lag(.place)
         return try server.progress(bookID, user)
     }
-    func markFinished(_ bookID: String) async throws { try server.finish(bookID, user) }
+    func markFinished(_ bookID: String) async throws {
+        await server.lag(.mark)
+        try server.finish(bookID, user)
+        try server.loseAnswer(.mark)
+    }
+    func markUnfinished(_ bookID: String) async throws {
+        await server.lag(.mark)
+        try server.unfinish(bookID, user)
+        try server.loseAnswer(.mark)
+    }
 }
 
 /// The library of the fake server: one book.
@@ -310,11 +331,13 @@ final class Phone {
     let store = tempStore()
     private(set) var engine: FakeAudioEngine
     private(set) var player: Player
-    private var playback: OfflinePlayback
+    private(set) var playback: OfflinePlayback
     private var user: String
     private let device: DeviceInfo
     let settings: PlaybackSettings
-    private let speeds = BookSpeeds(defaults: UserDefaults(suiteName: "unfold-timeline-\(UUID().uuidString)")!)
+    /// What Unfold keeps in the settings outlives it too.
+    var sleep: SleepSettings { SleepSettings(defaults: defaults) }
+    private let defaults = UserDefaults(suiteName: "unfold-timeline-\(UUID().uuidString)")!
 
     init(_ server: FakeServer, _ clock: TestClock, user: String = "u1", name: String = "phone", rewinds: Bool = false) {
         settings = noRewind()
@@ -324,17 +347,18 @@ final class Phone {
         self.user = user
         device = DeviceInfo(deviceId: name, clientVersion: "0.1.0", model: "iPhone")
         store.claim(for: user)
-        (engine, playback, player) = Self.open(server, clock, store, user, device, settings, speeds)
+        (engine, playback, player) = Self.open(server, clock, store, user, device, settings, defaults)
     }
 
     private static func open(_ server: FakeServer, _ clock: TestClock, _ store: DownloadStore, _ user: String,
                              _ device: DeviceInfo, _ settings: PlaybackSettings,
-                             _ speeds: BookSpeeds) -> (FakeAudioEngine, OfflinePlayback, Player) {
+                             _ defaults: UserDefaults) -> (FakeAudioEngine, OfflinePlayback, Player) {
         let api = FakeConnection(server: server, user: user)
         let engine = FakeAudioEngine()
         let playback = OfflinePlayback(remote: api, local: api, store: store, patience: StoryPatience(), now: { clock.date })
         let player = Player(api: playback, engine: engine, device: device,
-                            speeds: speeds, settings: settings, uptime: { clock.seconds }, now: { clock.date })
+                            speeds: BookSpeeds(defaults: defaults), settings: settings, sleepSettings: SleepSettings(defaults: defaults),
+                            uptime: { clock.seconds }, now: { clock.date })
         return (engine, playback, player)
     }
 
@@ -344,7 +368,7 @@ final class Phone {
             self.user = user
             store.claim(for: user)
         }
-        (engine, playback, player) = Self.open(server, clock, store, self.user, device, settings, speeds)
+        (engine, playback, player) = Self.open(server, clock, store, self.user, device, settings, defaults)
         await playback.sendPending()
     }
 

@@ -298,7 +298,7 @@ final class Listener {
     private func tap() {
         let player = app.player
         // With no book loaded the screens show no player controls.
-        let choice = player.session == nil ? tapping.pick([0, 0, 24, 25, 26, 27, 28, 30]) : tapping.roll(34)
+        let choice = player.session == nil ? tapping.pick([0, 0, 24, 25, 26, 27, 28, 30]) : tapping.roll(40)
         switch choice {
         case 0...2: open(aBook())
         case 3...6:
@@ -399,6 +399,16 @@ final class Listener {
             moves += 1
             let to = player.duration - tapping.between(1, 40)
             act("scrub to the last seconds") { $0.player.seek(to: to) }
+        case 34: act("sleep in a minute") { $0.player.sleep(inMinutes: 1) }
+        case 35: act("sleep some chapters ahead") { $0.player.sleep(atEndOf: 3) }
+        case 36: act("five more minutes") { $0.player.addSleepTime() }
+        case 37: act("shakes the phone") { $0.shake.shake() }
+        case 38:
+            guard let lines = player.history?.lines, !lines.isEmpty else { break }
+            let line = tapping.pick(lines)
+            moves += 1
+            act("back to \(Int(line.from)) in the history") { $0.player.go(to: line) }
+        case 39: finish()
         default:
             wantsSound = false
             act("stops the book") { await $0.player.stop() }
@@ -413,6 +423,25 @@ final class Listener {
         if next == nil { wantsSound = false } else { wantedBook = next }
     }
 
+    /// Marks the book as finished, and often thinks better of it while Undo is still there.
+    private func finish() {
+        let isUndone = tapping.chance(60), wait = tapping.between(0.05, 8)
+        wantsSound = false
+        moves += 1
+        act("marks as finished") { [unowned self] app in
+            await app.finish.markFinished()
+            // Played again, a finished book starts at its beginning.
+            if let marked = app.finish.marked { left[marked.bookID]?.moves = -1 }
+            await pass(wait)
+            guard isUndone, app === self.app, let marked = app.finish.marked else { return app.finish.forget() }
+            lastTouch = time.seconds
+            moves += 1
+            note("undoes that")
+            if app.player.session?.libraryItemId != marked.bookID { left[marked.bookID] = Left(place: marked.place, moves: moves) }
+            await app.finish.undo()
+        }
+    }
+
     // MARK: Looking, once a second
 
     private func look() {
@@ -424,6 +453,9 @@ final class Listener {
             heard += 1
             if !player.isPlaying, isCalm { fault("sound while paused", "") }
         }
+        let left = player.isPlaying ? player.secondsToSleep ?? .infinity : .infinity
+        if app.engine.volume < 1, left > SleepRules.fade { fault("soft with no reason", "volume \(app.engine.volume)") }
+        if app.shake.isOn, left > SleepRules.shakeTime { fault("watching for shakes too early", "") }
         if player.failure != seenFailure {
             seenFailure = player.failure
             if let reason = seenFailure { reasons[reason, default: 0] += 1 }

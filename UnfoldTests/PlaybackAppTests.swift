@@ -107,6 +107,24 @@ struct AudioEngineTests {
         #expect(engine.state == .paused)
     }
 
+    /// The sleep timer's fade: a slope, not a step, that goes on where the last one had got to.
+    @Test func theVolumeGoesDownInSmallSteps() async throws {
+        engine.load([try audioFile(seconds: 20)], at: TrackPosition(track: 0, offset: 0))
+        #expect(engine.volume == 1)
+        engine.setVolume(0.2, over: 1)
+        #expect(await becomesTrue { engine.volume < 0.8 })
+        #expect(engine.volume > 0.2)
+        engine.play()
+        #expect(engine.volume < 1)
+        #expect(await becomesTrue { abs(engine.volume - 0.2) < 0.001 })
+        engine.setVolume(0, over: 1)
+        engine.pause()
+        engine.setVolume(1, over: 0)
+        #expect(engine.volume == 1)
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(engine.volume == 1)
+    }
+
     private func interruption(_ type: AVAudioSession.InterruptionType, _ options: AVAudioSession.InterruptionOptions = []) {
         NotificationCenter.default.post(name: AVAudioSession.interruptionNotification, object: AVAudioSession.sharedInstance(), userInfo: [
             AVAudioSessionInterruptionTypeKey: type.rawValue, AVAudioSessionInterruptionOptionKey: options.rawValue,

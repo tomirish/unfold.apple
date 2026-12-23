@@ -2,20 +2,6 @@ import Foundation
 import Testing
 @testable import UnfoldKit
 
-/// The same numbers every time for the same seed.
-private struct Dice {
-    var state: UInt64
-    init(_ seed: Int) { state = UInt64(seed) &* 0x9E37_79B9_7F4A_7C15 | 1 }
-
-    mutating func roll(_ sides: Int) -> Int {
-        state ^= state << 13
-        state ^= state >> 7
-        state ^= state << 17
-        return Int(state % UInt64(sides))
-    }
-    mutating func chance(_ percent: Int) -> Bool { roll(100) < percent }
-}
-
 /// Two devices and one book, at random: plays, pauses, skips, lost signal, slow answers, server
 /// restarts and Unfold being closed. Whoever listened last must find their place on the server.
 ///

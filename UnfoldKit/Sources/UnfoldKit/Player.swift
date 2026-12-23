@@ -26,6 +26,9 @@ public protocol AudioEngine: AnyObject {
     func pause()
     func seek(to position: TrackPosition)
     func setRate(_ rate: Double)
+    /// Goes evenly from the volume now to this one (0 to 1), at once when `seconds` is 0. It stays so
+    /// whatever is loaded, played or paused.
+    func setVolume(_ volume: Double, over seconds: Double)
     /// Where the audio is, or nil when no audio that has loaded says so.
     var position: TrackPosition? { get }
     var state: AudioEngineState { get }
@@ -73,13 +76,13 @@ public struct BookSpeeds: @unchecked Sendable {
 public final class Player {
     public private(set) var session: PlaybackSession?
     /// Playing, or about to once the audio arrives: whether the button offers Pause.
-    public private(set) var isPlaying = false
+    public private(set) var isPlaying = false { didSet { followSleep() } }
     /// Playing was asked for and there is no sound yet. None of this counts as listening.
     public private(set) var isWaiting = false
-    public private(set) var elapsed: Double = 0
+    public private(set) var elapsed: Double = 0 { didSet { followSleep() } }
     public private(set) var failure: String?
     public private(set) var speed: Double = 1
-    public private(set) var sleep = SleepTimer.off
+    public private(set) var sleep = SleepTimer.off { didSet { followSleep() } }
     /// The last place heard has not reached the server; it is safe on this device.
     public private(set) var isPlaceOnDeviceOnly = false
     /// Where this device was before it went to the place another one had got to; `goBack` returns.
@@ -104,6 +107,8 @@ public final class Player {
     public private(set) var isMovingOn = false
     /// Where the time to change books on a locked phone comes from.
     @ObservationIgnored public var background: (any BackgroundTime)?
+    /// Told each move of the place, and each sleep.
+    @ObservationIgnored public var history: PlaybackHistory?
 
     public var duration: Double { timeline.duration }
     public var chapters: [Chapter] { session?.chapters ?? [] }
@@ -121,10 +126,12 @@ public final class Player {
 
     private let api: OfflinePlayback
     private let engine: any AudioEngine
-    private let device: DeviceInfo
+    let device: DeviceInfo
     private let syncEvery: Double
     private let speeds: BookSpeeds
     public let settings: PlaybackSettings
+    private let sleepSettings: SleepSettings
+    private let sleepWatch: SleepWatch
     private let uptime: @MainActor () -> Double
     private let now: @MainActor () -> Date
     private var timeline = BookTimeline(tracks: [])
@@ -180,6 +187,7 @@ public final class Player {
     /// `uptime` is a clock, in seconds, that stands still while the device is asleep.
     public init(api: OfflinePlayback, engine: any AudioEngine, device: DeviceInfo, syncEvery: Double = 15,
                 speeds: BookSpeeds = BookSpeeds(), settings: PlaybackSettings = PlaybackSettings(),
+                sleepSettings: SleepSettings = SleepSettings(), shake: (any ShakeSensor)? = nil,
                 uptime: @escaping @MainActor () -> Double = { ProcessInfo.processInfo.systemUptime },
                 now: @escaping @MainActor () -> Date = { Date() }) {
         self.api = api
@@ -188,16 +196,21 @@ public final class Player {
         self.syncEvery = syncEvery
         self.speeds = speeds
         self.settings = settings
+        self.sleepSettings = sleepSettings
+        sleepWatch = SleepWatch(engine: engine, shake: shake, settings: sleepSettings)
         self.uptime = uptime
         self.now = now
         engine.onEvent = { [weak self] event in
             guard let self else { return }
             Task { await self.handle(event) }
         }
+        sleepWatch.onShake = { [weak self] in self?.addSleepTime() }
     }
 
     /// Plays a book from where its session says, closing any other book first.
-    public func play(_ bookID: String) async {
+    public func play(_ bookID: String) async { await play(bookID, isPressed: true) }
+
+    private func play(_ bookID: String, isPressed: Bool) async {
         if session?.libraryItemId == bookID {
             await resume()
             return
@@ -205,14 +218,14 @@ public final class Player {
         await end()
         failure = nil
         reopened = false
-        await open(bookID, isPressed: true)
+        await open(bookID, isPressed: isPressed)
     }
 
     /// Goes on with the book. After more than `longPause` the server is asked first, in case another
     /// device has moved the book on; with no answer it plays from here.
     public func resume() async { await goOn(isPressed: true) }
 
-    /// `isPressed` when the listener asked for it, and not the system after a call.
+    /// `isPressed` when the listener asked for it, and not the system after a call, nor the book before.
     private func goOn(isPressed: Bool) async {
         guard let current = session, !isPlaying else { return }
         failure = nil
@@ -233,9 +246,9 @@ public final class Player {
             guard mine == turn else { return }
         }
         if isPressed {
-            let back = goingBack(from: elapsed, since: stop)
+            let back = goingBack(from: elapsed)
             if back < elapsed {
-                elapsed = back
+                move(to: back, because: .rewind)
                 moved = true
                 engine.seek(to: timeline.locate(back))
             }
@@ -243,12 +256,17 @@ public final class Player {
         beginPlaying()
     }
 
-    /// Where to play on from after a stop: a little earlier, to find the thread. Not when the place has
-    /// changed since, by the listener's hand or by another device. The server hears of it with the
-    /// next place written down.
-    private func goingBack(from place: Double, since stop: HeardStop?) -> Double {
-        guard settings.rewinds, let stop, abs(stop.place - place) < 1 else { return place }
-        let seconds = PlaybackSettings.rewind(after: now().timeIntervalSince(stop.at))
+    /// Where to play on from after a stop: a little earlier, to find the thread. The longer one counts of
+    /// the rewind for having been away and the one after sleep. Not when the place has changed since, by
+    /// the listener's hand or by another device. The server hears of it with the next place written down.
+    private func goingBack(from place: Double) -> Double {
+        guard let session else { return place }
+        let afterSleep = sleepSettings.takeRewind(of: session.libraryItemId, from: place)
+        var away = 0.0
+        if settings.rewinds, let stop, abs(stop.place - place) < 1 {
+            away = PlaybackSettings.rewind(after: now().timeIntervalSince(stop.at))
+        }
+        let seconds = SleepRules.rewind(away: away, afterSleep: afterSleep)
         guard seconds > 0 else { return place }
         let earliest = wentBackTo.flatMap { $0 <= place ? $0 : nil } ?? 0
         let back = max(earliest, place - seconds)
@@ -289,7 +307,7 @@ public final class Player {
         guard let session else { return }
         let here = elapsed, heardHere = heard
         heard = 0
-        elapsed = clamped(steps.reduce(move.place) { $1.change($0) })
+        self.move(to: clamped(steps.reduce(move.place) { $1.change($0) }), because: .otherDevice)
         moved = !steps.isEmpty
         engine.seek(to: timeline.locate(elapsed))
         if !choseHere {
@@ -415,7 +433,7 @@ public final class Player {
     /// has got to, and the move is made from there.
     private func step(isChoice: Bool = false, _ change: @escaping (Double) -> Double) {
         guard let session else { return }
-        elapsed = clamped(change(elapsed))
+        move(to: clamped(change(elapsed)))
         moved = true
         movedFrom = nil
         if !isBroken { engine.seek(to: timeline.locate(elapsed)) }
@@ -442,6 +460,19 @@ public final class Player {
         await save(sending: false)
     }
 
+    /// The place moves, and not by playing on: the listener moved it, or `kind` says what did.
+    private func move(to place: Double, because kind: HistoryLine.Kind? = nil) {
+        if let book = session?.libraryItemId {
+            if let kind {
+                history?.note(kind, in: book, from: elapsed, to: place)
+            } else {
+                history?.moved(in: book, from: elapsed, to: place)
+            }
+        }
+        sleep = sleep.moved(to: chapters.index(at: place))
+        elapsed = place
+    }
+
     private func clamped(_ time: Double) -> Double { min(max(0, time), timeline.duration) }
 
     /// Sets this book's speed and remembers it for next time.
@@ -451,6 +482,8 @@ public final class Player {
         engine.setRate(clamped)
         if let id = session?.libraryItemId { speeds.set(clamped, for: id) }
     }
+
+    private func followSleep() { sleepWatch.follow(secondsToSleep, isPlaying: isPlaying) }
 
     public func setSleep(_ timer: SleepTimer) {
         sleep = timer
@@ -485,6 +518,13 @@ public final class Player {
         await api.closed()
     }
 
+    /// Ends the play, with the server told behind it. Answers with the play that was going on.
+    func leave() async -> PlaybackSession? {
+        let left = session
+        await end()
+        return left
+    }
+
     /// Call about once a second. The time since the last call is measured here, so a late call
     /// still counts what was played.
     public func tick() async {
@@ -506,16 +546,12 @@ public final class Player {
             break
         case .remaining(let left):
             if left - seconds <= 0 {
-                sleep = .off
-                await halt()
+                await halt(asleep: true)
             } else {
                 sleep = .remaining(left - seconds)
             }
         case .endOfChapter(let armed):
-            if let now = chapterIndex, now > armed {
-                sleep = .off
-                await halt()
-            }
+            if let now = chapterIndex, now > armed { await halt(asleep: true) }
         }
     }
 
@@ -580,7 +616,7 @@ public final class Player {
         let mine = changes
         let ending = turn + 1
         await end(reachedEnd: true)
-        if turn == ending { await play(next) }
+        if turn == ending { await play(next, isPressed: false) }
         guard mine == changes else { return }
         isMovingOn = false
         if session == nil { sleep = .off }
@@ -619,7 +655,8 @@ public final class Player {
     #endif
 
     private func load(_ opened: PlaybackSession, isPressed: Bool) {
-        if session == nil {
+        let isOpenAlready = session != nil
+        if !isOpenAlready {
             stop = api.lastStop(in: opened.libraryItemId)
             wentBackTo = stop?.wentBackTo
         }
@@ -633,13 +670,19 @@ public final class Player {
         // The steps up to this place are in it already.
         let known = steps.lastIndex { abs($0.to - opened.currentTime) <= 1 }.map { $0 + 1 } ?? 0
         let steps = steps[known...]
-        elapsed = clamped(steps.reduce(opened.currentTime) { $1.change($0) })
+        let place = clamped(steps.reduce(opened.currentTime) { $1.change($0) })
+        if isOpenAlready {
+            move(to: place, because: .otherDevice)
+        } else {
+            elapsed = place
+            sleep = sleep.inAnotherBook(at: chapterIndex)
+        }
         moved = !steps.isEmpty
         choseHere = steps.contains(where: \.isChoice)
         if isPressed {
-            let back = goingBack(from: elapsed, since: stop)
+            let back = goingBack(from: elapsed)
             moved = moved || back < elapsed
-            elapsed = back
+            move(to: back, because: .rewind)
         }
         stopAsking()
         if speeds.remembered(for: opened.libraryItemId) == nil {
@@ -692,15 +735,31 @@ public final class Player {
 
     /// Stops the sound, unless it already went silent, and writes the place down. Sending it goes
     /// on by itself.
-    private func halt(silent: Bool = false) async {
+    private func halt(silent: Bool = false, asleep: Bool = false) async {
         guard session != nil else { return }
         turn += 1
         listen()
-        noteStop()
         if !silent { engine.pause() }
         isPlaying = false
         isWaiting = false
+        // First, as it may put the place right.
+        if asleep { fallAsleep() }
+        noteStop()
         await save()
+    }
+
+    /// The sleep timer has run out and the sound is off. The clock that saw it may be a second late,
+    /// so the end of a chapter is put right.
+    private func fallAsleep() {
+        guard let session else { return }
+        if let end = sleep.end(in: chapters), end < elapsed {
+            elapsed = end
+            moved = true
+            engine.seek(to: timeline.locate(end))
+        }
+        history?.note(.slept, in: session.libraryItemId, from: elapsed, to: elapsed)
+        sleep = .off
+        sleepSettings.fellAsleep(in: session.libraryItemId, at: elapsed)
     }
 
     /// A move that the server was not asked about yet must not pass for one made just now.

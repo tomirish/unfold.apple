@@ -42,6 +42,7 @@ targets:
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
         ITSAppUsesNonExemptEncryption: false
         NSLocalNetworkUsageDescription: Unfold connects to your Audiobookshelf server when it is on your home network.
+        NSMotionUsageDescription: Shake the device for five more minutes when the sleep timer is about to stop your book.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft

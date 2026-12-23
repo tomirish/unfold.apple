@@ -16,6 +16,11 @@ final class AppModel {
     private(set) var client: ABSClient?
     private(set) var library: LibraryModel?
     private(set) var player: Player?
+    private(set) var finish: FinishModel?
+    private(set) var upNext: UpNextModel?
+    private(set) var ahead: AheadDownloads?
+    /// The Library by series, author, narrator and list, and the search over all of it.
+    private(set) var browse: BrowseModel?
     private(set) var credentials: Credentials?
     private(set) var serverVersion: String?
     private(set) var isStarting = true
@@ -104,12 +109,28 @@ final class AppModel {
         await sendOfflineListening()
         if let client { await downloads.resume(with: client, includingFailed: false) }
         await library?.catchUp()
+        await keepUp()
+    }
+
+    /// What follows from the books and the places: Up Next, and what is downloaded for it.
+    private func keepUp() async {
+        await upNext?.refresh()
+        ahead?.check()
+    }
+
+    /// The books on this device stand in for the library with no connection.
+    private func followDownloads() {
+        guard let browse else { return }
+        withObservationTracking { browse.downloaded = downloads.downloaded.map(\.summary) } onChange: { [weak self] in
+            Task { @MainActor in self?.followDownloads() }
+        }
     }
 
     /// The connection is back, or listening got through again.
     private func serverMayBeBack() async {
         await sendOfflineListening()
         if library?.error != nil { await library?.load() }
+        ahead?.check()
     }
 
     /// Sends listening done with no connection.
@@ -147,14 +168,21 @@ final class AppModel {
         isSigningOut = true
         defer { isSigningOut = false }
         ticker?.cancel()
+        ahead?.stop()
         await keeper.leave()
         if let player { await Self.allow(.seconds(3), for: { await player.stop() }) }
         await keeper.signOut()
         await downloads.cancelAll()
         bridge?.clear()
         CoverStore.shared.empty()
+        SleepSettings().forgetSleep()
+        player?.history?.forgetAll()
         bridge = nil
         player = nil
+        finish = nil
+        upNext = nil
+        ahead = nil
+        browse = nil
         offline = nil
         library = nil
         client = nil
@@ -176,12 +204,26 @@ final class AppModel {
         downloadStore.claim(for: saved.userID)
         downloads.reload()
         let offline = OfflinePlayback(remote: client, local: client, store: downloadStore)
-        let player = Player(api: offline, engine: makeEngine(), device: Self.device(), settings: playback)
+        #if os(iOS)
+        let shake: (any ShakeSensor)? = MotionShakeSensor()
+        #else
+        let shake: (any ShakeSensor)? = nil
+        #endif
+        let player = Player(api: offline, engine: makeEngine(), device: Self.device(), settings: playback, shake: shake)
+        player.history = PlaybackHistory(store: downloadStore)
         let library = LibraryModel(api: client)
         let places = downloadStore
         library.onProgress = { places.noteServerPlaces($0, for: saved.userID) }
         library.placeHere = { places.place(of: $0) }
-        player.onPlace = { [weak library] in library?.note($0) }
+        let upNext = UpNextModel(client: client, library: library, store: downloadStore)
+        let ahead = AheadDownloads(upNext: upNext, library: library, downloads: downloads, store: downloadStore, client: client)
+        let browse = BrowseModel(client: client, library: library)
+        player.background = BackgroundTask()
+        player.playOn(with: upNext, downloads: ahead, library: library)
+        library.onLoad = { [weak self, weak browse] in
+            Task { await self?.keepUp() }
+            Task { await browse?.load() }
+        }
         player.onSent = { [weak self, weak library] in
             if library?.error != nil { Task { await self?.serverMayBeBack() } }
         }
@@ -190,6 +232,11 @@ final class AppModel {
         self.credentials = saved
         self.library = library
         self.player = player
+        self.finish = FinishModel(player: player, playback: offline)
+        self.upNext = upNext
+        self.ahead = ahead
+        self.browse = browse
+        followDownloads()
         self.bridge = NowPlayingBridge(player: player, client: client)
         startTicker()
         let transport = self.transport

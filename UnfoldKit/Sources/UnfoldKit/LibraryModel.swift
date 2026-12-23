@@ -52,6 +52,8 @@ public final class LibraryModel {
     public var search = ""
     /// Told the places the server holds, after each load that got them.
     public var onProgress: (([String: MediaProgress]) -> Void)?
+    /// Told after each load that got the books.
+    @ObservationIgnored public var onLoad: (() -> Void)?
     /// The books on the phone, which the Downloaded filter shows (set by the app from its downloads).
     public var downloadedIDs: Set<String> = []
     /// The newest place this device knows for a book, heard here or told by the server (set by the
@@ -187,6 +189,7 @@ public final class LibraryModel {
             loadedAt = Date()
             takeIn(started: begun, places: reached)
             error = nil
+            onLoad?()
         } catch {
             if library == current { throw error }
         }
@@ -212,7 +215,7 @@ public final class LibraryModel {
         progress = places
         onProgress?(places)
         for id in heard {
-            if let here = placeHere?(id), here.currentTime != places[id]?.currentTime {
+            if let here = placeHere?(id), here.currentTime != places[id]?.currentTime || here.isFinished != places[id]?.isFinished {
                 show(here, of: id)
             } else {
                 heard.removeAll { $0 == id }

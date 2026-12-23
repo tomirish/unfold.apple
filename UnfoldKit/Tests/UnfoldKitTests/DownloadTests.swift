@@ -100,6 +100,7 @@ final class FakeLocalAPI: LocalSessionAPI, @unchecked Sendable {
 
     func place(of bookID: String) async throws -> MediaProgress? { nil }
     func markFinished(_ bookID: String) async throws {}
+    func markUnfinished(_ bookID: String) async throws {}
 }
 
 let testDevice = DeviceInfo(deviceId: "test-device", clientVersion: "0.1.0", model: "iPhone")
@@ -156,6 +157,10 @@ struct ListeningRouteTests {
         let sent = try #require(net.requests.first)
         #expect(sent.path == "/api/me/progress/b1" && sent.httpMethod == "PATCH")
         #expect(sent.bodyJSON.count == 1 && sent.bodyJSON["isFinished"] as? Bool == true)
+        try await client(net).markUnfinished("b1")
+        let next = try #require(net.requests.last)
+        #expect(next.path == "/api/me/progress/b1" && next.httpMethod == "PATCH")
+        #expect(next.bodyJSON.count == 1 && next.bodyJSON["isFinished"] as? Bool == false)
     }
 
     @Test func readsThePlaceBackWithTheBook() async throws {

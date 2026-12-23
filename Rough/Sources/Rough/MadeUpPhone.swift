@@ -45,6 +45,8 @@ final class MadeUpEngine: AudioEngine {
     func pause() { wantsSound = false; isInterrupted = false }
     func seek(to position: TrackPosition) { begin(at: position) }
     func setRate(_ rate: Double) { self.rate = rate }
+    private(set) var volume = 1.0
+    func setVolume(_ volume: Double, over seconds: Double) { self.volume = volume }
     var position: TrackPosition? { hasFailed || !hasLoaded ? nil : place }
     var state: AudioEngineState { !wantsSound ? .paused : isSounding ? .playing : .waiting }
     /// Audio of this file has arrived. Running dry later does not take the place away.
@@ -105,6 +107,16 @@ final class MadeUpEngine: AudioEngine {
         if ended + 1 < files.count { place = TrackPosition(track: ended + 1, offset: 0) } else { hasEnded = true }
         onEvent?(.trackEnded(ended))
     }
+}
+
+/// Feels a shake only while it is on, as the phone's own does.
+@MainActor
+final class MadeUpShake: ShakeSensor {
+    var onShake: (() -> Void)?
+    private(set) var isOn = false
+    func start() { isOn = true }
+    func stop() { isOn = false }
+    func shake() { if isOn { onShake?() } }
 }
 
 extension MadeUpServer {
@@ -206,8 +218,10 @@ final class App {
     let client: ABSClient
     let offline: OfflinePlayback
     let engine: MadeUpEngine
+    let shake = MadeUpShake()
     let player: Player
     let feed: NowPlayingFeed
+    let finish: FinishModel
     let library: LibraryModel
     let downloads: DownloadsModel
     let upNext: UpNextModel
@@ -233,8 +247,11 @@ final class App {
         offline = OfflinePlayback(remote: client, local: client, store: store, now: { time.date })
         engine = MadeUpEngine(server: server, seed: seed)
         player = Player(api: offline, engine: engine, device: DeviceInfo(deviceId: "phone", clientVersion: "0.1.0", model: "iPhone"),
-                        speeds: BookSpeeds(defaults: defaults), settings: PlaybackSettings(defaults: defaults), uptime: { time.seconds }, now: { time.date })
+                        speeds: BookSpeeds(defaults: defaults), settings: PlaybackSettings(defaults: defaults),
+                        sleepSettings: SleepSettings(defaults: defaults), shake: shake, uptime: { time.seconds }, now: { time.date })
         feed = NowPlayingFeed(player: player, uptime: { time.seconds })
+        player.history = PlaybackHistory(folder: store.historyFolder, now: { time.date })
+        finish = FinishModel(player: player, playback: offline)
         library = LibraryModel(api: client, defaults: defaults)
         fetcher = MadeUpFetcher(line: line, store: store)
         downloads = DownloadsModel(store: store, fetcher: fetcher)
