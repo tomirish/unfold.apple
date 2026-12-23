@@ -41,7 +41,7 @@ struct MacSignInView: View {
                 Task { if let credentials = await model.signIn() { await app.finishSignIn(credentials) } }
             } label: {
                 Group {
-                    if model.state == .working { ProgressView().controlSize(.small) } else { Text("Sign In") }
+                    if model.state == .working { ProgressView().controlSize(.small) } else { Text("Sign In").onAccent() }
                 }
                 .frame(width: 200)
             }

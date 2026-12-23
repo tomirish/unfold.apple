@@ -57,15 +57,18 @@ extension View {
     }
 }
 
-/// The Mac takes the accent off the buttons of a window that isn't in front, and the text with it.
+/// The Mac takes the accent off a button that can't be pressed, and off all buttons of a window that
+/// isn't in front. The text goes back to the usual colour with it.
 private struct OnAccent: ViewModifier {
     #if os(macOS)
     @Environment(\.appearsActive) private var isInFront
+    @Environment(\.isEnabled) private var isEnabled
+    private var hasAccent: Bool { isInFront && isEnabled }
     #else
-    private let isInFront = true
+    private let hasAccent = true
     #endif
 
     func body(content: Content) -> some View {
-        content.foregroundStyle(isInFront ? Color("OnAccent") : .primary)
+        content.foregroundStyle(hasAccent ? Color("OnAccent") : .primary)
     }
 }
