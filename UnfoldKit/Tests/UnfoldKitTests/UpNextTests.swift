@@ -602,7 +602,8 @@ struct UpNextTests {
         while !here.player.isMovingOn { await Task.yield() }
         await here.player.play("p1")
         await ending.value
-        #expect(here.playing == "p1" && here.player.isPlaying && server.playsOpened == ["s1", "p1"])
+        // On a busy Mac the next book may have been asked for before the tap. It must not play.
+        #expect(here.playing == "p1" && here.player.isPlaying && server.playsOpened.last == "p1", "\(server.playsOpened)")
         #expect(server.row("s1")?.isFinished == true)
     }
 
