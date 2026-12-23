@@ -171,8 +171,12 @@ public struct MediaProgress: Decodable, Sendable, Equatable {
     public let isFinished: Bool
     /// When the place last changed, in milliseconds since 1970 by the server's clock.
     public let lastUpdate: Double?
+    /// Taken off Continue Listening. The server forgets it once the place changes.
+    let hideFromContinueListening: Bool?
 
-    public init(libraryItemId: String?, currentTime: Double, duration: Double?, isFinished: Bool, lastUpdate: Double? = nil) {
+    public init(libraryItemId: String?, currentTime: Double, duration: Double?, isFinished: Bool, lastUpdate: Double? = nil,
+                isHidden: Bool? = nil) {
+        hideFromContinueListening = isHidden
         self.libraryItemId = libraryItemId
         self.currentTime = currentTime
         self.duration = duration

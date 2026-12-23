@@ -163,6 +163,14 @@ struct ListeningRouteTests {
         #expect(next.bodyJSON.count == 1 && next.bodyJSON["isFinished"] as? Bool == false)
     }
 
+    @Test func hidingSendsOnlyThatFlag() async throws {
+        let net = FakeTransport { _ in HTTPResponse(status: 200, body: Data()) }
+        try await client(net).hideFromContinueListening("b1")
+        let sent = try #require(net.requests.first)
+        #expect(sent.path == "/api/me/progress/b1" && sent.httpMethod == "PATCH")
+        #expect(sent.bodyJSON.count == 1 && sent.bodyJSON["hideFromContinueListening"] as? Bool == true)
+    }
+
     @Test func readsThePlaceBackWithTheBook() async throws {
         let net = FakeTransport { _ in HTTPResponse(status: 200, body: try Fixture.data("item-expanded")) }
         let place = try #require(try await client(net).place(of: "b1"))

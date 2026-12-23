@@ -19,6 +19,7 @@ final class FakeServer: @unchecked Sendable {
         var time: Double
         var updatedAt: Double
         var isFinished = false
+        var isHidden = false
     }
 
     /// The calls that can be slow, one by one.
@@ -212,7 +213,7 @@ final class FakeServer: @unchecked Sendable {
             try check()
             return rows["\(user)|\(book)"].map {
                 MediaProgress(libraryItemId: book, currentTime: $0.time, duration: duration(of: book), isFinished: $0.isFinished,
-                              lastUpdate: $0.updatedAt)
+                              lastUpdate: $0.updatedAt, isHidden: $0.isHidden)
             }
         }
     }
@@ -234,6 +235,14 @@ final class FakeServer: @unchecked Sendable {
             rows["\(user)|\(book)"] = Row(time: 0, updatedAt: stamp)
         }
     }
+    /// Off Continue Listening. The place stays.
+    fileprivate func hide(_ book: String, _ user: String) throws {
+        try lock.withLock {
+            try check()
+            rows["\(user)|\(book)"]?.isHidden = true
+            rows["\(user)|\(book)"]?.updatedAt = stamp
+        }
+    }
     private var marksTakenOff = 0
     var unfinishes: Int { lock.withLock { marksTakenOff } }
 
@@ -247,6 +256,7 @@ final class FakeServer: @unchecked Sendable {
         }
         let isNearEnd = duration(of: book) - time <= 10
         if isNearEnd { row.isFinished = true } else if time != row.time { row.isFinished = false }
+        if time != row.time { row.isHidden = false }
         row.time = time
         row.updatedAt = stamp
         rows["\(user)|\(book)"] = row
@@ -254,7 +264,7 @@ final class FakeServer: @unchecked Sendable {
 }
 
 /// One person's way to the fake server.
-struct FakeConnection: PlaybackAPI, LocalSessionAPI {
+struct FakeConnection: PlaybackAPI, LocalSessionAPI, ContinueListeningAPI {
     let server: FakeServer
     let user: String
 
@@ -304,6 +314,7 @@ struct FakeConnection: PlaybackAPI, LocalSessionAPI {
         try server.finish(bookID, user)
         try server.loseAnswer(.mark)
     }
+    func hideFromContinueListening(_ bookID: String) async throws { try server.hide(bookID, user) }
     func markUnfinished(_ bookID: String) async throws {
         await server.lag(.mark)
         try server.unfinish(bookID, user)

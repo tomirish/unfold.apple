@@ -72,6 +72,8 @@ public final class LibraryModel {
     private var loadedAt: Date?
     /// The books heard on this device that the server's answers don't have yet, the last one last.
     private var heard: [String] = []
+    /// The books taken off Continue Listening here since Unfold was opened, and not played again.
+    private var hidden: Set<String> = []
     static let chosenKey = "chosenLibraryID"
     static let filterKey = "libraryFilter"
     static let sortKey = "librarySort"
@@ -208,10 +210,27 @@ public final class LibraryModel {
         takeIn(started: try? await started, places: try? await places)
     }
 
+    /// Taken off Continue Listening here, whatever the server says until it knows.
+    func hide(_ id: String) {
+        hidden.insert(id)
+        heard.removeAll { $0 == id }
+        continueListening.removeAll { $0.id == id }
+    }
+
+    /// The server would not have it: the book is back where it was.
+    func unhide(_ id: String, at index: Int) {
+        guard hidden.remove(id) != nil, let book = books.first(where: { $0.id == id }) else { return }
+        continueListening.insert(book, at: min(index, continueListening.count))
+    }
+
     private func takeIn(started: [BookSummary]?, places: [String: MediaProgress]?) {
         let inThisLibrary = Set(books.map(\.id))
-        continueListening = (started ?? continueListening).filter { inThisLibrary.contains($0.id) }
+        continueListening = (started ?? continueListening).filter {
+            inThisLibrary.contains($0.id) && !hidden.contains($0.id) && places?[$0.id]?.hideFromContinueListening != true
+        }
         guard let places else { return }
+        // The server knows, and brings a book back when another device plays it.
+        hidden = hidden.filter { places[$0]?.hideFromContinueListening != true }
         progress = places
         onProgress?(places)
         for id in heard {
@@ -226,6 +245,7 @@ public final class LibraryModel {
     /// The player reached this place, whether or not the server has it yet.
     public func note(_ place: MediaProgress) {
         guard let id = place.libraryItemId else { return }
+        hidden.remove(id)
         heard.removeAll { $0 == id }
         heard.append(id)
         show(place, of: id)
