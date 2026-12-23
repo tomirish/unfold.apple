@@ -10,8 +10,11 @@ struct HomeView: View {
     let client: ABSClient
     @Binding var path: [String]
     let openPlayer: () -> Void
-    @ScaledMetric(relativeTo: .body) private var large: CGFloat = 170
-    @ScaledMetric(relativeTo: .body) private var small: CGFloat = 120
+    @ScaledMetric(relativeTo: .body) private var largeScaled: CGFloat = 170
+    @ScaledMetric(relativeTo: .body) private var smallScaled: CGFloat = 120
+    /// The covers grow with the text until one fills a phone.
+    private var large: CGFloat { min(largeScaled, 280) }
+    private var small: CGFloat { min(smallScaled, 200) }
 
     var body: some View {
         let _ = Redraws.count("HomeView")
@@ -29,6 +32,8 @@ struct HomeView: View {
                     }
                 }
                 .padding(.vertical)
+                // With nothing in it too: the message over it is as wide as it is.
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
             .overlay { LibraryEmpty(library: library) }
             .navigationTitle("Home")
