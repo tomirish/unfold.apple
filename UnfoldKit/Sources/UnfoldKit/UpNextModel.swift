@@ -362,7 +362,7 @@ public final class UpNextModel {
     var currentBook: UpNextBook? {
         guard let current else { return nil }
         if let book = saved.shelf?.books.first(where: { $0.book.id == current })?.book { return book.isPlayable ? book : nil }
-        return library.books.first { $0.id == current }.map { UpNextBook(id: $0.id, title: $0.title, author: $0.author, duration: $0.duration) }
+        return library.books.first { $0.id == current }.map(UpNextBook.init)
     }
 
     private func heardLast(where fits: (BookSummary) -> Bool) -> (id: String, at: Double)? {

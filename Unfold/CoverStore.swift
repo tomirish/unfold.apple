@@ -1,52 +1,39 @@
 import SwiftUI
 import UnfoldKit
 
-/// Covers, fetched once and kept in memory, from the device's download when there is one. Also
-/// works out a cover's colour for Now Playing's background.
+/// The app's covers (`CoverShelf`) as the platform's images, from the device's download when there is
+/// one. Also tells a cover's colour, for Now Playing's background.
 @MainActor
 final class CoverStore {
     static let shared = CoverStore()
 
-    private let images = NSCache<NSString, PlatformImage>()
-    private var data: [String: Data] = [:]
-    private var tints: [String: Color] = [:]
+    private let shelf = CoverShelf()
 
     /// The cover if it was fetched before.
-    func kept(for bookID: String, pixels: Int) -> PlatformImage? { images.object(forKey: Self.key(bookID, pixels)) }
+    func kept(for bookID: String, pixels: Int) -> PlatformImage? { shelf.kept(bookID, pixels: pixels).map(Self.image) }
 
-    private static func key(_ bookID: String, _ pixels: Int) -> NSString { "\(bookID)@\(bucket(pixels))" as NSString }
-
+    /// Nil when there is none to be had, or whoever asked has gone: a cover scrolled past is not fetched.
     func image(for bookID: String, pixels: Int, client: ABSClient, saved: DownloadStore?) async -> PlatformImage? {
-        let key = Self.key(bookID, pixels)
-        if let cached = images.object(forKey: key) { return cached }
-        var bytes: Data?
-        if let url = saved?.coverURL(for: bookID) { bytes = try? Data(contentsOf: url) }
-        if bytes == nil { bytes = try? await client.cover(of: bookID, width: Self.bucket(pixels)) }
-        guard let bytes, let image = PlatformImage(data: bytes) else { return nil }
-        images.setObject(image, forKey: key)
-        data[bookID] = bytes
-        return image
+        await shelf.cover(bookID, pixels: pixels, file: saved?.coverURL(for: bookID)) { width in
+            try await client.cover(of: bookID, width: width)
+        }.map(Self.image)
     }
 
     /// Forgets every cover, for signing out.
-    func empty() {
-        images.removeAllObjects()
-        data = [:]
-        tints = [:]
-    }
+    func empty() { shelf.empty() }
 
     /// The cover's own colour (`CoverTint`). Plum until the cover has been fetched.
-    func tint(for bookID: String) -> Color {
-        if let known = tints[bookID] { return known }
-        guard let color = data[bookID].flatMap(CoverTint.init(cover:))?.color else { return Self.plum }
-        tints[bookID] = color
-        return color
-    }
+    func tint(for bookID: String) -> Color { shelf.tint(of: bookID)?.color ?? Self.plum }
 
     static let plum = CoverTint.plum
 
-    /// Sizes fetched in a few steps, so a list and a big cover don't each fetch every size.
-    static func bucket(_ pixels: Int) -> Int {
-        [180, 600, 1200].first { $0 >= pixels } ?? 1200
+    static func bucket(_ pixels: Int) -> Int { CoverShelf.bucket(pixels) }
+
+    private static func image(_ picture: CGImage) -> PlatformImage {
+        #if canImport(UIKit)
+        PlatformImage(cgImage: picture)
+        #else
+        PlatformImage(cgImage: picture, size: .zero)
+        #endif
     }
 }

@@ -1,8 +1,46 @@
 import Foundation
+import Observation
 
-/// How a screen of books is laid out. Each screen remembers its own choice.
+/// How a screen of books is laid out.
 public enum BookLayout: String, CaseIterable, Sendable {
     case list, grid
+}
+
+/// List or covers, which each screen remembers for itself.
+@MainActor
+@Observable
+public final class BookLayouts {
+    public enum Screen: String, CaseIterable, Sendable {
+        case books, series, authors, narrators, lists, downloads
+
+        /// Covers where a picture stands for many books, a list where there is something to read.
+        var usual: BookLayout {
+            switch self {
+            case .series, .authors, .narrators: .grid
+            case .books, .lists, .downloads: .list
+            }
+        }
+    }
+
+    private var chosen: [Screen: BookLayout]
+    private let defaults: UserDefaults
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        chosen = Dictionary(uniqueKeysWithValues: Screen.allCases.compactMap { screen in
+            defaults.string(forKey: Self.key(screen)).flatMap(BookLayout.init).map { (screen, $0) }
+        })
+    }
+
+    public subscript(screen: Screen) -> BookLayout {
+        get { chosen[screen] ?? screen.usual }
+        set {
+            chosen[screen] = newValue
+            defaults.set(newValue.rawValue, forKey: Self.key(screen))
+        }
+    }
+
+    private static func key(_ screen: Screen) -> String { "layout.\(screen.rawValue)" }
 }
 
 /// A series a book is in and its number there, as the server writes it.

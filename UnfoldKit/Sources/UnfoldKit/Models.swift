@@ -93,14 +93,24 @@ public struct BookSummary: Sendable, Identifiable, Hashable {
     public let addedAt: Double
     /// The series it is in, as the server writes them in one line. Empty for none.
     public let seriesName: String
+    /// Its narrators in one line. Empty for none.
+    public let narrator: String
+    /// False when the server has no picture for it, so there is nothing to ask for.
+    public let hasCover: Bool
+    /// False when the server has lost the files, or there is no audio among them.
+    public let isPlayable: Bool
 
-    public init(id: String, title: String, author: String, duration: Double, addedAt: Double = 0, seriesName: String = "") {
+    public init(id: String, title: String, author: String, duration: Double, addedAt: Double = 0, seriesName: String = "",
+                narrator: String = "", hasCover: Bool = true, isPlayable: Bool = true) {
         self.id = id
         self.title = title
         self.author = author
         self.duration = duration
         self.addedAt = addedAt
         self.seriesName = seriesName
+        self.narrator = narrator
+        self.hasCover = hasCover
+        self.isPlayable = isPlayable
     }
 }
 
@@ -116,6 +126,7 @@ struct RawItem: Decodable {
             let series: SeriesField?
         }
         let metadata: Metadata
+        let coverPath: String?
         let duration: Double?
         let size: Int64?
         let tracks: [AudioTrack]?
@@ -125,11 +136,15 @@ struct RawItem: Decodable {
     let media: Media
     let userMediaProgress: Lenient<MediaProgress>?
     let addedAt: Double?
+    let isMissing: Bool?
+    let isInvalid: Bool?
 
     var summary: BookSummary {
         BookSummary(id: id, title: media.metadata.title ?? "Untitled",
                     author: media.metadata.authorName ?? "", duration: media.duration ?? 0, addedAt: addedAt ?? 0,
-                    seriesName: media.metadata.seriesName ?? "")
+                    seriesName: media.metadata.seriesName ?? "", narrator: media.metadata.narratorName ?? "",
+                    hasCover: media.coverPath != nil,
+                    isPlayable: isMissing != true && isInvalid != true && media.duration ?? 0 > 0)
     }
 }
 

@@ -234,6 +234,12 @@ struct SeriesNumber: Codable, Sendable, Equatable {
 
     /// Nil for a text that doesn't begin with a number: where such a book belongs is anyone's guess.
     init?(_ text: String) {
+        // Nearly all of them, and a pattern search takes a hundred times as long.
+        if !text.isEmpty, text.utf8.allSatisfy({ (48...57).contains($0) }), let number = Double(text) {
+            first = number
+            last = number
+            return
+        }
         guard let match = text.firstMatch(of: /^\s*#?(-?\d*\.?\d+)(?:\s*[-–]\s*(\d*\.?\d+))?/), let first = Double(match.1) else { return nil }
         self.first = first
         self.last = max(first, match.2.flatMap { Double($0) } ?? first)

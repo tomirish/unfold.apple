@@ -709,19 +709,23 @@ struct DownloadGroupTests {
         #expect(DownloadGroup.groups(of: []).isEmpty)
     }
 
-    /// Books an older Unfold downloaded say nothing of their series.
-    @MainActor @Test func learnsTheSeriesOfOldDownloads() async throws {
+    /// Books an older Unfold downloaded say nothing of their series or narrator.
+    @MainActor @Test func learnsTheSeriesAndNarratorOfOldDownloads() async throws {
         let store = tempStore()
         try putDownloaded(try await expandedBook(), in: store)
         let id = try #require(store.all().first?.id)
         let net = FakeTransport { _ in
-            HTTPResponse(status: 200, body: Data(#"{"id":"x","media":{"metadata":{"title":"A","series":[{"id":"s","name":"Saga","sequence":"2"}]}}}"#.utf8))
+            HTTPResponse(status: 200, body: Data(#"{"id":"x","media":{"metadata":{"title":"A","narratorName":"Zoë Reader","series":[{"id":"s","name":"Saga","sequence":"2"},{"id":"t","name":"Other"}]}}}"#.utf8))
         }
         let client = ABSClient(server: Sample.server, keeper: TokenKeeper(store: InMemorySecretStore(Sample.credentials()), transport: net), transport: net)
         let model = DownloadsModel(store: store, fetcher: FakeFileFetcher())
         await model.resume(with: client)
         await model.resume(with: client)
-        #expect(model.downloaded.first?.series == [SeriesPlace(id: "s", name: "Saga", number: "2")] && net.requests.count == 1)
-        #expect(store.book(id)?.series?.count == 1)
+        #expect(model.downloaded.first?.series == [SeriesPlace(id: "s", name: "Saga", number: "2"), SeriesPlace(id: "t", name: "Other", number: nil)])
+        #expect(net.requests.count == 1 && store.book(id)?.series?.count == 2 && store.book(id)?.narrator == "Zoë Reader")
+        // With no connection the Library is made of these.
+        let shelves = Shelves(books: model.downloaded.map(\.summary), names: LibraryNames(), authors: [])
+        #expect(shelves.narrators.map(\.name) == ["Zoë Reader"] && shelves.series.map(\.name) == ["Other", "Saga"])
+        #expect(shelves.series.last?.entries.first?.number == "2")
     }
 }

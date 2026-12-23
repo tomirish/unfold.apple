@@ -19,10 +19,14 @@ public struct DownloadedBook: Codable, Sendable, Equatable, Identifiable {
     public var size: Int64?
     /// The series it is in. Nil when an older Unfold downloaded it and the server wasn't asked since.
     public var series: [SeriesPlace]?
+    /// Its narrators in one line. Nil for an older download, as above.
+    public var narrator: String?
 
     /// How the library shows it when the server can't be reached.
     public var summary: BookSummary {
-        BookSummary(id: id, title: title, author: author, duration: duration)
+        BookSummary(id: id, title: title, author: author, duration: duration,
+                    seriesName: (series ?? []).map { place in place.number.map { "\(place.name) #\($0)" } ?? place.name }.joined(separator: ", "),
+                    narrator: narrator ?? "")
     }
 }
 
@@ -410,7 +414,7 @@ public final class DownloadsModel {
         }
         let files = zip(book.tracks, jobs).map { DownloadedBook.File(track: $0, name: $1.fileName) }
         let plan = DownloadedBook(id: book.id, title: book.title, author: book.author, duration: book.duration,
-                                  chapters: book.chapters, files: files, downloadedAt: Date(), size: book.size, series: book.series)
+                                  chapters: book.chapters, files: files, downloadedAt: Date(), size: book.size, series: book.series, narrator: book.narrator)
         self.client = client
         do {
             try store.savePlan(plan, replacing: store.plan(book.id))
@@ -434,14 +438,15 @@ public final class DownloadsModel {
             guard let now = underway[plan.id], !now.isPaused, includingFailed || !now.hasFailed else { continue }
             await fetchMissing(of: plan, client: client)
         }
-        await learnSeries(client)
+        await learnMore(client)
     }
 
-    /// Asks once for the series of books an older Unfold downloaded without them.
-    private func learnSeries(_ client: ABSClient) async {
-        for old in downloaded where old.series == nil {
-            guard let series = try? await client.book(old.id).series, var book = store.book(old.id) else { continue }
-            book.series = series
+    /// Asks once for the series and narrator of books an older Unfold downloaded without them.
+    private func learnMore(_ client: ABSClient) async {
+        for old in downloaded where old.series == nil || old.narrator == nil {
+            guard let told = try? await client.book(old.id), var book = store.book(old.id) else { continue }
+            book.series = told.series
+            book.narrator = told.narrator
             try? store.save(book)
             refresh()
         }
