@@ -35,7 +35,7 @@ struct LibraryView: View {
                         .ignoresSafeArea(isWide ? .container : [], edges: .trailing)
                         .navigationDestination(for: LibraryStop.self) { page($0) }
                 }
-                .frame(width: isWide ? min(400, space.size.width * 0.45) : space.size.width)
+                .frame(width: isWide ? min(400, space.size.width / 2) : space.size.width)
                 if isWide {
                     Divider().ignoresSafeArea()
                     if let first = navigation.libraryPath.first {

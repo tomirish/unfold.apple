@@ -24,6 +24,9 @@ struct LibraryRow: View {
     let tools: LibraryTools
     @ScaledMetric(relativeTo: .headline) private var scaled: CGFloat = 60
     private var cover: CGFloat { min(scaled, 90) }
+    @Environment(\.dynamicTypeSize) private var type
+    /// Very large text gets the lines it needs.
+    private func lines(_ usual: Int) -> Int? { type.isAccessibilitySize ? nil : usual }
 
     var body: some View {
         HStack(spacing: 4) {
@@ -31,9 +34,9 @@ struct LibraryRow: View {
                 HStack(spacing: 12) {
                     CoverView(bookID: book.id, client: tools.client, size: cover)
                     VStack(alignment: .leading, spacing: 3) {
-                        Text(book.title).font(.headline).lineLimit(2)
+                        Text(book.title).font(.headline).lineLimit(lines(2))
                         let line = [number, showsAuthor ? book.author : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
-                        if !line.isEmpty { Text(line).font(.subheadline).foregroundStyle(.secondary).lineLimit(1) }
+                        if !line.isEmpty { Text(line).font(.subheadline).foregroundStyle(.secondary).lineLimit(lines(1)) }
                         PlaceLine(book: book, library: tools.library)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -66,9 +69,9 @@ struct PlaceLine: View {
             }
             if place?.isFinished == true { Image(systemName: "checkmark").accessibilityHidden(true) }
             if isBegun, let place {
-                HeardBar(part: place.currentTime / max(1, book.duration)).frame(maxWidth: 72)
+                HeardBar(part: place.currentTime / max(1, book.duration)).frame(minWidth: 24, maxWidth: 72)
             }
-            if book.isPlayable { Text(library.leftText(for: book)) } else { Text("No audio on your server") }
+            Text(book.isPlayable ? library.leftText(for: book) : "No audio on your server").layoutPriority(1)
         }
         .font(.footnote)
         .foregroundStyle(.secondary)
@@ -123,6 +126,7 @@ struct CoverCell: View {
     var isChosen = false
     let tools: LibraryTools
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         Button { tools.open(.book(book.id)) } label: {
@@ -130,7 +134,7 @@ struct CoverCell: View {
                 Square { CoverView(bookID: book.id, client: tools.client, size: $0) }
                     .overlay(alignment: .bottom) { CoverPlace(book: book, library: tools.library) }
                     .overlay { if isChosen { RoundedRectangle(cornerRadius: 12).stroke(.tint, lineWidth: 3) } }
-                Text(book.title).font(.footnote.weight(.medium)).lineLimit(2, reservesSpace: true).multilineTextAlignment(.leading)
+                Text(book.title).font(.footnote.weight(.medium)).lineLimit(type.isAccessibilitySize ? 4 : 2, reservesSpace: !type.isAccessibilitySize).multilineTextAlignment(.leading)
             }
             .contentShape(.rect)
             .accessibilityElement(children: .combine)
@@ -282,7 +286,7 @@ struct ShelfRow: View {
             HStack(spacing: 12) {
                 picture
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(name).font(.headline).lineLimit(2)
+                    Text(name).font(.headline)
                     Text(detail).font(.subheadline).foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

@@ -40,32 +40,39 @@ struct LibraryPages: View {
     }
 }
 
-/// The five pages, one tap each. It scrolls where they don't fit.
+/// The five pages, one tap each, in smaller type where the page is narrow. Very large text leaves room
+/// for the one on the screen alone, and a menu has the others. A row that scrolls came out empty up here.
 private struct PageSwitch: View {
     @Binding var page: BookLayouts.Screen
 
     var body: some View {
         ViewThatFits(in: .horizontal) {
-            choices.frame(maxWidth: .infinity, alignment: .leading)
-            ScrollViewReader { scroll in
-                ScrollView(.horizontal) { choices }
-                    .scrollIndicators(.hidden)
-                    .onChange(of: page, initial: true) { withAnimation { scroll.scrollTo(page) } }
+            choices(.headline, spacing: 18)
+            choices(.subheadline.weight(.semibold), spacing: 12)
+            choices(.footnote.weight(.semibold), spacing: 9)
+            Menu {
+                Picker("Show", selection: $page) {
+                    ForEach(Navigation.libraryPages, id: \.self) { Text($0.title).tag($0) }
+                }
+            } label: {
+                Label(page.title, systemImage: "chevron.down").labelStyle(TitleThenIcon()).font(.headline)
             }
         }
+        .padding(.horizontal)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.bottom, 4)
         .sensoryFeedback(.selection, trigger: page)
     }
 
-    private var choices: some View {
-        HStack(spacing: 18) {
+    private func choices(_ font: Font, spacing: CGFloat) -> some View {
+        HStack(spacing: spacing) {
             ForEach(Navigation.libraryPages, id: \.self) { choice in
                 Button { page = choice } label: {
                     Text(choice.title)
-                        .font(.headline)
+                        .font(font)
                         .fixedSize()
                         .foregroundStyle(choice == page ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                        .padding(.vertical, 8)
+                        .frame(minHeight: 40)
                         .overlay(alignment: .bottom) {
                             if choice == page { Capsule().fill(.tint).frame(height: 3) }
                         }
@@ -73,10 +80,17 @@ private struct PageSwitch: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityAddTraits(choice == page ? .isSelected : [])
-                .id(choice)
             }
         }
-        .padding(.horizontal)
+    }
+}
+
+private struct TitleThenIcon: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 6) {
+            configuration.title
+            configuration.icon.imageScale(.small)
+        }
     }
 }
 
@@ -297,6 +311,7 @@ private struct ShelfCell<Picture: View>: View {
     let isChosen: Bool
     @ViewBuilder let picture: (CGFloat) -> Picture
     let open: () -> Void
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         Button(action: open) {
@@ -306,7 +321,7 @@ private struct ShelfCell<Picture: View>: View {
                         if isChosen { RoundedRectangle(cornerRadius: isRound ? 500 : 12).stroke(.tint, lineWidth: 3) }
                     }
                 VStack(alignment: isRound ? .center : .leading, spacing: 1) {
-                    Text(name).font(.footnote.weight(.medium)).lineLimit(2)
+                    Text(name).font(.footnote.weight(.medium)).lineLimit(type.isAccessibilitySize ? 5 : 2)
                     Text(detail).font(.caption).foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(isRound ? .center : .leading)
@@ -348,7 +363,7 @@ private struct ListsPage: View {
                     ContentUnavailableView("No Lists", systemImage: "list.bullet.rectangle",
                                            description: Text("Playlists of yours and collections on your server show up here."))
                 }
-            } else if let error = browse.listsError {
+            } else if let error = browse.listsError ?? (tools.library.couldNotLoad ? tools.library.error : nil) {
                 ContentUnavailableView {
                     Label("Can't Load Lists", systemImage: "wifi.exclamationmark")
                 } description: {
