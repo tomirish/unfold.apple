@@ -92,6 +92,18 @@ public final class Player {
     @ObservationIgnored public var onPlace: ((MediaProgress) -> Void)?
     /// Told each time listening got through to the server.
     @ObservationIgnored public var onSent: (() -> Void)?
+    /// Told each book once it is loaded.
+    @ObservationIgnored public var onOpen: ((String) -> Void)?
+    /// Asked, for a book with no speed of its own, which book of the series was heard before it.
+    @ObservationIgnored public var bookBefore: ((String) -> String?)?
+    /// Asked at the end of a book which one plays next, if any, with the sleep timer as it stands.
+    @ObservationIgnored public var nextBook: ((SleepTimer) -> String?)?
+    /// Told when a book was heard to its end and the server was tried with it.
+    @ObservationIgnored public var onEnded: (() -> Void)?
+    /// A book ended and the next one is being opened. The lock screen and the car hold on meanwhile.
+    public private(set) var isMovingOn = false
+    /// Where the time to change books on a locked phone comes from.
+    @ObservationIgnored public var background: (any BackgroundTime)?
 
     public var duration: Double { timeline.duration }
     public var chapters: [Chapter] { session?.chapters ?? [] }
@@ -156,6 +168,14 @@ public final class Player {
     private var wasSilentLong = false
     private var syncing: Task<Void, Never>?
     private var syncAgain = false
+    /// Time in the background was asked for, and not given back yet.
+    private var holdsTime = false
+    /// The ends of books being worked through.
+    private var endings = 0
+    /// The changes of book so far. One whose time ran out has nothing more to say.
+    private var changes = 0
+    /// What the engine was given for each track: the server's streams, or the files on this device.
+    private var audio: [URL] = []
 
     /// `uptime` is a clock, in seconds, that stands still while the device is asleep.
     public init(api: OfflinePlayback, engine: any AudioEngine, device: DeviceInfo, syncEvery: Double = 15,
@@ -336,6 +356,7 @@ public final class Player {
     }
 
     private func beginPlaying() {
+        takeFiles()
         engine.play()
         pausedAt = nil
         stop = nil
@@ -348,6 +369,8 @@ public final class Player {
     }
 
     public func pause() async {
+        // Between two books there is no sound to stop, only a next one to call off.
+        if isMovingOn, session == nil { turn += 1 }
         await halt()
         await settled()
     }
@@ -466,6 +489,7 @@ public final class Player {
     /// still counts what was played.
     public func tick() async {
         let seconds = listen()
+        giveTimeBack()
         if wasSilentLong, let session {
             // As good as a long pause, but the sound is back already.
             wasSilentLong = false
@@ -501,12 +525,18 @@ public final class Player {
         case .trackEnded(let index):
             if index < timeline.tracks.count - 1 {
                 elapsed = timeline.bookTime(of: TrackPosition(track: index + 1, offset: 0))
+                if takeFiles(), isPlaying { engine.play() }
             } else if isNearTheEnd {
-                sleep = .off
+                askForTime()
+                let next = nextBook?(sleep)
+                if next == nil { sleep = .off }
                 elapsed = timeline.duration
                 moved = true
-                await end(reachedEnd: true)
+                if let next { await moveOn(to: next) } else { await end(reachedEnd: true) }
                 await api.closed()
+                onEnded?()
+                endings -= 1
+                giveTimeBack()
             } else {
                 // The place stays, and playing again opens the file anew.
                 engine.pause()
@@ -541,6 +571,19 @@ public final class Player {
         case .mayResume:
             await goOn(isPressed: false)
         }
+    }
+
+    /// Ends a book heard out and plays the next, unless the listener did something in between.
+    private func moveOn(to next: String) async {
+        isMovingOn = true
+        changes += 1
+        let mine = changes
+        let ending = turn + 1
+        await end(reachedEnd: true)
+        if turn == ending { await play(next) }
+        guard mine == changes else { return }
+        isMovingOn = false
+        if session == nil { sleep = .off }
     }
 
     /// The audio ran out about where the book does. A file cut short ends sooner, and at once when the
@@ -599,18 +642,23 @@ public final class Player {
             elapsed = back
         }
         stopAsking()
-        // A book with a place was heard at 1 if nothing else is written down for it.
-        if speeds.remembered(for: opened.libraryItemId) == nil, settings.newBookSpeed != 1, opened.currentTime == 0,
-           !api.hasBeenStarted(opened.libraryItemId) {
-            speeds.set(settings.newBookSpeed, for: opened.libraryItemId)
+        if speeds.remembered(for: opened.libraryItemId) == nil {
+            // The series' speed first. A book with a place was heard at 1 if nothing else is written down for it.
+            if let taken = bookBefore?(opened.libraryItemId).flatMap(speeds.remembered) {
+                speeds.set(taken, for: opened.libraryItemId)
+            } else if settings.newBookSpeed != 1, opened.currentTime == 0, !api.hasBeenStarted(opened.libraryItemId) {
+                speeds.set(settings.newBookSpeed, for: opened.libraryItemId)
+            }
         }
         speed = speeds.speed(for: opened.libraryItemId)
         loadAudio()
+        onOpen?(opened.libraryItemId)
     }
 
     private func loadAudio() {
         guard let session else { return }
-        engine.load(api.trackURLs(of: session), at: timeline.locate(elapsed))
+        audio = api.trackURLs(of: session)
+        engine.load(audio, at: timeline.locate(elapsed))
         engine.setRate(speed)
     }
 
@@ -736,9 +784,57 @@ public final class Player {
     private func adopt(_ new: PlaybackSession, for old: PlaybackSession) {
         guard session?.id == old.id else { return }
         session = new
-        guard api.trackURLs(of: new).contains(where: { !$0.isFileURL }) else { return }
+        guard isStreaming else { return }
         listen()
         loadAudio()
         if isPlaying { engine.play() }
+    }
+}
+
+// MARK: - Changing books on a locked phone
+
+extension Player {
+    /// The sound is over with the book. The time covers opening the next one up to its first sound,
+    /// and telling the server of the finish.
+    private func askForTime() {
+        endings += 1
+        holdsTime = true
+        background?.begin { [weak self] in self?.timeRanOut() }
+    }
+
+    private func giveTimeBack() {
+        guard holdsTime, endings == 0, !isPlaying || engine.state == .playing else { return }
+        holdsTime = false
+        background?.end()
+    }
+
+    /// Unfold is about to be stopped, for hours perhaps. A book still being opened must not begin by
+    /// itself when it runs again.
+    private func timeRanOut() {
+        holdsTime = false
+        background?.end()
+        guard isMovingOn, session == nil else { return }
+        turn += 1
+        changes += 1
+        isMovingOn = false
+        sleep = .off
+        failure = "The next book took too long to open."
+    }
+}
+
+// MARK: - From the stream to the file
+
+extension Player {
+    private var isStreaming: Bool { audio.contains { !$0.isFileURL } }
+
+    /// The book playing as a stream has come to this device: its files take over at the place the
+    /// stream had got to. Asked only where a new sound begins anyway, at Play and at a new track. True
+    /// when the engine has them and is to be told to play.
+    @discardableResult
+    private func takeFiles() -> Bool {
+        guard let session, isStreaming, api.hasFiles(of: session) else { return false }
+        listen()
+        loadAudio()
+        return true
     }
 }

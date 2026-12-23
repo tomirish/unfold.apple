@@ -124,14 +124,24 @@ struct ListeningStore: Sendable {
     }
 
     /// The newest place known for a book, heard here or told by the server.
-    func lastPlace(of bookID: String) -> KnownPlace? {
-        let told = serverPlace(of: bookID)
-        guard let held = held(of: bookID) else { return told }
+    func lastPlace(of bookID: String) -> KnownPlace? { newer(of: held(of: bookID), and: serverPlace(of: bookID)) }
+
+    /// The same for every book, with one look at the disk.
+    func lastPlaces() -> [String: KnownPlace] {
+        let told = places()
+        let held = Dictionary(records().filter(\.isPlaceUnsent).map { ($0.bookID, $0) }, uniquingKeysWith: { newest, _ in newest })
+        return told.merging(held.compactMapValues { newer(of: $0, and: told[$0.bookID]) }) { $1 }
+    }
+
+    private func newer(of held: ListeningRecord?, and told: KnownPlace?) -> KnownPlace? {
+        guard let held else { return told }
         guard let told, held.isBehind(MediaProgress(told)) else { return held.place }
         return onServersClock(held.session.updatedAt) > told.updatedAt ? held.place : told
     }
 
     func serverPlace(of bookID: String) -> KnownPlace? { places()[bookID] }
+
+    func serverPlaces() -> [String: KnownPlace] { places() }
 
     /// Keeps the places the server has, unless a newer one is already here.
     func note(_ new: [String: KnownPlace]) {

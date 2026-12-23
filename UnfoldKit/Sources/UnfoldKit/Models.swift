@@ -91,13 +91,16 @@ public struct BookSummary: Sendable, Identifiable, Hashable {
     public let duration: Double
     /// When the book reached the server, in milliseconds since 1970 (Audiobookshelf's unit).
     public let addedAt: Double
+    /// The series it is in, as the server writes them in one line. Empty for none.
+    public let seriesName: String
 
-    public init(id: String, title: String, author: String, duration: Double, addedAt: Double = 0) {
+    public init(id: String, title: String, author: String, duration: Double, addedAt: Double = 0, seriesName: String = "") {
         self.id = id
         self.title = title
         self.author = author
         self.duration = duration
         self.addedAt = addedAt
+        self.seriesName = seriesName
     }
 }
 
@@ -109,9 +112,12 @@ struct RawItem: Decodable {
             let authorName: String?
             let narratorName: String?
             let description: String?
+            let seriesName: String?
+            let series: SeriesField?
         }
         let metadata: Metadata
         let duration: Double?
+        let size: Int64?
         let tracks: [AudioTrack]?
         let chapters: [Chapter]?
     }
@@ -122,7 +128,8 @@ struct RawItem: Decodable {
 
     var summary: BookSummary {
         BookSummary(id: id, title: media.metadata.title ?? "Untitled",
-                    author: media.metadata.authorName ?? "", duration: media.duration ?? 0, addedAt: addedAt ?? 0)
+                    author: media.metadata.authorName ?? "", duration: media.duration ?? 0, addedAt: addedAt ?? 0,
+                    seriesName: media.metadata.seriesName ?? "")
     }
 }
 
@@ -221,13 +228,18 @@ public struct Book: Sendable, Identifiable, Equatable {
     public let progress: MediaProgress?
     public let chapters: [Chapter]
     public let tracks: [AudioTrack]
+    /// The room its audio takes, in bytes. 0 when the server doesn't say.
+    public var size: Int64 = 0
+    public var series: [SeriesPlace] = []
 }
 
 extension RawItem {
     var book: Book {
         Book(id: id, title: media.metadata.title ?? "Untitled", author: media.metadata.authorName ?? "",
              narrator: media.metadata.narratorName ?? "", summary: PlainText.from(html: media.metadata.description ?? ""),
-             duration: media.duration ?? 0, progress: userMediaProgress?.value, chapters: media.chapters ?? [], tracks: media.tracks ?? [])
+             duration: media.duration ?? 0, progress: userMediaProgress?.value, chapters: media.chapters ?? [], tracks: media.tracks ?? [],
+             size: media.size ?? 0,
+             series: (media.metadata.series?.all ?? []).map { SeriesPlace(id: $0.id, name: $0.name ?? "", number: $0.sequence) })
     }
 }
 

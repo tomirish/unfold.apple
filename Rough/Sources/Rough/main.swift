@@ -22,7 +22,7 @@ time.takeOver()
 let root = FileManager.default.temporaryDirectory.appending(path: "UnfoldRough/\(UUID().uuidString)")
 let began = Date()
 var faults: [Fault] = []
-var total = (hours: 0.0, heard: 0.0, counted: 0.0, actions: 0, calls: 0, signIns: 0, delayed: 0)
+var total = (hours: 0.0, heard: 0.0, counted: 0.0, actions: 0, calls: 0, signIns: 0, delayed: 0, ended: 0)
 var playing = (seconds: 0.0, calls: 0), paused = (seconds: 0.0, calls: 0, redraws: [String: Int](), writes: 0, rounds: 0)
 var reasons: [String: Int] = [:], paths: [String: Int] = [:]
 var longest = 0.0
@@ -60,6 +60,7 @@ for seed in seeds {
     total.calls += listener.asked
     total.signIns += listener.signIns
     total.delayed += listener.delayed
+    total.ended += listener.booksEnded
     playing.seconds += listener.secondsPlaying
     playing.calls += listener.callsPlaying
     paused.seconds += listener.secondsPaused
@@ -84,8 +85,8 @@ for (what, count) in paused.redraws.sorted(by: { $0.key < $1.key }) where rate(c
 if rate(paused.writes, paused.seconds) > 1 { overall("busy while paused", "\(paused.writes) pauses with writes to the disk") }
 if rate(paused.calls, paused.seconds) > 1 { overall("busy while paused", "\(paused.calls) calls to the server") }
 
-print(String(format: "Package layer: %d seeds, %.0f hours lived, %.0f listened, %d taps, %d calls, in %.0f s",
-             seeds.count, total.hours, total.heard / 3600, total.actions, total.calls, Date().timeIntervalSince(began)))
+print(String(format: "Package layer: %d seeds, %.0f hours lived, %.0f listened, %d taps, %d books ended, %d calls, in %.0f s",
+             seeds.count, total.hours, total.heard / 3600, total.actions, total.ended, total.calls, Date().timeIntervalSince(began)))
 print(String(format: "  longest on the main actor %.0f ms; %.0f calls an hour playing; memory %.0f MB",
              longest * 1000, callsPlaying, footprint()))
 print(String(format: "  paused, %.0f hours: %d calls, %d writes, %d screen changes, %.1f rounds of work a second",

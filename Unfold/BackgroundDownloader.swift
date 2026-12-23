@@ -16,6 +16,8 @@ final class BackgroundDownloader: NSObject, FileFetcher, URLSessionDownloadDeleg
     @MainActor weak var model: DownloadsModel?
     /// What the model is still working through, so the system isn't told Unfold is done too early.
     private let reports = Mutex<[Task<Void, Never>]>([])
+    /// The book whose files go before the others.
+    private let first = Mutex<String?>(nil)
     private lazy var session: URLSession = {
         let configuration = URLSessionConfiguration.background(withIdentifier: Self.identifier)
         #if os(iOS)
@@ -38,8 +40,11 @@ final class BackgroundDownloader: NSObject, FileFetcher, URLSessionDownloadDeleg
         for job in jobs where !coming.contains(DownloadFile(bookID: job.bookID, fileName: job.fileName)) {
             var request = URLRequest(url: job.url)
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.allowsExpensiveNetworkAccess = job.network != .notMobile
+            request.allowsConstrainedNetworkAccess = job.network == .any
             let task = session.downloadTask(with: request)
             task.taskDescription = "\(job.bookID)|\(job.fileName)"
+            task.priority = priority(of: job.bookID)
             task.resume()
         }
     }
@@ -48,6 +53,23 @@ final class BackgroundDownloader: NSObject, FileFetcher, URLSessionDownloadDeleg
         for task in await session.allTasks where Self.parse(task.taskDescription)?.bookID == bookID {
             task.cancel()
         }
+    }
+
+    func setPaused(_ isPaused: Bool, bookID: String) async {
+        for task in await session.allTasks where Self.parse(task.taskDescription)?.bookID == bookID {
+            if isPaused { task.suspend() } else if task.state == .suspended { task.resume() }
+        }
+    }
+
+    func setFirst(_ bookID: String?) async {
+        first.withLock { $0 = bookID }
+        for task in await session.allTasks {
+            if let file = Self.parse(task.taskDescription) { task.priority = priority(of: file.bookID) }
+        }
+    }
+
+    private func priority(of bookID: String) -> Float {
+        first.withLock { $0 } == bookID ? URLSessionTask.highPriority : URLSessionTask.defaultPriority
     }
 
     func underway() async -> Set<DownloadFile> {

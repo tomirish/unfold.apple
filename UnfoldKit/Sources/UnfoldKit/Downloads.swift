@@ -15,6 +15,10 @@ public struct DownloadedBook: Codable, Sendable, Equatable, Identifiable {
     public let chapters: [Chapter]
     public let files: [File]
     public var downloadedAt: Date
+    /// What the server said its audio takes, in bytes. Older downloads don't have it.
+    public var size: Int64?
+    /// The series it is in. Nil when an older Unfold downloaded it and the server wasn't asked since.
+    public var series: [SeriesPlace]?
 
     /// How the library shows it when the server can't be reached.
     public var summary: BookSummary {
@@ -101,6 +105,15 @@ public struct DownloadStore: Sendable {
         return folders.compactMap { plan($0.lastPathComponent) }
     }
 
+    /// The person paused a download. Kept with it, so it stays paused when Unfold opens again.
+    func isPaused(_ id: String) -> Bool { FileManager.default.fileExists(atPath: pauseURL(id).path(percentEncoded: false)) }
+
+    func setPaused(_ isPaused: Bool, _ id: String) {
+        if isPaused { try? Data().write(to: pauseURL(id)) } else { try? FileManager.default.removeItem(at: pauseURL(id)) }
+    }
+
+    private func pauseURL(_ id: String) -> URL { folder(for: id).appending(path: "paused", directoryHint: .notDirectory) }
+
     /// The names of a book's files that are not on the device.
     func missingFiles(of book: DownloadedBook) -> Set<String> {
         Set(book.files.map(\.name).filter {
@@ -183,6 +196,17 @@ public struct DownloadJob: Sendable, Equatable {
     public let bookID: String
     public let url: URL
     public let fileName: String
+    public var network = DownloadNetwork.any
+}
+
+/// Which connections a download may use.
+public enum DownloadNetwork: Sendable {
+    /// Any there is, for a download the person asked for.
+    case any
+    /// Mobile data too, but nothing in Low Data Mode.
+    case notLowData
+    /// Neither mobile data and personal hotspots, nor anything in Low Data Mode.
+    case notMobile
 }
 
 /// One file of one book.
@@ -201,6 +225,11 @@ public protocol FileFetcher: Sendable {
     /// Starts these, except those already on their way.
     func start(_ jobs: [DownloadJob], token: String) async
     func cancel(bookID: String) async
+    /// Holds a book's transfers where they are, or lets them go on.
+    func setPaused(_ isPaused: Bool, bookID: String) async
+    /// The book whose transfers go before the others, those to come too. It is a wish: the system and
+    /// the server decide.
+    func setFirst(_ bookID: String?) async
     /// What is on its way now. The system can drop a transfer without a word.
     func underway() async -> Set<DownloadFile>
 }
@@ -308,6 +337,17 @@ public enum DownloadState: Equatable, Sendable {
 public final class DownloadsModel {
     public private(set) var states: [String: DownloadState] = [:]
     public private(set) var downloaded: [DownloadedBook] = []
+    /// The downloads under way or given up, in the order they were asked for.
+    public var coming: [DownloadedBook] { underway.values.map(\.plan).sorted { $0.downloadedAt < $1.downloadedAt } }
+
+    public func isPaused(_ bookID: String) -> Bool { underway[bookID]?.isPaused ?? false }
+
+    /// Set by `AheadDownloads`: which connections a book may use, and what to do when the person asks
+    /// for a book, takes one back, or a download ends either way.
+    @ObservationIgnored var network: ((String) -> DownloadNetwork)?
+    @ObservationIgnored var onAsked: ((String) -> Void)?
+    @ObservationIgnored var onTakenBack: ((String) -> Void)?
+    @ObservationIgnored var onSettled: (() -> Void)?
 
     /// A download under way, as far as it has come. Progress arrives many times a second, so it is
     /// counted here and not on the disk.
@@ -318,6 +358,8 @@ public final class DownloadsModel {
         var parts: [String: Double] = [:]
         /// How often each file has been asked for again.
         var retries: [String: Int] = [:]
+        /// Held by the person.
+        var isPaused = false
         /// Gave up, until someone or a new start of Unfold asks again.
         var hasFailed = false
 
@@ -354,7 +396,13 @@ public final class DownloadsModel {
 
     public func isDownloaded(_ bookID: String) -> Bool { state(of: bookID) == .downloaded }
 
+    /// The person asks for a book.
     public func download(_ book: Book, client: ABSClient) async {
+        onAsked?(book.id)
+        await begin(book, client: client)
+    }
+
+    func begin(_ book: Book, client: ABSClient) async {
         let jobs = client.downloadJobs(for: book)
         guard !jobs.isEmpty, jobs.count == book.tracks.count else {
             states[book.id] = .failed("This book has no files to download.")
@@ -362,16 +410,18 @@ public final class DownloadsModel {
         }
         let files = zip(book.tracks, jobs).map { DownloadedBook.File(track: $0, name: $1.fileName) }
         let plan = DownloadedBook(id: book.id, title: book.title, author: book.author, duration: book.duration,
-                                  chapters: book.chapters, files: files, downloadedAt: Date())
+                                  chapters: book.chapters, files: files, downloadedAt: Date(), size: book.size, series: book.series)
         self.client = client
         do {
             try store.savePlan(plan, replacing: store.plan(book.id))
+            store.setPaused(false, book.id)
         } catch {
             states[book.id] = .failed(DownloadProblem(saving: error).reason)
             return
         }
         if let progress = book.progress { store.noteServerPlaces([book.id: progress], for: store.owner ?? "") }
         follow(plan)
+        await fetcher.setPaused(false, bookID: book.id)
         await fetchMissing(of: plan, client: client)
     }
 
@@ -381,9 +431,42 @@ public final class DownloadsModel {
     public func resume(with client: ABSClient, includingFailed: Bool = true) async {
         self.client = client
         for plan in underway.values.map(\.plan) {
-            guard let now = underway[plan.id], includingFailed || !now.hasFailed else { continue }
+            guard let now = underway[plan.id], !now.isPaused, includingFailed || !now.hasFailed else { continue }
             await fetchMissing(of: plan, client: client)
         }
+        await learnSeries(client)
+    }
+
+    /// Asks once for the series of books an older Unfold downloaded without them.
+    private func learnSeries(_ client: ABSClient) async {
+        for old in downloaded where old.series == nil {
+            guard let series = try? await client.book(old.id).series, var book = store.book(old.id) else { continue }
+            book.series = series
+            try? store.save(book)
+            refresh()
+        }
+    }
+
+    func setFirst(_ bookID: String?) async { await fetcher.setFirst(bookID) }
+
+    /// The person holds a download. What is here stays.
+    public func pause(_ bookID: String) async {
+        guard let now = underway[bookID], !now.hasFailed, !now.isPaused else { return }
+        underway[bookID]?.isPaused = true
+        store.setPaused(true, bookID)
+        await fetcher.setPaused(true, bookID: bookID)
+        onSettled?()
+    }
+
+    /// Goes on with a download that was paused, or asks again for one that failed. The system may have
+    /// dropped a transfer held for long; that file is then asked for anew.
+    public func goOn(_ bookID: String) async {
+        guard let now = underway[bookID], now.isPaused || now.hasFailed, let client else { return }
+        underway[bookID]?.isPaused = false
+        store.setPaused(false, bookID)
+        await fetcher.setPaused(false, bookID: bookID)
+        await fetchMissing(of: now.plan, client: client)
+        onSettled?()
     }
 
     private func fetchMissing(of plan: DownloadedBook, client: ABSClient) async {
@@ -399,7 +482,7 @@ public final class DownloadsModel {
         update(plan.id)
         let jobs = plan.files
             .filter { missing.contains($0.name) && !coming.contains(DownloadFile(bookID: plan.id, fileName: $0.name)) }
-            .compactMap { client.downloadJob(for: $0.track, of: plan.id) }
+            .compactMap { job(for: $0.track, of: plan.id, client) }
         if !jobs.isEmpty {
             do {
                 await fetcher.start(jobs, token: try await client.currentToken())
@@ -412,6 +495,30 @@ public final class DownloadsModel {
         if !FileManager.default.fileExists(atPath: cover.path(percentEncoded: false)),
            let picture = try? await client.cover(of: plan.id, width: 600) {
             try? picture.write(to: cover, options: .atomic)
+        }
+    }
+
+    private func job(for track: AudioTrack, of bookID: String, _ client: ABSClient) -> DownloadJob? {
+        var job = client.downloadJob(for: track, of: bookID)
+        job?.network = network?(bookID) ?? .any
+        return job
+    }
+
+    /// Asks for a book's missing files anew, for a change in which connections they may use. The part
+    /// of a file that was here is fetched again.
+    func restart(_ bookID: String) async {
+        guard let now = underway[bookID], !now.hasFailed, let client else { return }
+        await fetcher.cancel(bookID: bookID)
+        underway[bookID]?.parts = [:]
+        // One on hold asks when it goes on.
+        guard !now.isPaused else { return }
+        await fetchMissing(of: now.plan, client: client)
+    }
+
+    /// The bytes of the downloads under way that are not here yet.
+    var stillToCome: Int64 {
+        underway.values.filter { !$0.hasFailed }.reduce(0) {
+            $0 + Int64(Double(AheadDownloads.size($1.plan.size ?? 0, duration: $1.plan.duration)) * (1 - $1.fraction))
         }
     }
 
@@ -434,11 +541,13 @@ public final class DownloadsModel {
     public func fileFailed(bookID: String, fileName: String, problem: DownloadProblem) async {
         guard let now = underway[bookID], !now.hasFailed, now.missing.contains(fileName) else { return }
         underway[bookID]?.parts[fileName] = nil
+        // A transfer held for long can run out of time. Going on asks for it again.
+        guard !now.isPaused else { return }
         // With no account open yet, `resume` asks for it once there is.
         guard let client else { return }
         let retries = now.retries[fileName] ?? 0
         guard problem.mayPass, retries < Self.mostRetries, let file = now.plan.files.first(where: { $0.name == fileName }),
-              let job = client.downloadJob(for: file.track, of: bookID) else {
+              let job = job(for: file.track, of: bookID, client) else {
             await giveUp(bookID, problem.reason)
             return
         }
@@ -451,7 +560,7 @@ public final class DownloadsModel {
                 try await Task.sleep(for: retryAfter)
                 token = try await client.currentToken()
             }
-            guard let now = underway[bookID], !now.hasFailed, now.missing.contains(fileName) else { return }
+            guard let now = underway[bookID], !now.hasFailed, !now.isPaused, now.missing.contains(fileName) else { return }
             await fetcher.start([job], token: token)
         } catch ABSError.signedOut {
             await giveUp(bookID, "Sign in again to download.")
@@ -466,9 +575,16 @@ public final class DownloadsModel {
         underway[bookID]?.parts = [:]
         states[bookID] = .failed(reason)
         await fetcher.cancel(bookID: bookID)
+        onSettled?()
     }
 
+    /// The person takes a download back.
     public func cancel(_ bookID: String) async {
+        onTakenBack?(bookID)
+        await discard(bookID)
+    }
+
+    func discard(_ bookID: String) async {
         underway[bookID] = nil
         await fetcher.cancel(bookID: bookID)
         try? store.delete(bookID)
@@ -477,11 +593,17 @@ public final class DownloadsModel {
 
     /// Stops every download under way, for signing out. Finished books stay.
     public func cancelAll() async {
-        for plan in store.plans() { await cancel(plan.id) }
+        for plan in store.plans() { await discard(plan.id) }
         client = nil
     }
 
+    /// The person removes a book from the device.
     public func delete(_ bookID: String) {
+        onTakenBack?(bookID)
+        takeOff(bookID)
+    }
+
+    func takeOff(_ bookID: String) {
         try? store.delete(bookID)
         refresh()
         states[bookID] = DownloadState.none
@@ -489,7 +611,7 @@ public final class DownloadsModel {
 
     /// Counts what is on the device once; from here on the files are counted as they arrive.
     private func follow(_ plan: DownloadedBook) {
-        underway[plan.id] = Underway(plan: plan, missing: store.missingFiles(of: plan))
+        underway[plan.id] = Underway(plan: plan, missing: store.missingFiles(of: plan), isPaused: store.isPaused(plan.id))
         update(plan.id)
     }
 
@@ -506,6 +628,7 @@ public final class DownloadsModel {
             try store.save(book)
             underway[bookID] = nil
             refresh()
+            onSettled?()
         } catch {
             underway[bookID]?.hasFailed = true
             states[bookID] = .failed(DownloadProblem(saving: error).reason)

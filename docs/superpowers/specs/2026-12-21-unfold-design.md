@@ -11,9 +11,8 @@ their own server. iPhone first, with a two-pane layout for foldable iPhones unfo
 2. **The two-pane layout and listening controls:** full-width library with the book on the right;
    full-width Now Playing; Details, Chapters and Bookmarks open in the right pane; a toggle to a
    sidebar player. Chapters, speed per book, sleep timer, bookmarks, filters and sort, collections
-   and playlists. Going back a little after a
-   stop. Planned and waiting on a yes: equalizer, upcoming
-   books in a series, playing the next book in a series.
+   and playlists. Going back a little after a stop. Planned and waiting on a yes: equalizer.
+   **Up Next** (rules below): the listener's picks, then the rest of the series.
 3. **Downloads and offline**, with progress synced on reconnect.
 4. **CarPlay and HomeView.** Widgets for the Home Screen and Lock Screen.
 5. **Stats and Audiobookshelf's admin tools:** users (list, add, edit type, libraries and
@@ -55,3 +54,56 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
   that did reach the server is taken for another device's.
 - A place chosen on a book whose audio failed is written down on the phone and goes to the server
   with the next Play, Pause or opening of Unfold, not at once.
+
+## Up Next
+
+- **What plays:** the listener's picks in their order, then the later books of the series, by number.
+  At the end of a book the first of them starts, unless the sleep timer was set to the end of a
+  chapter; a timer with minutes left goes on in the next book. The rule is
+  `UpNextModel.next(whenSleepIs:)`. A file cut short never moves on.
+- **On a locked phone:** there is no sound between two books, so Unfold asks the system for time, from
+  the end of one to the first sound of the next (`BackgroundTime`). If that runs out the change is
+  called off and the player says so; nothing starts by itself later.
+- **Where it is kept:** the picks are an Audiobookshelf playlist, private to the person, one for each
+  library. Unfold knows it by its description, since a name can be changed or be taken already; of
+  two, the oldest counts. The series is worked out on each device and is in no playlist. The server
+  deletes a playlist with its last book, so the next pick makes a new one.
+- **Series:** left out are finished books, books whose files are gone, books without a number (the
+  order would be a guess) and a second edition of the same number. Of several series, the one that
+  goes on and was heard most. A book in no series leads back to the series heard in the last 30 days.
+- **Heard again:** a book that was finished when it was opened means the series is heard again, and
+  its finished books count too, until a book not yet finished is opened. Only the device knows this.
+- **Speed:** a book with no speed of its own takes that of the book before it in the series.
+- **Picks:** a pick leaves the list when it begins to play. A finished book can be picked and plays
+  from its start.
+- **Continue the series:** one switch, on at first. Off, only the picks play on.
+- **From a playlist or a collection:** the books after the one tapped go before the picks, which stay:
+  a list cleared by a tap can't be had back. The playlist itself is only read.
+- **No connection:** the last list is kept on the device. The next book plays if it is downloaded;
+  if not, playing stops there rather than skip a book. Adding and reordering need the server.
+
+## Downloads that keep up with Up Next
+
+- **The book being heard** comes too, before the others and by the same settings: a connection that
+  drops then costs nothing. Once it is here its files take over from the stream, at the same place, with
+  the next Play or the next file of the book, never in mid-sentence.
+- **Settings:** how many books ahead come by themselves (Off, 1, 2, 3, 5, All; 2 at first), whether
+  they may use mobile data (no at first), and whether finished books leave the device (yes at first).
+  Low Data Mode always holds these downloads back. A download someone asks for uses any connection.
+- **When:** once five minutes of a book, or half of a short one, are behind the listener. Until then
+  nothing comes and nothing is stopped. After that, what came for a series left behind is stopped;
+  whole books stay.
+- **How:** in reading order, up to 100 files at a time, since a transfer begun while Unfold is in the
+  background may wait for Wi-Fi and power. So several books can arrive at once. The one that plays
+  first has the highest priority, which is a wish: the system and the server decide.
+- **Room:** 5 GB always stay free, for photos and a system update, by the system's figure for important
+  use and with what is still to come of other books counted in.
+- **Fewer or Off:** fewer stops what has not begun to arrive; Off stops all that came by itself. A
+  download taken back doesn't come again until it is asked for or its series is started again: on
+  coming back from another series, or on going back in it.
+- **Finished books:** one heard to its end on this device goes once the server has the finish and all
+  listening, however it was downloaded. Not the book in the player, one up next, one finished before the
+  setting was turned on, one downloaded again after it was finished, or one finished on another device.
+- **The Downloads screen** groups by series with no server: each download keeps its series and number.
+  A download can be paused, stopped or tried again. Paused, it keeps the files that are here; the
+  system may drop the part of a file it holds.

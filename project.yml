@@ -97,6 +97,7 @@ targets:
       - Unfold/KeychainSecretStore.swift
       - Unfold/NowPlayingBridge.swift
       - Unfold/BackgroundDownloader.swift
+      - Unfold/BackgroundTask.swift
       - Unfold/CoverStore.swift
       - Unfold/PlaybackCommands.swift
       - Unfold/Views/BookView.swift
@@ -136,6 +137,7 @@ targets:
       - Unfold/KeychainSecretStore.swift
       - Unfold/NowPlayingBridge.swift
       - Unfold/BackgroundDownloader.swift
+      - Unfold/BackgroundTask.swift
       - Unfold/CoverStore.swift
       - Unfold/Views/CoverView.swift
       - Unfold/Views/PlayerParts.swift

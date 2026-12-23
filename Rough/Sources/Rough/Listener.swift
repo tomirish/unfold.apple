@@ -68,6 +68,7 @@ final class Listener {
     // Sums.
     private(set) var heard = 0.0
     private(set) var actions = 0
+    private(set) var booksEnded = 0
     private(set) var secondsPlaying = 0.0, callsPlaying = 0
     private(set) var secondsPaused = 0.0, callsPaused = 0, redrawsPaused: [String: Int] = [:], writesPaused = 0, roundsPaused = 0
     private(set) var reasons: [String: Int] = [:]
@@ -90,7 +91,9 @@ final class Listener {
         defaults = UserDefaults(suiteName: "unfold-rough-\(seed)")!
         defaults.removePersistentDomain(forName: "unfold-rough-\(seed)")
         app = App(server: server, store: store, secrets: secrets, defaults: defaults, seed: seed)
+        defaults.set(dice.pick(DownloadsAhead.allCases).rawValue, forKey: AheadDownloads.aheadKey)
         app.onSecond = { [unowned self] in look() }
+        app.onEnd = { [unowned self] in bookEnded(next: $0) }
         time.onLongest = { [unowned self] took in
             if took > Limits.mainBlock {
                 fault("main thread blocked", "\(Int(took * 1000)) ms of work in one go")
@@ -178,7 +181,9 @@ final class Listener {
             let row = server.rows[book]
             let length = server.book(book).duration
             let isThere = row.map { abs($0.time - left.place) <= (left.wasClosed ? Limits.placeAfterClosing * 3 : Limits.place) } ?? (left.place < 1)
-            if !isThere, length - left.place > 15 {
+            // A finished book opens at its start, and stays finished until something of it is heard.
+            let isStillFinished = row?.isFinished == true && left.place < 1
+            if !isThere, !isStillFinished, length - left.place > 15 {
                 fault("a place lost", "\(book): left at \(Int(left.place)), the server has \(row.map { "\(Int($0.time))" } ?? "nothing")")
             }
         }
@@ -221,6 +226,7 @@ final class Listener {
         app = App(server: server, store: store, secrets: secrets, defaults: defaults, seed: seed &+ Int(time.seconds))
         last.redraws = [:]
         app.onSecond = { [unowned self] in look() }
+        app.onEnd = { [unowned self] in bookEnded(next: $0) }
         await pass(dice.between(1, 30))
     }
 
@@ -292,7 +298,7 @@ final class Listener {
     private func tap() {
         let player = app.player
         // With no book loaded the screens show no player controls.
-        let choice = player.session == nil ? tapping.pick([0, 0, 24, 25, 26, 27, 28]) : tapping.roll(30)
+        let choice = player.session == nil ? tapping.pick([0, 0, 24, 25, 26, 27, 28, 30]) : tapping.roll(34)
         switch choice {
         case 0...2: open(aBook())
         case 3...6:
@@ -306,7 +312,7 @@ final class Listener {
             if tapping.chance(50) { act("skip back") { $0.player.skipBack() } } else { act("skip forward") { $0.player.skipForward() } }
         case 13, 14:
             moves += 1
-            // Not the last minutes: a book that ends is a different story.
+            // Not the last minutes: that a book ends is a tap of its own.
             let to = tapping.between(0, max(0, player.duration - 7200))
             if tapping.chance(30) {
                 act("drags the Lock Screen's bar") { [length = player.duration] in $0.feed.slide(to: to.truncatingRemainder(dividingBy: max(1, length / 20))) }
@@ -379,10 +385,32 @@ final class Listener {
             act("removes the download of \(book)") { app in
                 if app.downloads.isDownloaded(book) { app.downloads.delete(book) } else { await app.downloads.cancel(book) }
             }
+        case 30:
+            let book = aBook()
+            act("adds \(book) to Up Next") { await $0.upNext.add([book]) }
+        case 31:
+            let picks = app.upNext.picked.map(\.id)
+            guard let book = picks.last else { break }
+            act("moves \(book) to the front, or off") { [tidies = tapping.chance(50)] in
+                if tidies { await $0.upNext.remove([book]) } else { await $0.upNext.move(from: [$0.upNext.picked.count - 1], to: 0) }
+            }
+        case 32, 33:
+            guard player.duration > 0 else { break }
+            moves += 1
+            let to = player.duration - tapping.between(1, 40)
+            act("scrub to the last seconds") { $0.player.seek(to: to) }
         default:
             wantsSound = false
             act("stops the book") { await $0.player.stop() }
         }
+    }
+
+    /// The player asks what follows only when a book is over.
+    private func bookEnded(next: String?) {
+        booksEnded += 1
+        lastUpset = time.seconds
+        note("the book ends, next \(next ?? "nothing")")
+        if next == nil { wantsSound = false } else { wantedBook = next }
     }
 
     // MARK: Looking, once a second
@@ -390,6 +418,7 @@ final class Listener {
     private func look() {
         let player = app.player, now = time.seconds
         let isCalm = now - lastTouch > Limits.calm && now - lastUpset > Limits.calm
+        if app.isDownloading { lastUpset = now }
         lookAtPlace(player, now, isCalm)
         if app.engine.isSounding {
             heard += 1
@@ -448,11 +477,8 @@ final class Listener {
             silentSince = nil
         }
         // Reasons to stop that the person can see.
-        // A book's end stays on screen while the next one opens, so it counts once.
-        let hasEnded = player.finished != nil && !wasFinished
-        wasFinished = player.finished != nil
         let hasRunOut = sleepWasSet && player.sleep == .off && !player.isPlaying
-        if wantsSound, (player.failure != nil && now - lastTouch > 2) || hasEnded || hasRunOut {
+        if wantsSound, (player.failure != nil && now - lastTouch > 2) || hasRunOut {
             wantsSound = false
         }
         sleepWasSet = player.sleep != .off
@@ -472,7 +498,7 @@ final class Listener {
             self.wantedBook = player.session?.libraryItemId
         }
     }
-    private var sleepWasSet = false, wasFinished = false, wasPlaying = false
+    private var sleepWasSet = false, wasPlaying = false
 
     private func count(_ player: Player, _ now: Double, _ isCalm: Bool) {
         let asked = server.asked - last.asked, rounds = time.rounds - last.rounds

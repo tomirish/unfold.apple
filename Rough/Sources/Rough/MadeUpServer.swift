@@ -27,6 +27,8 @@ struct MadeUpBook: Sendable {
     let chapters: [Chapter]
     let addedAt: Double
     var duration: Double { tracks.reduce(0, +) }
+    /// Series of eight, one after the other; every tenth book stands alone.
+    let series: (id: String, number: Int)?
 
     static func library(_ count: Int = 600) -> [MadeUpBook] {
         var dice = Dice(600)
@@ -56,7 +58,8 @@ struct MadeUpBook: Sendable {
                 }
             }
             return MadeUpBook(id: "book-\(n)", title: "Made-up Book \(n)", author: "Author \(n % 87)", tracks: tracks,
-                              chapters: chapters, addedAt: 1_790_000_000_000 + Double(n) * 1000)
+                              chapters: chapters, addedAt: 1_790_000_000_000 + Double(n) * 1000,
+                              series: n % 10 == 9 ? nil : ("series-\(n / 8)", n % 8 + 1))
         }
     }
 }
@@ -93,6 +96,9 @@ final class MadeUpServer: @unchecked Sendable {
     private var opened = 0
     private(set) var bookOfSession: [String: String] = [:]
     private var marks: [[String: Any]] = []
+    /// The person's one playlist, Up Next; gone when it is empty.
+    private var playlist: (id: String, about: [String: Any], books: [String])?
+    private var playlists = 0
     private(set) var heard = 0.0
     private var heardLocally: [String: Double] = [:]
     /// Every call that left the app, and how many got an answer.
@@ -242,6 +248,11 @@ final class MadeUpServer: @unchecked Sendable {
         case ("GET", 4, "libraries"):
             let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
             func number(_ name: String) -> Int { query.first { $0.name == name }?.value.flatMap(Int.init) ?? 0 }
+            if parts[3] == "playlists" { return json(["results": playlist.map { [whole($0)] } ?? []]) }
+            if let filter = query.first(where: { $0.name == "filter" })?.value {
+                let id = String(decoding: Data(base64Encoded: String(filter.dropFirst("series.".count)))!, as: UTF8.self)
+                return json(["results": books.filter { $0.series?.id == id }.map { item($0, in: id) }])
+            }
             let shelf = parts[2] == "all" ? books : Array(books.prefix(12))
             let from = min(shelf.count, number("page") * number("limit"))
             return json(["results": shelf[from..<min(shelf.count, from + number("limit"))].map { item($0) }, "total": shelf.count])
@@ -249,7 +260,7 @@ final class MadeUpServer: @unchecked Sendable {
             let begun = rows.filter { !$0.value.isFinished && $0.value.time > 0 }.sorted { $0.value.updatedAt > $1.value.updatedAt }
             return json(["libraryItems": begun.prefix(25).map { item(book($0.key)) }])
         case ("GET", 2, "me"):
-            return json(["id": "u1", "mediaProgress": rows.keys.sorted().map { progress($0)! }, "bookmarks": marks])
+            return json(["id": "u1", "permissions": ["download": true], "mediaProgress": rows.keys.sorted().map { progress($0)! }, "bookmarks": marks])
         case ("PATCH", 4, "me") where parts[2] == "progress":
             rows[parts[3], default: Row(time: 0, updatedAt: stamp)].isFinished = body["isFinished"] as? Bool ?? false
             rows[parts[3]]?.updatedAt = stamp
@@ -273,6 +284,8 @@ final class MadeUpServer: @unchecked Sendable {
             return json(["id": id, "libraryItemId": book.id, "displayTitle": book.title, "displayAuthor": book.author,
                          "currentTime": row?.isFinished == true ? 0 : row?.time ?? 0, "duration": book.duration,
                          "audioTracks": tracks(book), "chapters": chapters(book)])
+        case (let method, 2..., "playlists"):
+            return listed(method, parts, body)
         case ("POST", 3, "session") where parts[2] == "local":
             return local(body)
         case ("POST", 4, "session"):
@@ -287,6 +300,33 @@ final class MadeUpServer: @unchecked Sendable {
         default:
             return status(404)
         }
+    }
+
+    /// The server refuses an order that isn't exactly the books it has, and drops an empty playlist.
+    private func listed(_ method: String, _ parts: [String], _ body: [String: Any]) -> HTTPResponse {
+        let given = (body["items"] as? [[String: Any]] ?? []).compactMap { $0["libraryItemId"] as? String }
+        if parts.count == 2 {
+            playlists += 1
+            playlist = ("playlist-\(playlists)", body, given)
+            return json(whole(playlist!))
+        }
+        guard var held = playlist, held.id == parts[2] else { return status(404) }
+        switch (method, parts.last) {
+        case ("POST", "add"): held.books += given.filter { !held.books.contains($0) }
+        case ("POST", "remove"): held.books.removeAll(where: given.contains)
+        case ("PATCH", _):
+            guard given.sorted() == held.books.sorted() else { return status(400) }
+            held.books = given
+        case ("DELETE", _): held.books = []
+        default: break
+        }
+        playlist = held.books.isEmpty ? nil : held
+        return json(whole(held))
+    }
+
+    private func whole(_ playlist: (id: String, about: [String: Any], books: [String])) -> [String: Any] {
+        ["id": playlist.id, "name": playlist.about["name"] ?? "", "description": playlist.about["description"] ?? "", "createdAt": 1,
+         "items": playlist.books.map { ["libraryItemId": $0, "libraryItem": item(book($0))] }]
     }
 
     private func local(_ body: [String: Any]) -> HTTPResponse {
@@ -343,14 +383,20 @@ final class MadeUpServer: @unchecked Sendable {
         book.chapters.map { ["id": $0.id, "start": $0.start, "end": $0.end, "title": $0.title] }
     }
 
-    private func item(_ book: MadeUpBook, whole: Bool = false) -> [String: Any] {
-        var media: [String: Any] = ["duration": book.duration, "metadata": [
-            "title": book.title, "authorName": book.author, "narratorName": "A Reader", "description": "<p>Made up.</p>"]]
+    private func item(_ book: MadeUpBook, whole: Bool = false, in series: String? = nil) -> [String: Any] {
+        var about: [String: Any] = [
+            "title": book.title, "authorName": book.author, "narratorName": "A Reader", "description": "<p>Made up.</p>",
+            "seriesName": book.series.map { "\($0.id) #\($0.number)" } ?? ""]
+        if let own = book.series, whole || series != nil {
+            let one: [String: Any] = ["id": own.id, "name": own.id, "sequence": "\(own.number)"]
+            about["series"] = whole ? [one] : one
+        }
+        var media: [String: Any] = ["duration": book.duration, "metadata": about]
         if whole {
             media["tracks"] = tracks(book)
             media["chapters"] = chapters(book)
         }
-        var item: [String: Any] = ["id": book.id, "media": media, "addedAt": book.addedAt]
+        var item: [String: Any] = ["id": book.id, "libraryId": "all", "media": media, "addedAt": book.addedAt]
         if whole, let progress = progress(book.id) { item["userMediaProgress"] = progress }
         return item
     }

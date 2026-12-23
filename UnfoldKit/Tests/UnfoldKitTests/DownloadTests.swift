@@ -45,6 +45,14 @@ actor FakeFileFetcher: FileFetcher {
     }
 
     func cancel(bookID: String) async { cancelled.append(bookID) }
+
+    private(set) var firsts: [String?] = []
+    func setFirst(_ bookID: String?) async { firsts.append(bookID) }
+
+    private(set) var held: Set<String> = []
+    func setPaused(_ isPaused: Bool, bookID: String) async {
+        if isPaused { held.insert(bookID) } else { held.remove(bookID) }
+    }
 }
 
 final class FakeRemote: PlaybackAPI, @unchecked Sendable {
