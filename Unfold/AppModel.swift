@@ -16,6 +16,7 @@ final class AppModel {
     private(set) var client: ABSClient?
     private(set) var library: LibraryModel?
     private(set) var player: Player?
+    private(set) var finish: FinishModel?
     private(set) var credentials: Credentials?
     private(set) var serverVersion: String?
     private(set) var isStarting = true
@@ -153,6 +154,7 @@ final class AppModel {
         player?.history?.forgetAll()
         bridge = nil
         player = nil
+        finish = nil
         offline = nil
         library = nil
         client = nil
@@ -194,6 +196,7 @@ final class AppModel {
         self.credentials = saved
         self.library = library
         self.player = player
+        self.finish = FinishModel(player: player, playback: offline)
         self.bridge = NowPlayingBridge(player: player, client: client)
         startTicker()
         let transport = self.transport
