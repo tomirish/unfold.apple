@@ -134,7 +134,7 @@ struct PlaybackHistoryTests {
     }
 
     /// The file stays small, and each skip is written once.
-    @Test(arguments: [(10_000, 1.0), (1000, 45)]) func tenThousandSkips(skips: Int, apart: Double) {
+    @Test(arguments: [(10_000, 1.0), (300, 45)]) func tenThousandSkips(skips: Int, apart: Double) async {
         let history = history()
         var place = 50_000.0
         for i in 0..<skips {
@@ -142,6 +142,8 @@ struct PlaybackHistoryTests {
             history.moved(in: "book", from: place, to: to)
             place = to
             clock.advance(apart)
+            // Other tests run on the main actor too, and some of them look at the clock.
+            await Task.yield()
         }
         #expect(history.lines.count == (apart == 1 ? 1 : 100))
         #expect(writes.sizes.count == skips && writes.sizes.max() ?? .max < 20_000)

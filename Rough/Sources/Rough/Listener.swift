@@ -290,7 +290,7 @@ final class Listener {
     private func tap() {
         let player = app.player
         // With no book loaded the screens show no player controls.
-        let choice = player.session == nil ? tapping.pick([0, 0, 24, 25, 26, 27, 28]) : tapping.roll(30)
+        let choice = player.session == nil ? tapping.pick([0, 0, 24, 25, 26, 27, 28]) : tapping.roll(36)
         switch choice {
         case 0...2: open(aBook())
         case 3...6:
@@ -366,9 +366,38 @@ final class Listener {
             act("removes the download of \(book)") { app in
                 if app.downloads.isDownloaded(book) { app.downloads.delete(book) } else { await app.downloads.cancel(book) }
             }
+        case 29: act("sleep in a minute") { $0.player.sleep(inMinutes: 1) }
+        case 30: act("sleep some chapters ahead") { $0.player.sleep(atEndOf: 3) }
+        case 31: act("five more minutes") { $0.player.addSleepTime() }
+        case 32: act("shakes the phone") { $0.shake.shake() }
+        case 33:
+            guard let lines = player.history?.lines, !lines.isEmpty else { break }
+            let line = tapping.pick(lines)
+            moves += 1
+            act("back to \(Int(line.from)) in the history") { $0.player.go(to: line) }
+        case 34: finish()
         default:
             wantsSound = false
             act("stops the book") { await $0.player.stop() }
+        }
+    }
+
+    /// Marks the book as finished, and often thinks better of it while Undo is still there.
+    private func finish() {
+        let isUndone = tapping.chance(60), wait = tapping.between(0.05, 8)
+        wantsSound = false
+        moves += 1
+        act("marks as finished") { [unowned self] app in
+            await app.finish.markFinished()
+            // Played again, a finished book starts at its beginning.
+            if let marked = app.finish.marked { left[marked.bookID]?.moves = -1 }
+            await pass(wait)
+            guard isUndone, app === self.app, let marked = app.finish.marked else { return app.finish.forget() }
+            lastTouch = time.seconds
+            moves += 1
+            note("undoes that")
+            if app.player.session?.libraryItemId != marked.bookID { left[marked.bookID] = Left(place: marked.place, moves: moves) }
+            await app.finish.undo()
         }
     }
 
@@ -382,6 +411,9 @@ final class Listener {
             heard += 1
             if !player.isPlaying, isCalm { fault("sound while paused", "") }
         }
+        let left = player.isPlaying ? player.secondsToSleep ?? .infinity : .infinity
+        if app.engine.volume < 1, left > SleepRules.fade { fault("soft with no reason", "volume \(app.engine.volume)") }
+        if app.shake.isOn, left > SleepRules.shakeTime { fault("watching for shakes too early", "") }
         if player.failure != seenFailure {
             seenFailure = player.failure
             if let reason = seenFailure { reasons[reason, default: 0] += 1 }
@@ -413,7 +445,9 @@ final class Listener {
         if session.id != seenSession, let left = left[book], left.moves == moves, !movedElsewhere.contains(book),
            server.book(book).duration - left.place > 15 {
             let slack = left.wasClosed ? Limits.placeAfterClosing * 3 : Limits.place + 3
-            if abs(player.elapsed - left.place) > slack {
+            // The first Play after sleep goes back a little.
+            let back = asleep.remove(book) == nil ? 0 : 30.0
+            if player.elapsed - left.place > slack || left.place - player.elapsed > slack + back {
                 fault("a place lost", "\(book): left at \(Int(left.place)), opened at \(Int(player.elapsed))")
             }
         } else if session.id == seenSession, isCalm, !movedElsewhere.contains(book) {
@@ -438,6 +472,7 @@ final class Listener {
         let hasEnded = player.finished != nil && !wasFinished
         wasFinished = player.finished != nil
         let hasRunOut = sleepWasSet && player.sleep == .off && !player.isPlaying
+        if hasRunOut, let book = player.session?.libraryItemId { asleep.insert(book) }
         if wantsSound, (player.failure != nil && now - lastTouch > 2) || hasEnded || hasRunOut {
             wantsSound = false
         }
@@ -458,6 +493,8 @@ final class Listener {
             self.wantedBook = player.session?.libraryItemId
         }
     }
+    /// Books the sleep timer stopped that have not been opened again.
+    private var asleep: Set<String> = []
     private var sleepWasSet = false, wasFinished = false, wasPlaying = false
 
     private func count(_ player: Player, _ now: Double, _ isCalm: Bool) {

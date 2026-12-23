@@ -264,6 +264,18 @@ struct AccountAppTests {
         #expect(server.count("/logout") == 1)
     }
 
+    @Test func signingOutRemovesTheHistory() async throws {
+        let (app, _) = world(InMemorySecretStore(person()))
+        await app.start()
+        let player = try #require(app.player)
+        await player.play("b1")
+        player.seek(to: 20_000)
+        let folder = app.downloadStore.historyFolder.path(percentEncoded: false)
+        #expect(player.history?.lines.count == 1 && FileManager.default.fileExists(atPath: folder))
+        await app.signOut()
+        #expect(!FileManager.default.fileExists(atPath: folder) && app.finish == nil)
+    }
+
     @Test func aKeychainThatRefusesSaysSo() async {
         let (app, _) = world(PickyStore())
         await app.start()

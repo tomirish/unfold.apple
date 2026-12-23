@@ -22,7 +22,9 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 - Chapters: the one playing, previous and next, and a list that jumps.
 - Speed from 0.8x to 3x, kept per book on the phone. Time left is shown at that speed.
-- A sleep timer (5 to 60 minutes, or the end of the chapter) that counts only while playing.
+- A sleep timer (5 to 60 minutes, or the end of the chapter) that counts only while playing. The last
+  30 seconds get softer. A shake in the last two minutes, also with the phone locked, brings the sound
+  back and adds five minutes. The next Play goes back 30 seconds.
 - Bookmarks: add at the current place, rename, delete, jump.
 - Library filter (in progress, not started, finished) and sort (title, author, recently added).
 - Unfolded: Now Playing fills the screen, cover on the left; Details, Chapters and Bookmarks open

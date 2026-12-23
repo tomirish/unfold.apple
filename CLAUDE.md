@@ -47,6 +47,10 @@ CarPlay Audio on.
 - The widgets' buttons are `AudioPlaybackIntent`s, which the system runs in the app, launched with no
   window if need be. `PlaybackIntents.swift` is in both targets; `WidgetActions` is each target's own.
   `WidgetBridge` writes the file they read. A field added there leaves the app: a test lists them.
+- Taking Finished off a book makes the server set its place to 0 and ignore a place in the same call
+  (v3.0.0). `OfflinePlayback.unfinish` holds the place and sends it after the mark.
+- `Player.move(to:because:)` is the one way the place moves other than by playing on: the history and
+  the sleep timer hang on it.
 - Time listened is wall time spent playing, not distance moved: a skip adds nothing.
 - The player's slider covers the chapter, and the thin line above it the whole book
   (`Player.chapterSpan`, `Player.slide`). Far moves go through the chapter list.

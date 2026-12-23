@@ -210,7 +210,9 @@ struct SleepFadeTests {
             var wanted = Double(20 + dice.roll(300)) + Double(dice.roll(10)) / 10
             player.setSleep(.remaining(wanted))
             var heard = 0.0
-            for _ in 0..<20_000 where player.isPlaying {
+            for second in 0..<20_000 where player.isPlaying {
+                // Other tests run on the main actor too, and some of them look at the clock.
+                if second % 20 == 0 { await Task.yield() }
                 switch dice.roll(400) {
                 case 0:
                     await player.pause()

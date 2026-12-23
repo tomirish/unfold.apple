@@ -109,6 +109,16 @@ final class MadeUpEngine: AudioEngine {
     }
 }
 
+/// Feels a shake only while it is on, as the phone's own does.
+@MainActor
+final class MadeUpShake: ShakeSensor {
+    var onShake: (() -> Void)?
+    private(set) var isOn = false
+    func start() { isOn = true }
+    func stop() { isOn = false }
+    func shake() { if isOn { onShake?() } }
+}
+
 extension MadeUpServer {
     /// How long the file at an address plays: a stream's, or a download's.
     func length(of file: URL) -> Double {
@@ -188,7 +198,9 @@ final class App {
     let client: ABSClient
     let offline: OfflinePlayback
     let engine: MadeUpEngine
+    let shake = MadeUpShake()
     let player: Player
+    let finish: FinishModel
     let library: LibraryModel
     let downloads: DownloadsModel
     private let fetcher: MadeUpFetcher
@@ -209,7 +221,10 @@ final class App {
         offline = OfflinePlayback(remote: client, local: client, store: store, now: { time.date })
         engine = MadeUpEngine(server: server, seed: seed)
         player = Player(api: offline, engine: engine, device: DeviceInfo(deviceId: "phone", clientVersion: "0.1.0", model: "iPhone"),
-                        speeds: BookSpeeds(defaults: defaults), uptime: { time.seconds }, now: { time.date })
+                        speeds: BookSpeeds(defaults: defaults), sleepSettings: SleepSettings(defaults: defaults), shake: shake,
+                        uptime: { time.seconds }, now: { time.date })
+        player.history = PlaybackHistory(folder: store.historyFolder, now: { time.date })
+        finish = FinishModel(player: player, playback: offline)
         library = LibraryModel(api: client, defaults: defaults)
         fetcher = MadeUpFetcher(line: line, store: store)
         downloads = DownloadsModel(store: store, fetcher: fetcher)

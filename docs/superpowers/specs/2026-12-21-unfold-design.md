@@ -37,6 +37,14 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
   place, length and speed. No token, address, username or history; the Keychain
   item stays the app's own. A playing book is renewed every 30 minutes and offers Play an hour after
   it was last written, so a crash never leaves it playing.
+- The sleep timer alone decides how loud the sound is and whether the accelerometer is on, so every
+  way out of its last stretch brings back the full sound (`SleepWatch`). The true stopping place is
+  saved; the rewind after sleep comes with the next Play, is never added to another rewind, and is
+  left out when another device moved the book or the listener chose a place.
+- Playback history is for undoing a jump, not for stats: 100 lines a book, 30 days, on this device
+  alone. No server is told or asked, and Sign Out removes it.
+- Mark as Finished and its Undo go through the kept listening records, so they work with no
+  connection.
 - No analytics or third-party SDKs.
 
 ## Known limits
