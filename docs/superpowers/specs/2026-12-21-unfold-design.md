@@ -98,3 +98,15 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
 - **The Downloads screen** groups by series with no server: each download keeps its series and number.
   A download can be paused, stopped or tried again. Paused, it keeps the files that are here; the
   system may drop the part of a file it holds.
+
+## The Library
+
+- **Series, authors and narrators** are worked out on the device from the list of books, beside the
+  screen (`BrowseModel`): what was there stays until the new is ready, and another library's is never
+  shown. Offline the downloads stand in, with their own series and narrators. A series whose name has a
+  comma is then known only if the server named it since Unfold was opened.
+- **Search** looks in everything. An author stands on top, with their series and books below those
+  found by their own name; one or two letters, or letters inside a name, bring the author alone.
+- **List or covers** is remembered by each screen (`BookLayouts`).
+- **Covers** are kept as pictures in 80 MB, no larger than their place. Six come at a time, and one
+  scrolled past is not fetched (`CoverShelf`).
