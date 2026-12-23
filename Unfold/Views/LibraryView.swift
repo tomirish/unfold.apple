@@ -58,6 +58,8 @@ struct LibraryView: View {
                 }
             }
         }
+        // The system keeps the room of the menu at the side free in every list, this one in the middle too.
+        .ignoresSafeArea(isWide ? .container : [], edges: .trailing)
         .navigationTitle(library.current?.name ?? "Library")
         .toolbarTitleMenu {
             ForEach(library.libraries) { choice in

@@ -67,6 +67,14 @@ struct NewBookSpeedTests {
         #expect(phone.player.speed == 1)
     }
 
+    /// The server opens it at its place, and is too slow to tell more.
+    @Test func aBookUnderWayIsNotNewWhenTheServerIsSlow() async {
+        server.set(11400, in: "book")
+        server.slow = [.place]
+        await phone.player.play("book")
+        #expect(phone.player.elapsed == 11400 && phone.player.speed == 1)
+    }
+
     @Test func aFinishedBookHeardAgainIsNotNew() async {
         server.set(72000, in: "book", finished: true)
         await phone.player.play("book")
