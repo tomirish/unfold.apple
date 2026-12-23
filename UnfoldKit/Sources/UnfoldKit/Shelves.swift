@@ -98,7 +98,16 @@ public struct Shelf: Sendable, Equatable, Identifiable {
         /// The series this book stands in here, and its number as the owner wrote it.
         public let series: String?
         public let number: String?
+        /// The number read, once: sorting asks for it again and again.
+        let place: SeriesNumber?
         public var id: String { book.id }
+
+        init(book: BookSummary, series: String?, number: String?) {
+            self.book = book
+            self.series = series
+            self.number = number
+            place = number.flatMap(SeriesNumber.init)
+        }
     }
 
     /// The books of one series in their order, or, with no series, the rest by title.
@@ -126,15 +135,29 @@ public struct Shelf: Sendable, Equatable, Identifiable {
     }
 }
 
-extension Shelf.Entry {
-    var place: SeriesNumber? { number.flatMap(SeriesNumber.init) }
+/// The order of names in the listener's language, worked out once. After that two names are compared by
+/// their numbers here.
+private struct NameOrder {
+    private let ranks: [String: Int]
 
-    /// By number, then the books without one, by title.
-    static func inOrder(_ a: Self, _ b: Self) -> Bool {
-        let x = a.place, y = b.place
-        if let x, let y, x != y { return (x.first, x.last) < (y.first, y.last) }
-        if (x == nil) != (y == nil) { return x != nil }
-        return a.book.title.localizedStandardCompare(b.book.title) == .orderedAscending
+    init(_ names: some Sequence<String>) {
+        let sorted = Set(names).sorted {
+            let order = $0.localizedStandardCompare($1)
+            return order == .orderedSame ? $0 < $1 : order == .orderedAscending
+        }
+        ranks = Dictionary(uniqueKeysWithValues: sorted.enumerated().map { ($1, $0) })
+    }
+
+    func sort<Value>(_ values: [Value], by name: (Value) -> String) -> [Value] {
+        values.map { (value: $0, rank: ranks[name($0)] ?? .max) }.sorted { $0.rank < $1.rank }.map(\.value)
+    }
+
+    /// By number in the series, then the books without one, by title.
+    func sortSeries(_ entries: [Shelf.Entry]) -> [Shelf.Entry] {
+        entries.map { entry in
+            let place = entry.place
+            return (entry: entry, key: (place?.first ?? .infinity, place?.last ?? .infinity, ranks[entry.book.title] ?? .max))
+        }.sorted { $0.key < $1.key }.map(\.entry)
     }
 }
 
@@ -219,23 +242,25 @@ struct Shelves: Sendable {
         }
         let photos = Dictionary(listed.filter(\.hasPhoto).map { ($0.name, $0.id) }, uniquingKeysWith: { a, _ in a })
 
+        let titles = NameOrder(books.map(\.title)), seriesNames = NameOrder(bySeries.keys)
+
         func people(_ kind: Shelf.Kind, _ books: [String: [BookSummary]]) -> [Shelf] {
-            Self.byName(books.map { name, books in
-                Shelf(kind: kind, name: name, groups: Self.groups(of: books, places: places),
+            NameOrder(books.keys).sort(books.map { name, books in
+                Shelf(kind: kind, name: name, groups: Self.groups(of: books, places: places, titles: titles, seriesNames: seriesNames),
                       photoID: kind == .author ? photos[name] : nil)
-            })
+            }, by: \.name)
         }
-        series = Self.byName(bySeries.map { name, entries in
-            Shelf(kind: .series, name: name, groups: [Shelf.Group(series: name, entries: entries.sorted(by: Shelf.Entry.inOrder))],
-                  photoID: nil)
-        })
+        series = seriesNames.sort(bySeries.map { name, entries in
+            Shelf(kind: .series, name: name, groups: [Shelf.Group(series: name, entries: titles.sortSeries(entries))], photoID: nil)
+        }, by: \.name)
         authors = people(.author, byAuthor)
         narrators = people(.narrator, byNarrator)
     }
 
     /// One person's books by series, and last the others: books in no series, or alone in theirs here.
     /// A book in several series stands once, in the one with the most of these books.
-    private static func groups(of books: [BookSummary], places: [String: [Shelf.Entry]]) -> [Shelf.Group] {
+    private static func groups(of books: [BookSummary], places: [String: [Shelf.Entry]], titles: NameOrder,
+                               seriesNames: NameOrder) -> [Shelf.Group] {
         let counts = books.flatMap { places[$0.id] ?? [] }.reduce(into: [String: Int]()) { $0[$1.series ?? "", default: 0] += 1 }
         let entries = books.map { book -> Shelf.Entry in
             var home: Shelf.Entry?
@@ -246,14 +271,9 @@ struct Shelves: Sendable {
         }
         let homes = Dictionary(grouping: entries) { $0.series ?? "" }
         let together = homes.filter { !$0.key.isEmpty && $0.value.count > 1 }
-        let others = homes.filter { together[$0.key] == nil }.values.joined()
-            .sorted { $0.book.title.localizedStandardCompare($1.book.title) == .orderedAscending }
-        return together.sorted { $0.key.localizedStandardCompare($1.key) == .orderedAscending }
-            .map { Shelf.Group(series: $0.key, entries: $0.value.sorted(by: Shelf.Entry.inOrder)) }
+        let others = titles.sort(homes.filter { together[$0.key] == nil }.values.flatMap { $0 }, by: \.book.title)
+        return seriesNames.sort(Array(together), by: \.key)
+            .map { Shelf.Group(series: $0.key, entries: titles.sortSeries($0.value)) }
             + (others.isEmpty ? [] : [Shelf.Group(series: nil, entries: others)])
-    }
-
-    private static func byName(_ shelves: [Shelf]) -> [Shelf] {
-        shelves.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
     }
 }

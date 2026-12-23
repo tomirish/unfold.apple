@@ -92,14 +92,16 @@ struct ShelvesTests {
 
     /// A library bigger than most, as the screens go through it.
     @Test func aBigLibraryIsWorkedOutQuickly() {
-        let books = (0..<3000).map { book("\($0)", "Book \($0)", by: "Author \($0 % 700)", read: "Reader \($0 % 900), Jr., Reader \($0 % 7)",
+        let books = (0..<3000).map { book("\($0)", "The \($0 * 7919 % 3000) Lantern Makers", by: "Author \($0 % 700)", read: "Reader \($0 % 900), Jr., Reader \($0 % 7)",
                                           in: "Series \($0 % 500) #\($0 / 500)") }
         let names = LibraryNames(narrators: Set((0..<900).map { "Reader \($0), Jr." }))
-        let time = ContinuousClock().measure {
-            let all = shelves(books, names)
-            #expect(all.series.count == 500 && all.authors.count == 700 && all.narrators.count == 907)
-        }
-        #expect(time < .seconds(5))
+        // Processor time of this thread, so a busy Mac doesn't count. Less than half of it in a release build.
+        let began = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+        let all = shelves(books, names)
+        _ = LibrarySearch(books: books, shelves: all)
+        let took = Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - began) / 1e9
+        #expect(all.series.count == 500 && all.authors.count == 700 && all.narrators.count == 907)
+        #expect(took < 0.3)
     }
 }
 
