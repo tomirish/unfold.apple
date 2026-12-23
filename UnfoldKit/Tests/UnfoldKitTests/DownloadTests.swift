@@ -476,6 +476,15 @@ struct SignOutTests {
     }
 }
 
+struct DownloadSizeTests {
+    @Test func aDownloadTakesTheRoomOfItsFiles() async throws {
+        let store = tempStore()
+        try putDownloaded(try await expandedBook(), in: store)
+        let book = try #require(store.all().first)
+        #expect(book.files.count == 3 && store.size(of: book) == 3 * "audio".utf8.count)
+    }
+}
+
 struct OfflinePlaybackTests {
     @Test func withAConnectionTheServerGetsTheSessionAndThePhonePlaysItsCopy() async throws {
         let store = tempStore()

@@ -60,7 +60,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 ## Slice 5: listening stats and the admin tools
 
-- Listening Stats in Account: today, days in a row, all time, the last seven days as bars, the
+- Listening Stats in a tab of its own: today, days in a row, all time, the last seven days as bars, the
   books heard most and recent sessions. These are the server's record, from every device.
 - Users, for admins: who has an account and who is listening now (heard on the server in the last two minutes); add an account with a type
   and download permission; switch an account off or on, change its type or download permission,
@@ -76,6 +76,17 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Folding or unfolding keeps the open panel: a side pane becomes a sheet and back. Layout changes
   animate, except with Reduce Motion on.
 - Unfolded, the right pane shows Continue Listening as big covers until a book is chosen.
+
+## The tabs
+
+- Home, Library, Stats, Settings and Search, where the system puts them: along the bottom of a phone
+  and of an unfolded one held upright, down the side of a folded one and of an unfolded one held
+  wide, along the top on iPad.
+- Home: Continue Listening, then what was added last. With no connection, what is on the device.
+- Settings: the account and server, the downloads and the room they take, what the player's slider
+  shows, Users for admins, and Sign Out.
+- The current book sits in a small bar with the tabs: the time left, how far it is, back 15 seconds,
+  Play and Pause. Tap it for Now Playing. Before anything plays it is the book heard last.
 
 ## iPad
 

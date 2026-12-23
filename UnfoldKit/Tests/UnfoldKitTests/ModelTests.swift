@@ -122,6 +122,22 @@ struct LibraryModelTests {
         #expect(model.matching([model.books[0], model.books[2]]).map(\.id) == ["3"])
     }
 
+    /// Search is a tab of its own: what is typed there leaves the library as it is.
+    @Test func aSearchOfItsOwnLeavesTheLibraryAlone() async {
+        let model = LibraryModel(api: FakeLibraryAPI(), defaults: defaults())
+        await model.load()
+        #expect(model.matching(model.books, "dune").map(\.id) == ["2"])
+        #expect(model.shown.count == 3)
+    }
+
+    @Test func theNewestBooksComeFirstInRecentlyAdded() async {
+        let model = LibraryModel(api: FakeLibraryAPI(), defaults: defaults())
+        #expect(model.recentlyAdded.isEmpty)
+        await model.load()
+        model.filter = .finished
+        #expect(model.recentlyAdded.map(\.id) == ["3", "2", "1"])
+    }
+
     @Test func continueListeningKeepsThisLibraryOnly() async {
         let model = LibraryModel(api: FakeLibraryAPI(), defaults: defaults())
         await model.load()

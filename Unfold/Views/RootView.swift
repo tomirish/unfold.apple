@@ -8,7 +8,7 @@ struct RootView: View {
         @Bindable var app = app
         Group {
             if let library = app.library, let player = app.player, let client = app.client {
-                LibraryView(library: library, player: player, client: client)
+                MainView(library: library, player: player, client: client).id(ObjectIdentifier(library))
             } else if app.isStarting {
                 ProgressView()
             } else {

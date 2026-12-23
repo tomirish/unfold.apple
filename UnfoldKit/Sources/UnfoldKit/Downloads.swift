@@ -56,6 +56,13 @@ public struct DownloadStore: Sendable {
         folder(for: bookID).appending(path: "cover.jpg", directoryHint: .notDirectory)
     }
 
+    /// The room a book's audio takes, in bytes.
+    public func size(of book: DownloadedBook) -> Int {
+        book.files.reduce(0) { total, file in
+            total + ((try? fileURL(for: book.id, name: file.name).resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        }
+    }
+
     public func book(_ id: String) -> DownloadedBook? {
         guard let data = try? Data(contentsOf: folder(for: id).appending(path: "manifest.json")),
               let book = try? JSONDecoder().decode(DownloadedBook.self, from: data),

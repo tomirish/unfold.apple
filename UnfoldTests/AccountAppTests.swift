@@ -154,6 +154,34 @@ struct AccountAppTests {
         #expect(server.savedPlace == 5030)
     }
 
+    /// The small bar above the tabs: the last book heard until one is loaded, then the one loaded.
+    @Test func theCurrentBookIsTheOneLoadedOrTheLastOneHeard() async throws {
+        let (app, engines) = world(InMemorySecretStore(person()))
+        await app.start()
+        let player = try #require(app.player), library = try #require(app.library)
+        #expect(CurrentBook(player: player, library: library) == nil)
+        await library.load()
+        let last = try #require(CurrentBook(player: player, library: library))
+        #expect(last.id == "b1" && last.title == "Three Parts" && last.left == "8 h 37 min left")
+        #expect(abs(last.heard - 5000.0 / 36000) < 0.001)
+        await player.play("b1")
+        engines().first?.reach(18000)
+        await wait { player.elapsed == 18000 }
+        let loaded = try #require(CurrentBook(player: player, library: library))
+        #expect(loaded.left == "5 h 0 min left" && loaded.heard == 0.5)
+        await player.stop()
+    }
+
+    @Test func thePlayerOpensOverEverythingUnlessItIsBeside() {
+        let navigation = Navigation()
+        navigation.isPlayerBeside = true
+        navigation.openPlayer(isWide: true)
+        #expect(navigation.nowPlaying == nil)
+        // Folded there is no room beside.
+        navigation.openPlayer(isWide: false)
+        #expect(navigation.nowPlaying != nil)
+    }
+
     @Test func aWindowOpenedWhileAnotherStartsWaitsForTheSameStart() async {
         let (app, engines) = world(InMemorySecretStore(person()))
         async let one: Void = app.start()
