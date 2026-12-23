@@ -61,6 +61,9 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
   goes on and was heard most. A book in no series leads back to the series heard in the last 30 days.
 - **Picks:** a pick leaves the list when it begins to play. A finished book can be picked and plays
   from its start.
+- **Continue the series:** one switch, on at first. Off, only the picks play on.
+- **From a playlist or a collection:** the books after the one tapped go before the picks, which stay:
+  a list cleared by a tap can't be had back. The playlist itself is only read.
 - **No connection:** the last list is kept on the device. The next book plays if it is downloaded;
   if not, playing stops there rather than skip a book. Adding and reordering need the server.
 
@@ -77,7 +80,11 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
 - **Room:** 5 GB always stay free, for photos and a system update, by the system's figure for important
   use and with what is still to come of other books counted in.
 - **Fewer or Off:** fewer stops what has not begun to arrive; Off stops all that came by itself. A
-  download taken back doesn't come again until it is asked for.
+  download taken back doesn't come again until it is asked for or its series is started again: on
+  coming back from another series, or on going back in it.
 - **Finished books:** they go once the server has the finish and all listening, however they were
   downloaded. Not the book in the player, one up next, one finished before the setting was turned on,
   or one downloaded again after it was finished.
+- **The Downloads screen** groups by series with no server: each download keeps its series and number.
+  A download can be paused, stopped or tried again. Paused, it keeps the files that are here; the
+  system may drop the part of a file it holds.

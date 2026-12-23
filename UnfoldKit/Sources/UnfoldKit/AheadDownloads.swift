@@ -49,6 +49,9 @@ public final class AheadDownloads {
             check()
         }
     }
+    /// The books that come next and are not on their way yet, for want of room, a connection or the
+    /// right to download, or behind those that are.
+    public private(set) var waiting: [UpNextBook] = []
     /// The next book waits until there is room for it.
     public private(set) var needsRoom = false
     /// The server doesn't let this account download.
@@ -84,8 +87,12 @@ public final class AheadDownloads {
     private struct Saved: Codable {
         /// Downloads begun here and not by the listener.
         var mine: Set<String> = []
-        /// Taken back by the listener: these don't come again by themselves.
+        /// Taken back by the listener: these don't come again by themselves, until asked for or until
+        /// their series is started again.
         var refused: Set<String> = []
+        /// The series heard last, and the number got to in it.
+        var series: String?
+        var number: Double?
         /// Finished books that stay until they are heard to the end once more.
         var kept: Set<String> = []
     }
@@ -143,13 +150,24 @@ public final class AheadDownloads {
 
     private func pass() async {
         if removesFinished { removeFinished() }
+        noteSeries()
         await letGo()
         if mustRestart {
             mustRestart = false
             for id in saved.mine where isComing(id) { await downloads.restart(id) }
         }
         await topUp()
+        waiting = isBegun ? wanted.filter { downloads.state(of: $0.id) == .none && !saved.refused.contains($0.id) } : []
         save()
+    }
+
+    /// Coming back to a series after another one, or going back in it, starts it again: what was
+    /// taken back there may come once more.
+    private func noteSeries() {
+        guard isBegun, let here = upNext.seriesPlace else { return }
+        if let series = saved.series, series != here.id || here.number ?? 0 < saved.number ?? 0 { saved.refused.subtract(here.books) }
+        saved.series = here.id
+        saved.number = here.number
     }
 
     // MARK: What comes
@@ -242,6 +260,9 @@ public final class AheadDownloads {
         save()
     }
 
+    /// The listener stops a book that is still waiting.
+    public func skip(_ id: String) { takenBack(id) }
+
     private func takenBack(_ id: String) {
         saved.mine.remove(id)
         saved.refused.insert(id)
@@ -286,7 +307,7 @@ public final class AheadDownloads {
 
 extension DownloadStore {
     /// The room for something the person wants, which counts what the system would clear for it.
-    var room: Int64? {
+    public var room: Int64? {
         #if os(tvOS)
         (try? root.resourceValues(forKeys: [.volumeAvailableCapacityKey]))?.volumeAvailableCapacity.map(Int64.init)
         #else

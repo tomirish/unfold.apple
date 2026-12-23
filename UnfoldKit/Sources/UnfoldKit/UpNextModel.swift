@@ -18,6 +18,13 @@ public final class UpNextModel {
     public private(set) var fromSeries: [UpNextBook] = []
     /// The series those are from.
     public private(set) var seriesName: String?
+    /// Whether the rest of the series follows the picks. Without it only the picks play on.
+    public var continuesSeries: Bool {
+        didSet {
+            defaults.set(continuesSeries, forKey: Self.continuesKey)
+            settle()
+        }
+    }
     /// Why the last change didn't work, in words for the screen.
     public var problem: String?
     /// Told the whole list each time it changes. The widget shows the first three.
@@ -37,6 +44,7 @@ public final class UpNextModel {
     private let store: DownloadStore
     private let owner: String?
     private let file: URL
+    private let defaults: UserDefaults
     private let now: @MainActor () -> Date
     @ObservationIgnored private var saved: Saved
     @ObservationIgnored private var last: Task<Void, Never>?
@@ -44,6 +52,7 @@ public final class UpNextModel {
     @ObservationIgnored private var isAnswered = false
     /// How long ago a series was heard for a book outside any series to lead back to it.
     private static let recent: TimeInterval = 30 * 86_400
+    static let continuesKey = "upNextContinuesSeries"
 
     private struct Saved: Codable {
         var libraryID: String?
@@ -76,8 +85,11 @@ public final class UpNextModel {
     }
 
     /// The list is kept with the downloads, which are cleared when someone else signs in.
-    init(api: any UpNextAPI, library: LibraryModel, store: DownloadStore, now: @escaping @MainActor () -> Date = { Date() }) {
+    init(api: any UpNextAPI, library: LibraryModel, store: DownloadStore, defaults: UserDefaults = .standard,
+         now: @escaping @MainActor () -> Date = { Date() }) {
         self.api = api
+        self.defaults = defaults
+        continuesSeries = defaults.object(forKey: Self.continuesKey) as? Bool ?? true
         self.library = library
         self.now = now
         self.store = store
@@ -114,17 +126,26 @@ public final class UpNextModel {
     public func add(_ bookIDs: [String]) async {
         let new = bookIDs.filter(canAdd)
         guard !new.isEmpty else { return }
+        await change { try await self.put(new, in: $0) }
+    }
+
+    /// A book was started from a playlist or a collection: the ones after it there come next, in their
+    /// order. The picks there were follow them, since a list cleared by a tap can't be had back. The
+    /// playlist itself stays as it is.
+    public func goOn(through bookIDs: [String], after bookID: String) async {
+        guard let place = bookIDs.firstIndex(of: bookID) else { return }
+        let next = bookIDs[(place + 1)...].filter { $0 != playing }
+        guard !next.isEmpty else { return }
         await change { library in
-            try await self.sendTaken()
-            if let playlist = try await self.find(in: library) {
-                do {
-                    return try await self.api.add(new, to: playlist.id)
-                } catch let error where Self.isGone(error) {
-                    self.saved.playlists[library] = nil
-                }
-            }
-            return try await self.create(in: library, with: new)
+            _ = try await self.put(next, in: library)
+            return try await self.rearrange(in: library) { ids in next.filter(ids.contains) + ids.filter { !next.contains($0) } }
         }
+    }
+
+    /// The person's other playlists and the collections of the library on the screen.
+    public func otherLists() async throws -> [Playlist] {
+        guard let library = library.current?.id else { return [] }
+        return try await api.playlists(in: library).filter { !$0.isUpNext } + api.collections(in: library)
     }
 
     /// Takes picks off, at once here and as soon as it can be on the server.
@@ -147,17 +168,7 @@ public final class UpNextModel {
         let byID = Dictionary(before.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
         saved.picks = moved(before.map(\.id)).compactMap { byID[$0] }
         settle()
-        let went = await change { library in
-            for isLast in [false, true] {
-                guard let playlist = try await self.find(in: library) else { return nil }
-                do {
-                    return try await self.api.reorder(playlist.id, to: moved(playlist.bookIDs))
-                } catch ABSError.server(400) where !isLast {
-                    // The list changed in between.
-                }
-            }
-            return nil
-        }
+        let went = await change { try await self.rearrange(in: $0, moved) }
         if !went {
             saved.picks = before.filter { !isTaken($0.id) }
             settle()
@@ -261,6 +272,30 @@ public final class UpNextModel {
         return playlist
     }
 
+    private func put(_ bookIDs: [String], in library: String) async throws -> Playlist {
+        try await sendTaken()
+        if let playlist = try await find(in: library) {
+            do {
+                return try await api.add(bookIDs, to: playlist.id)
+            } catch let error where Self.isGone(error) {
+                saved.playlists[library] = nil
+            }
+        }
+        return try await create(in: library, with: bookIDs)
+    }
+
+    private func rearrange(in library: String, _ order: ([String]) -> [String]) async throws -> Playlist? {
+        for isLast in [false, true] {
+            guard let playlist = try await find(in: library) else { return nil }
+            do {
+                return try await api.reorder(playlist.id, to: order(playlist.bookIDs))
+            } catch ABSError.server(400) where !isLast {
+                // The list changed in between.
+            }
+        }
+        return nil
+    }
+
     /// Every device must settle on the same one.
     private static func oldest(_ playlists: [Playlist]) -> Playlist? {
         playlists.filter(\.isUpNext).min { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) }
@@ -318,6 +353,12 @@ public final class UpNextModel {
         }.max { $0.at < $1.at }
     }
 
+    /// Where the current book stands in its series, and every book there.
+    var seriesPlace: (id: String, number: Double?, books: Set<String>)? {
+        guard let shelf = saved.shelf, let entry = shelf.books.first(where: { $0.book.id == current }) else { return nil }
+        return (shelf.series.id, entry.number?.first, Set(shelf.books.map(\.book.id)))
+    }
+
     private func place(_ bookID: String) -> MediaProgress? { library.progress[bookID] ?? library.placeHere?(bookID) }
 
     /// The series of the current book. A book outside any series, a pick say, leads back to the
@@ -372,7 +413,7 @@ public final class UpNextModel {
         }
         picked = saved.picks.filter { $0.isPlayable && $0.id != playing && !isTaken($0.id) }
         var rest: [UpNextBook] = []
-        if let shelf = saved.shelf, shelf.bookID == current || saved.isAlone {
+        if continuesSeries, let shelf = saved.shelf, shelf.bookID == current || saved.isAlone {
             rest = SeriesOrder.following(shelf.bookID, in: shelf.books, place: place)
             // Back from a pick: the book it came between goes on first.
             if shelf.bookID != current, place(shelf.bookID)?.isFinished != true,

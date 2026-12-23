@@ -113,6 +113,7 @@ struct RawItem: Decodable {
             let narratorName: String?
             let description: String?
             let seriesName: String?
+            let series: SeriesField?
         }
         let metadata: Metadata
         let duration: Double?
@@ -229,6 +230,7 @@ public struct Book: Sendable, Identifiable, Equatable {
     public let tracks: [AudioTrack]
     /// The room its audio takes, in bytes. 0 when the server doesn't say.
     public var size: Int64 = 0
+    public var series: [SeriesPlace] = []
 }
 
 extension RawItem {
@@ -236,7 +238,8 @@ extension RawItem {
         Book(id: id, title: media.metadata.title ?? "Untitled", author: media.metadata.authorName ?? "",
              narrator: media.metadata.narratorName ?? "", summary: PlainText.from(html: media.metadata.description ?? ""),
              duration: media.duration ?? 0, progress: userMediaProgress?.value, chapters: media.chapters ?? [], tracks: media.tracks ?? [],
-             size: media.size ?? 0)
+             size: media.size ?? 0,
+             series: (media.metadata.series?.all ?? []).map { SeriesPlace(id: $0.id, name: $0.name ?? "", number: $0.sequence) })
     }
 }
 

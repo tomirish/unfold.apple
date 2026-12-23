@@ -87,6 +87,12 @@ final class FakeShelves: UpNextAPI, LibraryAPI, @unchecked Sendable {
             return held.filter { $0.library == libraryID }.map(\.playlist).sorted { $0.name < $1.name }
         }
     }
+    func collections(in libraryID: String) async throws -> [Playlist] {
+        try lock.withLock {
+            try check("collections", playlists: false)
+            return [with(Playlist(id: "col", name: "Prizes", description: nil, createdAt: 0, bookIDs: [], books: []), ["p3"])]
+        }
+    }
     func playlist(_ id: String) async throws -> Playlist {
         try lock.withLock {
             try check("list")
@@ -185,6 +191,7 @@ final class FakeShelves: UpNextAPI, LibraryAPI, @unchecked Sendable {
 final class ListeningPhone {
     let phone: Phone
     let shelves: FakeShelves
+    private let defaults = UserDefaults(suiteName: "unfold-upnext-\(UUID().uuidString)")!
     private(set) var library: LibraryModel
     private(set) var upNext: UpNextModel
     var player: Player { phone.player }
@@ -192,15 +199,15 @@ final class ListeningPhone {
     init(_ shelves: FakeShelves, _ server: FakeServer, _ clock: TestClock, name: String = "phone") {
         phone = Phone(server, clock, name: name)
         self.shelves = shelves
-        (library, upNext) = Self.open(phone, shelves, clock)
+        (library, upNext) = Self.open(phone, shelves, clock, defaults)
     }
 
-    private static func open(_ phone: Phone, _ shelves: FakeShelves, _ clock: TestClock) -> (LibraryModel, UpNextModel) {
-        let library = LibraryModel(api: shelves, defaults: UserDefaults(suiteName: "unfold-upnext-\(UUID().uuidString)")!)
+    private static func open(_ phone: Phone, _ shelves: FakeShelves, _ clock: TestClock, _ defaults: UserDefaults) -> (LibraryModel, UpNextModel) {
+        let library = LibraryModel(api: shelves, defaults: defaults)
         let store = phone.store
         library.onProgress = { store.noteServerPlaces($0, for: "u1") }
         library.placeHere = { store.place(of: $0) }
-        let upNext = UpNextModel(api: shelves, library: library, store: store, now: { clock.date })
+        let upNext = UpNextModel(api: shelves, library: library, store: store, defaults: defaults, now: { clock.date })
         phone.player.onPlace = { library.note($0) }
         phone.player.onOpen = { upNext.opened($0) }
         phone.player.nextBook = { upNext.next(whenSleepIs: $0) }
@@ -209,7 +216,7 @@ final class ListeningPhone {
 
     func relaunch() async {
         await phone.relaunch()
-        (library, upNext) = Self.open(phone, shelves, phone.clock)
+        (library, upNext) = Self.open(phone, shelves, phone.clock, defaults)
     }
 
     /// The library loads and the list after it, as when Unfold opens or comes to the front.
@@ -389,6 +396,52 @@ struct UpNextTests {
         await here.load()
         await here.play("p1")
         #expect(here.list.isEmpty)
+    }
+
+    @Test func withoutTheSeriesOnlyPicksPlayOn() async {
+        await here.load()
+        await here.play("s1")
+        await here.upNext.add(["p1"])
+        #expect(here.upNext.continuesSeries)
+        here.upNext.continuesSeries = false
+        #expect(here.list == ["p1"])
+        await here.hearTheEnd()
+        #expect(here.playing == "p1")
+        await here.hearTheEnd()
+        #expect(here.playing == nil && server.playsOpened == ["s1", "p1"])
+        await here.relaunch()
+        await here.load()
+        #expect(!here.upNext.continuesSeries && here.list.isEmpty)
+        here.upNext.continuesSeries = true
+        #expect(here.list == ["s2", "s3", "s4"])
+    }
+
+    // MARK: From a playlist
+
+    @Test func aPlaylistPlaysOnFromTheBookTapped() async throws {
+        shelves.put("Winter", ["p2", "s3", "p1", "p3"])
+        await here.load()
+        await here.play("s1")
+        await here.upNext.add(["s4", "p1"])
+        let lists = try await here.upNext.otherLists()
+        #expect(lists.map(\.name) == ["Winter", "Prizes"])
+        let winter = lists[0].books.map(\.id)
+        await here.play("s3")
+        await here.upNext.goOn(through: winter, after: "s3")
+        // The ones after it, then the picks there were. One in both is there once.
+        #expect(here.picked == ["p1", "p3", "s4"] && here.upNext.problem == nil)
+        await here.hearTheEnd()
+        #expect(here.playing == "p1" && shelves.lists == [["p2", "s3", "p1", "p3"], ["p3", "s4"]])
+    }
+
+    @Test func theLastBookOfAPlaylistBringsNothing() async {
+        await here.load()
+        await here.play("p3")
+        await here.upNext.goOn(through: ["p1", "p3"], after: "p3")
+        #expect(here.picked.isEmpty && shelves.lists.isEmpty)
+        await here.play("p1")
+        await here.upNext.goOn(through: ["p1", "p3"], after: "p1")
+        #expect(here.picked == ["p3"] && shelves.upNext == ["p3"])
     }
 
     // MARK: The end of a book
@@ -663,6 +716,13 @@ struct UpNextRouteTests {
         let list = try #require(lists.first)
         #expect(lists.count == 1 && list.isUpNext && list.bookIDs == ["b2", "odd"])
         #expect(list.books == [UpNextBook(id: "b2", title: "Two", author: "Ada Example", duration: 95.5, size: 380432, seriesName: "Saga #2, Other")])
+    }
+
+    @Test func readsACollectionAsAList() async throws {
+        let (client, net) = client("{\"results\":[{\"id\":\"c\",\"name\":\"Prizes\",\"books\":[\(Self.book)]}],\"total\":1}")
+        let list = try #require(try await client.collections(in: "lib").first)
+        #expect(net.requests.map(\.path) == ["/api/libraries/lib/collections"])
+        #expect(list.name == "Prizes" && list.books.map(\.id) == ["b2"] && !list.isUpNext)
     }
 
     @Test func sendsEachChangeAsTheServerWantsIt() async throws {

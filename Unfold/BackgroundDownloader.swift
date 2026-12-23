@@ -52,6 +52,12 @@ final class BackgroundDownloader: NSObject, FileFetcher, URLSessionDownloadDeleg
         }
     }
 
+    func setPaused(_ isPaused: Bool, bookID: String) async {
+        for task in await session.allTasks where Self.parse(task.taskDescription)?.bookID == bookID {
+            if isPaused { task.suspend() } else if task.state == .suspended { task.resume() }
+        }
+    }
+
     func underway() async -> Set<DownloadFile> {
         Set(await session.allTasks.filter { $0.state == .running || $0.state == .suspended }.compactMap {
             Self.parse($0.taskDescription).map { DownloadFile(bookID: $0.bookID, fileName: $0.fileName) }

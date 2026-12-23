@@ -237,6 +237,16 @@ struct AheadDownloadTests {
         #expect(await Set(phone.fetcher.started.dropFirst(7).map { "\($0.bookID) \($0.network)" }) == ["s2 notMobile", "s3 notMobile", "p1 any"])
     }
 
+    @Test func withoutTheSeriesOnlyPicksComeDown() async {
+        let phone = DownloadingPhone()
+        await phone.load()
+        await phone.play("s1")
+        await phone.here.upNext.add(["p1"])
+        phone.here.upNext.continuesSeries = false
+        await phone.ahead.settled()
+        #expect(phone.coming == ["p1"])
+    }
+
     // MARK: Room, rights and failures
 
     @Test func aBookThatDoesNotFitWaitsForRoom() async throws {
@@ -322,6 +332,78 @@ struct AheadDownloadTests {
         // Until asked for again.
         try await phone.download("s3")
         #expect(phone.coming == ["s3"])
+    }
+
+    @Test func aSeriesStartedAgainBringsBackWhatWasRemoved() async throws {
+        let phone = DownloadingPhone()
+        for number in 1...2 { phone.shelves.addBook("t\(number)", series: [("other", "\(number)")], tracks: [600]) }
+        await phone.load()
+        await phone.play("s1")
+        await phone.downloads.cancel("s3")
+        await phone.ahead.settled()
+        // Going on in the series is no new start.
+        await phone.play("s2")
+        #expect(phone.coming.contains("s4") && !phone.coming.contains("s3"))
+        // Another series, and back.
+        await phone.play("t1")
+        #expect(phone.coming.contains("t2"))
+        await phone.play("s2")
+        #expect(phone.coming.contains("s3"))
+        await phone.downloads.cancel("s3")
+        await phone.ahead.settled()
+        // Back to its first book.
+        await phone.play("s1")
+        #expect(phone.coming.contains("s3"))
+    }
+
+    @Test func aPausedBookStaysPausedAndGoesOn() async throws {
+        let phone = DownloadingPhone()
+        await phone.load()
+        await phone.play("s1")
+        phone.downloads.fileProgress(bookID: "s2", fileName: "track-1.mp3", fraction: 0.5)
+        await phone.downloads.pause("s2")
+        #expect(phone.downloads.isPaused("s2") && phone.downloads.state(of: "s2") == .downloading(0.5))
+        #expect(await phone.fetcher.held == ["s2"])
+        // The held transfer ran out of time, and Unfold was closed: still paused.
+        let asked = await phone.fetcher.started.count
+        await phone.downloads.fileFailed(bookID: "s2", fileName: "track-1.mp3", problem: .stopped)
+        await phone.relaunch()
+        phone.ahead.usesMobileData = true
+        await phone.ahead.settled()
+        #expect(phone.downloads.isPaused("s2"))
+        #expect(await phone.fetcher.started.dropFirst(asked).contains { $0.bookID == "s2" } == false)
+        await phone.downloads.goOn("s2")
+        #expect(!phone.downloads.isPaused("s2"))
+        #expect(await phone.fetcher.held.isEmpty)
+        #expect(await phone.fetcher.started.last?.bookID == "s2")
+        try await phone.arrive("s2")
+        #expect(phone.there == ["s2"])
+    }
+
+    @Test func aFailedOneCanBeTriedAgain() async throws {
+        let phone = DownloadingPhone()
+        await phone.load()
+        await phone.play("s1")
+        await phone.downloads.fileFailed(bookID: "s2", fileName: "track-1.mp3", problem: .diskFull)
+        #expect(phone.coming == ["s3"] && phone.downloads.coming.map(\.id) == ["s2", "s3"])
+        await phone.downloads.goOn("s2")
+        #expect(phone.coming == ["s2", "s3"])
+    }
+
+    @Test func whatWaitsIsShownAndCanBeStopped() async {
+        let phone = DownloadingPhone(.three)
+        phone.room = AheadDownloads.roomToLeave + 1_500_000_000
+        await phone.load()
+        #expect(phone.ahead.waiting.isEmpty)
+        await phone.play("s1")
+        #expect(phone.coming == ["s2"] && phone.ahead.waiting.map(\.id) == ["s3", "s4"])
+        phone.ahead.skip("s3")
+        await phone.ahead.settled()
+        #expect(phone.ahead.waiting.map(\.id) == ["s4"])
+        phone.room *= 10
+        phone.ahead.check()
+        await phone.ahead.settled()
+        #expect(phone.coming == ["s2", "s4"] && phone.ahead.waiting.isEmpty)
     }
 
     @Test func aClosedUnfoldTakesUpWhatCameMeanwhile() async throws {
@@ -456,5 +538,41 @@ struct AheadDownloadTests {
         try await phone.arrive("p1")
         await phone.load()
         #expect(phone.there.contains("p1"))
+    }
+}
+
+struct DownloadGroupTests {
+    private func book(_ id: String, _ series: [(String, String?)]?) -> DownloadedBook {
+        var book = DownloadedBook(id: id, title: "Title \(id)", author: "", duration: 1, chapters: [], files: [], downloadedAt: Date())
+        book.series = series?.map { SeriesPlace(id: $0.0, name: "Series \($0.0)", number: $0.1) }
+        return book
+    }
+
+    @Test func booksStandInTheirSeriesAndTheRestLast() {
+        let groups = DownloadGroup.groups(of: [
+            book("z", []), book("b10", [("b", "10")]), book("b2", [("b", "2")]), book("old", nil), book("bx", [("b", nil)]),
+            book("both", [("b", "1"), ("a", "1")]), book("a2", [("a", "2")]), book("a3", [("a", "3")]), book("a4", [("a", "4")]),
+            book("a5", [("a", "5"), ("c", "1")]),
+        ])
+        #expect(groups.map { $0.series?.name } == ["Series a", "Series b", nil])
+        // The book in both stands where more of its series is.
+        #expect(groups.map { $0.books.map(\.id) } == [["both", "a2", "a3", "a4", "a5"], ["b2", "b10", "bx"], ["old", "z"]])
+        #expect(DownloadGroup.groups(of: []).isEmpty)
+    }
+
+    /// Books an older Unfold downloaded say nothing of their series.
+    @MainActor @Test func learnsTheSeriesOfOldDownloads() async throws {
+        let store = tempStore()
+        try putDownloaded(try await expandedBook(), in: store)
+        let id = try #require(store.all().first?.id)
+        let net = FakeTransport { _ in
+            HTTPResponse(status: 200, body: Data(#"{"id":"x","media":{"metadata":{"title":"A","series":[{"id":"s","name":"Saga","sequence":"2"}]}}}"#.utf8))
+        }
+        let client = ABSClient(server: Sample.server, keeper: TokenKeeper(store: InMemorySecretStore(Sample.credentials()), transport: net), transport: net)
+        let model = DownloadsModel(store: store, fetcher: FakeFileFetcher())
+        await model.resume(with: client)
+        await model.resume(with: client)
+        #expect(model.downloaded.first?.series == [SeriesPlace(id: "s", name: "Saga", number: "2")] && net.requests.count == 1)
+        #expect(store.book(id)?.series?.count == 1)
     }
 }

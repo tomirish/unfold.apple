@@ -27,7 +27,8 @@ public struct UpNextBook: Codable, Sendable, Equatable, Identifiable {
     public var summary: BookSummary { BookSummary(id: id, title: title, author: author, duration: duration) }
 }
 
-/// A playlist on the server. It belongs to one person and one library.
+/// A playlist on the server, which belongs to one person and one library, or a collection, which
+/// everyone with the library has.
 public struct Playlist: Sendable, Equatable, Identifiable {
     public let id: String
     public let name: String
@@ -60,6 +61,7 @@ struct SeriesBook: Codable, Sendable, Equatable {
 /// The playlist and series calls, so tests can stand in for the server.
 protocol UpNextAPI: Sendable {
     func playlists(in libraryID: String) async throws -> [Playlist]
+    func collections(in libraryID: String) async throws -> [Playlist]
     func playlist(_ id: String) async throws -> Playlist
     func createUpNext(in libraryID: String, with bookIDs: [String]) async throws -> Playlist
     func add(_ bookIDs: [String], to playlistID: String) async throws -> Playlist
@@ -74,6 +76,10 @@ extension ABSClient: UpNextAPI {
     /// Everyone may have playlists; the server gives each person only their own.
     public func playlists(in libraryID: String) async throws -> [Playlist] {
         try decode(PlaylistsResponse.self, try await get("api/libraries/\(libraryID)/playlists")).results.compactMap { $0.value?.playlist }
+    }
+
+    func collections(in libraryID: String) async throws -> [Playlist] {
+        try decode(CollectionsResponse.self, try await get("api/libraries/\(libraryID)/collections")).results.compactMap { $0.value?.playlist }
     }
 
     func playlist(_ id: String) async throws -> Playlist {
@@ -142,6 +148,20 @@ private struct PlaylistsResponse: Decodable {
     let results: [Lenient<RawPlaylist>]
 }
 
+private struct CollectionsResponse: Decodable {
+    struct Collection: Decodable {
+        let id: String
+        let name: String?
+        let books: [Lenient<RawListed>]
+
+        var playlist: Playlist {
+            let books = books.compactMap { $0.value?.book }
+            return Playlist(id: id, name: name ?? "", description: nil, createdAt: 0, bookIDs: books.map(\.id), books: books)
+        }
+    }
+    let results: [Lenient<Collection>]
+}
+
 private struct SeriesResponse: Decodable {
     let results: [Lenient<RawListed>]
 }
@@ -163,23 +183,23 @@ private struct RawPlaylist: Decodable {
     }
 }
 
-/// A book as playlists, series and its own page all send it.
-private struct RawListed: Decodable {
+/// The series of a book: a list when it is all of them, one alone in a list of that series' books.
+struct SeriesField: Decodable {
     struct Series: Decodable {
         let id: String
         let name: String?
         let sequence: String?
     }
+    let all: [Series]
 
-    /// A list when it is all the book's series, one alone in a list of that series' books.
-    struct SeriesField: Decodable {
-        let all: [Series]
-        init(from decoder: any Decoder) throws {
-            let field = try decoder.singleValueContainer()
-            all = (try? field.decode([Lenient<Series>].self).compactMap(\.value)) ?? (try? field.decode(Series.self)).map { [$0] } ?? []
-        }
+    init(from decoder: any Decoder) throws {
+        let field = try decoder.singleValueContainer()
+        all = (try? field.decode([Lenient<Series>].self).compactMap(\.value)) ?? (try? field.decode(Series.self)).map { [$0] } ?? []
     }
+}
 
+/// A book as playlists, series and its own page all send it.
+private struct RawListed: Decodable {
     struct Media: Decodable {
         struct Metadata: Decodable {
             let title: String?
