@@ -60,8 +60,12 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 ## Slice 5: listening stats and the admin tools
 
-- Listening Stats in a tab of its own: today, days in a row, all time, the last seven days as bars, the
-  books heard most and recent sessions. These are the server's record, from every device.
+- Listening Stats in a tab of its own: all time with a bar for each of the last 30 days, today, this week and
+  this month, days in a row and the best run, the year with a square for every day, what was heard
+  most, and the year in review with the covers of the books finished. These are the server's
+  record, from every device. A new listener gets seven days of bars until there are seven to show.
+- A month in the year opens as a calendar: each day has the cover heard most and a line for the time,
+  and arrows step through the months.
 - Users, for admins: who has an account and who is listening now (heard on the server in the last two minutes); add an account with a type
   and download permission; switch an account off or on, change its type or download permission,
   reset its password, or delete it after a confirmation. Root can only be changed by root and is

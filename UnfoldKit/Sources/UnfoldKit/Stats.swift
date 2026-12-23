@@ -1,97 +1,111 @@
 import Foundation
 
-/// The signed-in person's listening, as /api/me/listening-stats sends it. Times are seconds.
+/// The signed-in person's listening, as /api/me/listening-stats sends it. Times are seconds. What
+/// the server leaves out is nil, so a screen can leave it out too instead of showing a zero.
 public struct ListeningStats: Decodable, Sendable, Equatable {
-    public struct Item: Decodable, Sendable, Equatable {
-        public struct Metadata: Decodable, Sendable, Equatable {
-            public struct Author: Decodable, Sendable, Equatable { public let name: String }
-            public let title: String?
-            public let authors: [Author]?
-        }
-
-        public let id: String
-        public let mediaMetadata: Metadata?
-        public let timeListening: Double
-    }
-
     public struct Recent: Decodable, Sendable, Equatable, Identifiable {
         public let id: String
-        public let libraryItemId: String?
         public let displayTitle: String?
-        public let displayAuthor: String?
         public let timeListening: Double
-        public let updatedAt: Double
         public let date: String?
     }
 
-    public let totalTime: Double
-    public let today: Double
-    public let days: [String: Double]
-    public let items: [String: Item]
+    public let totalTime: Double?
+    /// Since midnight by the server's clock.
+    public let today: Double?
+    /// The days with some listening.
+    public let days: [CalendarDay: Double]?
+    /// Longest first.
+    public let items: [ListenedItem]?
+    /// The last ten, newest first.
     public let recentSessions: [Recent]
 
     enum CodingKeys: String, CodingKey { case totalTime, today, days, items, recentSessions }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
-        totalTime = try c.decodeIfPresent(Double.self, forKey: .totalTime) ?? 0
-        today = try c.decodeIfPresent(Double.self, forKey: .today) ?? 0
-        days = try c.decodeIfPresent([String: Double].self, forKey: .days) ?? [:]
-        items = try c.decodeIfPresent([String: Item].self, forKey: .items) ?? [:]
-        recentSessions = try c.decodeIfPresent([Recent].self, forKey: .recentSessions) ?? []
+        totalTime = try? c.decode(Double.self, forKey: .totalTime)
+        today = try? c.decode(Double.self, forKey: .today)
+        days = (try? c.decode([String: Lenient<Double>].self, forKey: .days)).map { rows in
+            Dictionary(uniqueKeysWithValues: rows.compactMap { key, row in
+                guard let day = CalendarDay(key: key), let seconds = row.value, seconds > 0 else { return nil }
+                return (day, seconds)
+            })
+        }
+        items = (try? c.decode([String: Lenient<RawItem>].self, forKey: .items)).map { rows in
+            rows.values.compactMap { $0.value?.item }.sorted { ($0.seconds, $1.id) > ($1.seconds, $0.id) }
+        }
+        recentSessions = ((try? c.decode([Lenient<Recent>].self, forKey: .recentSessions)) ?? []).compactMap(\.value)
     }
 
-    /// One bar per day for the last `count` days, oldest first, ending today. The server names
-    /// days by the Gregorian date where it runs; that is the phone's date for nearly everyone.
-    public func lastDays(_ count: Int, endingOn today: Date, calendar: Calendar = .current) -> [DayTotal] {
-        var gregorian = Calendar(identifier: .gregorian)
-        gregorian.timeZone = calendar.timeZone
-        return (0..<count).reversed().compactMap { back in
-            guard let day = gregorian.date(byAdding: .day, value: -back, to: today) else { return nil }
-            let parts = gregorian.dateComponents([.year, .month, .day], from: day)
-            let key = String(format: "%04d-%02d-%02d", parts.year ?? 0, parts.month ?? 0, parts.day ?? 0)
-            return DayTotal(day: key, seconds: days[key] ?? 0)
+    private struct RawItem: Decodable {
+        let id: String
+        let mediaMetadata: MediaDetails?
+        let timeListening: Double
+
+        var item: ListenedItem {
+            ListenedItem(id: id, title: mediaMetadata?.title ?? "Untitled", author: mediaMetadata?.byline ?? "",
+                         isPodcast: mediaMetadata?.isPodcast ?? false, seconds: timeListening)
         }
     }
-
-    /// The books listened to most, longest first.
-    public func topBooks(_ count: Int) -> [BookTotal] {
-        items.values
-            .sorted { ($0.timeListening, $1.id) > ($1.timeListening, $0.id) }
-            .prefix(count)
-            .map { BookTotal(id: $0.id, title: $0.mediaMetadata?.title ?? "Untitled",
-                             author: $0.mediaMetadata?.authors?.map(\.name).joined(separator: ", ") ?? "",
-                             seconds: $0.timeListening) }
-    }
-
-    /// Days in a row with some listening, counting back from today (or from yesterday, so a
-    /// streak isn't lost before today's listening).
-    public func streak(endingOn today: Date, calendar: Calendar = .current) -> Int {
-        let window = lastDays(366, endingOn: today, calendar: calendar).reversed().map(\.seconds)
-        let start = window.first == 0 ? 1 : 0
-        return window.dropFirst(start).prefix { $0 > 0 }.count
-    }
 }
 
-public struct DayTotal: Equatable, Sendable, Identifiable {
-    public let day: String
-    public let seconds: Double
-    public var id: String { day }
+/// What the server keeps with a session about the book or podcast. Only a podcast has one `author`
+/// and a feed; a book has a list of `authors`.
+struct MediaDetails: Decodable {
+    struct Author: Decodable { let name: String? }
+    let title: String?
+    let author: String?
+    let authors: [Author]?
+    let feedUrl: String?
+
+    var isPodcast: Bool { authors == nil && (author != nil || feedUrl != nil) }
+    var byline: String? { authors?.compactMap(\.name).joined(separator: ", ") ?? author }
 }
 
-public struct BookTotal: Equatable, Sendable, Identifiable {
+/// A book or podcast and how long it was listened to.
+public struct ListenedItem: Equatable, Sendable, Identifiable {
     public let id: String
     public let title: String
     public let author: String
+    public let isPodcast: Bool
     public let seconds: Double
+}
+
+/// A book the listener finished, and when.
+public struct CompletedBook: Equatable, Sendable, Identifiable {
+    public let id: String
+    public let at: Date
 }
 
 public protocol StatsAPI: Sendable {
     func listeningStats() async throws -> ListeningStats
+    /// Nil when the server doesn't say.
+    func finishedBooks() async throws -> [CompletedBook]?
 }
 
 extension ABSClient: StatsAPI {
     public func listeningStats() async throws -> ListeningStats {
         try decode(ListeningStats.self, try await get("api/me/listening-stats"))
     }
+
+    public func finishedBooks() async throws -> [CompletedBook]? {
+        try decode(FinishedResponse.self, try await get("api/me")).mediaProgress?.compactMap { $0.value?.book }
+    }
+}
+
+private struct FinishedResponse: Decodable {
+    struct Row: Decodable {
+        let libraryItemId: String?
+        let episodeId: String?
+        let isFinished: Bool
+        /// Milliseconds since 1970.
+        let finishedAt: Double?
+
+        var book: CompletedBook? {
+            guard isFinished, episodeId == nil, let libraryItemId, let finishedAt else { return nil }
+            return CompletedBook(id: libraryItemId, at: Date(timeIntervalSince1970: finishedAt / 1000))
+        }
+    }
+    let mediaProgress: [Lenient<Row>]?
 }

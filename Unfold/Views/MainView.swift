@@ -51,7 +51,7 @@ struct MainView: View {
                 LibraryView(library: library, player: player, client: client, selection: $navigation.chosenBook, openPlayer: openPlayer)
             }
             Tab("Stats", systemImage: "chart.bar", value: MainTab.stats) {
-                NavigationStack { StatsView(api: client) }
+                NavigationStack { StatsView(client: client, library: library) }
             }
             Tab("Settings", systemImage: "gearshape", value: MainTab.settings) {
                 SettingsView()
