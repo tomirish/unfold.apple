@@ -311,7 +311,7 @@ public actor OfflinePlayback {
     }
 
     private func report(_ record: ListeningRecord, on session: PlaybackSession) async throws {
-        noteSent(record)
+        noteSent(record, stamp: listening.knowsClock ? listening.onServersClock(Self.milliseconds(now())) : nil)
         try await remote.sync(session, currentTime: record.session.currentTime, timeListened: record.unsent)
         let sentAt = Self.milliseconds(now())
         taken(record, locally: false)
@@ -333,8 +333,8 @@ public actor OfflinePlayback {
 
     /// Before a place goes out. A record of a play that is over never gets another place, so only a
     /// play going on has to remember; it is on disk with the next place written down.
-    private func noteSent(_ record: ListeningRecord) {
-        plays[record.id]?.record.noteSent(record.session.currentTime)
+    private func noteSent(_ record: ListeningRecord, stamp: Double?) {
+        plays[record.id]?.record.noteSent(record.session.currentTime, stamp: stamp)
     }
 
     /// Whether this device holds something of a play that the server is missing.
@@ -537,7 +537,7 @@ public actor OfflinePlayback {
             }
         }
         guard isOwners else { throw ABSError.signedOut }
-        noteSent(record)
+        noteSent(record, stamp: sending.updatedAt)
         try await local.sendLocal(sending)
         if known != nil {
             taken(record, locally: true, stamp: sending.updatedAt)
@@ -567,7 +567,10 @@ public actor OfflinePlayback {
             $0.unsent = max(0, $0.unsent - sent.unsent)
             if !locally { $0.session.timeListening = max(0, $0.session.timeListening - sent.unsent) }
             if $0.place == sent.place { $0.isPlaceUnsent = false }
-            if isOurs { $0.base = KnownPlace(time: time, updatedAt: stamp ?? $0.base?.updatedAt ?? 0, isFinished: sent.reachedEnd) }
+            if isOurs {
+                let sending = SentPlace(place: time, stamp: stamp ?? $0.sentPlaces?.last { $0.place == time }?.stamp)
+                $0.base = KnownPlace(time: time, updatedAt: stamp ?? $0.base?.updatedAt ?? 0, isFinished: sent.reachedEnd, sent: sending)
+            }
             $0.noteAnswered(time)
         }
         if isOurs { listening.noteTaken(time, isFinished: sent.reachedEnd, of: sent.bookID) }

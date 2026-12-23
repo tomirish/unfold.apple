@@ -149,4 +149,74 @@ struct LostAnswerTests {
         await phone.comesToTheFront()
         #expect(server.time(in: "book") == place)
     }
+
+    /// Seeds 525 and 1111 of the random test. Both devices heard the same stretch with no signal, the
+    /// phone last, and it stopped at a number the tablet had once tried to send. The tablet took that for
+    /// its own place, whose answer got lost, and put its older one over it.
+    @Test(arguments: [-90.0, 0, 7200]) func theSamePlaceHeardLaterElsewhereIsNotOurs(ahead: Double) async throws {
+        let clock = TestClock()
+        let server = FakeServer(clock)
+        server.addBook("book", tracks: [72000])
+        server.clockAhead = ahead
+        server.set(1000, in: "book")
+        let phone = Phone(server, clock, name: "phone"), tablet = Phone(server, clock, name: "tablet")
+        for device in [phone, tablet] {
+            try device.download("book")
+            await device.player.play("book")
+            await device.hear(15)
+            await device.player.pause()
+            await device.player.settled()
+        }
+        let start = tablet.player.elapsed
+        server.signal = false
+        await tablet.player.resume()
+        await tablet.hear(900)
+        await tablet.player.stop()
+        clock.advance(600)
+        // Ends where the tablet was after ten minutes.
+        await phone.player.resume()
+        phone.player.seek(to: start + 200)
+        await phone.hear(400)
+        await phone.player.stop()
+        #expect(phone.store.listening.lastPlace(of: "book")?.time == start + 600)
+        clock.advance(600)
+        server.signal = true
+        for device in [phone, tablet, phone, tablet] { await device.comesToTheFront() }
+        #expect(server.time(in: "book") == start + 600)
+        #expect(tablet.store.listening.records().isEmpty)
+    }
+
+    /// The same with a place the server did answer for: the tablet went on from it with no signal, and the
+    /// phone stopped at that very number an hour later.
+    @Test func theLastPlaceTheServerTookFromUsMayBeSomebodyElsesNow() async {
+        server.clockAhead = 7200
+        await phone.player.play("book")
+        await phone.hear(30)
+        await phone.player.pause()
+        await phone.player.settled()
+        #expect(server.time(in: "book") == 1030)
+        server.signal = false
+        await phone.player.resume()
+        await phone.hear(600)
+        await phone.player.stop()
+        clock.advance(3600)
+        server.set(1030, in: "book")
+        clock.advance(600)
+        server.signal = true
+        await phone.comesToTheFront()
+        #expect(server.time(in: "book") == 1030)
+        #expect(phone.store.listening.records().isEmpty)
+    }
+
+    /// What an earlier Unfold wrote down has bare numbers. It must still be read: it holds listening.
+    @Test func recordsFromBeforeAreStillRead() throws {
+        var record = ListeningRecord(session: LocalSession(libraryItemId: "book", displayTitle: "", displayAuthor: "", duration: 72000,
+                                                           startTime: 0, now: clock.date, device: testDevice))
+        record.noteSent(1030, stamp: 5)
+        var json = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(record)) as? [String: Any])
+        json["sentPlaces"] = [1015.5, 1030]
+        let read = try JSONDecoder().decode(ListeningRecord.self, from: JSONSerialization.data(withJSONObject: json))
+        #expect(read.sentPlaces == [SentPlace(place: 1015.5, stamp: nil), SentPlace(place: 1030, stamp: nil)])
+        #expect(try JSONDecoder().decode(ListeningRecord.self, from: JSONEncoder().encode(record)) == record)
+    }
 }
