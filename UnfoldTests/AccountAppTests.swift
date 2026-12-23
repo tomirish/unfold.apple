@@ -89,6 +89,7 @@ final class SilentEngine: AudioEngine {
     }
     func seek(to new: TrackPosition) { place = new }
     func setRate(_ rate: Double) {}
+    func setVolume(_ volume: Double, over seconds: Double) {}
     /// The audio has reached this many seconds.
     func reach(_ seconds: Double) { place.offset = seconds }
 }

@@ -97,6 +97,8 @@ public final class Player {
     @ObservationIgnored public var onPlace: ((MediaProgress) -> Void)?
     /// Told each time listening got through to the server.
     @ObservationIgnored public var onSent: (() -> Void)?
+    /// Told each move of the place, and each sleep.
+    @ObservationIgnored public var history: PlaybackHistory?
 
     public var duration: Double { timeline.duration }
     public var chapters: [Chapter] { session?.chapters ?? [] }
@@ -250,7 +252,7 @@ public final class Player {
         guard let session else { return }
         let here = elapsed, heardHere = heard
         heard = 0
-        self.move(to: clamped(steps.reduce(move.place) { $1.change($0) }))
+        self.move(to: clamped(steps.reduce(move.place) { $1.change($0) }), because: .otherDevice)
         moved = !steps.isEmpty
         engine.seek(to: timeline.locate(elapsed))
         if !choseHere {
@@ -395,8 +397,15 @@ public final class Player {
         await save(sending: false)
     }
 
-    /// The place moves, and not by playing on.
-    private func move(to place: Double) {
+    /// The place moves, and not by playing on: the listener moved it, or `kind` says what did.
+    private func move(to place: Double, because kind: HistoryLine.Kind? = nil) {
+        if let book = session?.libraryItemId {
+            if let kind {
+                history?.note(kind, in: book, from: elapsed, to: place)
+            } else {
+                history?.moved(in: book, from: elapsed, to: place)
+            }
+        }
         sleep = sleep.moved(to: chapters.index(at: place))
         elapsed = place
     }
@@ -569,7 +578,7 @@ public final class Player {
         let steps = steps[known...]
         let place = clamped(steps.reduce(opened.currentTime) { $1.change($0) })
         if isOpenAlready {
-            move(to: place)
+            move(to: place, because: .otherDevice)
         } else {
             elapsed = place
             sleep = sleep.inAnotherBook(at: chapterIndex)
@@ -628,7 +637,12 @@ public final class Player {
     /// so the end of a chapter is put right.
     private func fallAsleep() {
         guard let session else { return }
-        if let end = sleep.end(in: chapters), end < elapsed { relocate(to: end) }
+        if let end = sleep.end(in: chapters), end < elapsed {
+            elapsed = end
+            moved = true
+            engine.seek(to: timeline.locate(end))
+        }
+        history?.note(.slept, in: session.libraryItemId, from: elapsed, to: elapsed)
         sleep = .off
         sleepSettings.fellAsleep(in: session.libraryItemId, at: elapsed)
     }
@@ -638,14 +652,10 @@ public final class Player {
     private func rewind() {
         guard let session else { return }
         let back = SleepRules.rewind(away: 0, afterSleep: sleepSettings.takeRewind(of: session.libraryItemId, from: elapsed))
-        if back > 0 { relocate(to: clamped(elapsed - back)) }
-    }
-
-    /// Unfold itself moves the place, on a play whose audio is there.
-    private func relocate(to place: Double) {
-        move(to: place)
+        guard back > 0 else { return }
+        move(to: clamped(elapsed - back), because: .rewind)
         moved = true
-        engine.seek(to: timeline.locate(place))
+        engine.seek(to: timeline.locate(elapsed))
     }
 
     /// A move that the server was not asked about yet must not pass for one made just now.

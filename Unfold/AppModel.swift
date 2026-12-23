@@ -150,6 +150,7 @@ final class AppModel {
         bridge?.clear()
         CoverStore.shared.empty()
         SleepSettings().forgetSleep()
+        player?.history?.forgetAll()
         bridge = nil
         player = nil
         offline = nil
@@ -179,6 +180,7 @@ final class AppModel {
         let shake: (any ShakeSensor)? = nil
         #endif
         let player = Player(api: offline, engine: makeEngine(), device: Self.device(), shake: shake)
+        player.history = PlaybackHistory(store: downloadStore)
         let library = LibraryModel(api: client)
         let places = downloadStore
         library.onProgress = { places.noteServerPlaces($0, for: saved.userID) }
