@@ -31,17 +31,21 @@ public struct CoverTint: Equatable, Sendable {
         brightness = min(high, 0.32)
     }
 
-    /// Nil when the data is no picture. Core Graphics alone: Core Image would take a good part of a
-    /// widget's memory.
+    /// Nil when the data is no picture.
     public init?(cover: Data) {
-        guard let image = CoverTint.picture(cover, pixels: 64) else { return nil }
+        guard let picture = CoverTint.picture(cover, pixels: 64) else { return nil }
+        self.init(picture: picture)
+    }
+
+    /// Core Graphics alone: Core Image would take a good part of a widget's memory.
+    init?(picture: CGImage) {
         let side = 32
         var pixels = [UInt8](repeating: 0, count: side * side * 4)
         guard let space = CGColorSpace(name: CGColorSpace.sRGB),
               let context = CGContext(data: &pixels, width: side, height: side, bitsPerComponent: 8, bytesPerRow: side * 4, space: space,
                                       bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
         context.interpolationQuality = .high
-        context.draw(image, in: CGRect(x: 0, y: 0, width: side, height: side))
+        context.draw(picture, in: CGRect(x: 0, y: 0, width: side, height: side))
         guard let drawn = context.data?.assumingMemoryBound(to: UInt8.self) else { return nil }
         func mean(_ part: Int) -> Double {
             Double(stride(from: part, to: side * side * 4, by: 4).reduce(0) { $0 + Int(drawn[$1]) }) / Double(side * side * 255)
