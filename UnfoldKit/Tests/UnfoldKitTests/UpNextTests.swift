@@ -682,6 +682,30 @@ struct UpNextTests {
         #expect(here.picked == ["p2", "p1"] && shelves.upNext == ["p2", "p1"] && here.upNext.problem == nil)
     }
 
+    /// 600 books, 100 of them picked, and a series of 200. The screen waits for each of these.
+    @Test func aLongListIsQuick() async {
+        for number in 1...600 {
+            shelves.addBook("n\(number)", series: number <= 200 ? [("endless", "\(number)")] : [])
+            if number.isMultiple(of: 2) { server.set(Double(number % 90), in: "n\(number)") }
+        }
+        await here.load()
+        await here.play("n1")
+        await here.upNext.add((301...400).map { "n\($0)" })
+        #expect(here.picked.count == 100 && here.series.count == 199)
+        var longest = 0.0
+        func step(_ work: () -> Void) {
+            let began = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            work()
+            longest = max(longest, Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - began) / 1e9)
+        }
+        step { _ = here.upNext.next(whenSleepIs: .off) }
+        step { here.upNext.opened("n301") }
+        step { here.upNext.continuesSeries = false }
+        step { here.upNext.continuesSeries = true }
+        #expect(here.picked.count == 99)
+        #expect(longest < 0.1, "\(longest)")
+    }
+
     // MARK: Two devices, and other playlists
 
     @Test func twoDevicesHaveOneList() async {
