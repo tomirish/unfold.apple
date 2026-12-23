@@ -57,6 +57,9 @@ public struct BookList: Sendable, Equatable, Identifiable {
 ///
 /// It is worked out from the books `LibraryModel` has loaded. With no connection the books on the
 /// device stand in for them, so the same screens go on working with less in them.
+///
+/// The working out follows every change by itself and never holds up the screen: it runs beside it,
+/// and what was there stays until the new is ready.
 @MainActor
 @Observable
 public final class BrowseModel {
@@ -70,6 +73,12 @@ public final class BrowseModel {
     /// Why the bookmarks are not here, or not up to date.
     public private(set) var bookmarksError: ABSError?
 
+    /// What is typed in the search field, and what it found. The finds follow a moment later.
+    public var query = "" {
+        didSet { if query != oldValue { look() } }
+    }
+    public private(set) var finds = LibraryFinds()
+
     private let library: LibraryModel
     private let api: any BrowseAPI
     private let defaults: UserDefaults
@@ -78,16 +87,39 @@ public final class BrowseModel {
     private var authorList: (library: String, authors: [Author])?
     private var listed: (library: String, lists: [(kind: BookList.Kind, list: Playlist)])?
     private var marks: [Bookmark]?
-    @ObservationIgnored private var worked: Worked?
+    private var worked: Worked?
+    /// The newest state asked for, and the work on it. While that runs, newer ones wait for it.
+    @ObservationIgnored private var asked: Source?
+    @ObservationIgnored private var working: Task<Void, Never>?
+    @ObservationIgnored private var looking: Task<Void, Never>?
+    @ObservationIgnored private var looks = 0
     static let orderKey = "shelfOrder"
 
-    /// The shelves and the search as last worked out, and what from.
-    private struct Worked {
+    /// What the shelves are worked out from.
+    private struct Source: Sendable, Equatable {
+        let library: String?
+        let isDownloads: Bool
         let books: [BookSummary]
         let names: LibraryNames
         let authors: [Author]
-        let shelves: Shelves
+    }
+
+    private struct Worked: Sendable {
+        let source: Source
+        let byName: Shelves
+        let byCount: Shelves
+        let shelves: [Shelf.ID: Shelf]
+        let books: [String: BookSummary]
         let search: LibrarySearch
+
+        init(_ source: Source) {
+            self.source = source
+            byName = Shelves(books: source.books, names: source.names, authors: source.authors)
+            byCount = byName.byCount
+            shelves = Dictionary((byName.series + byName.authors + byName.narrators).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            books = Dictionary(source.books.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            search = LibrarySearch(books: source.books, shelves: byName)
+        }
     }
 
     public convenience init(client: ABSClient, library: LibraryModel) {
@@ -99,6 +131,7 @@ public final class BrowseModel {
         self.api = api
         self.defaults = defaults
         order = ShelfOrder(rawValue: defaults.string(forKey: Self.orderKey) ?? "") ?? .mostBooks
+        follow()
     }
 
     // MARK: What is there
@@ -106,23 +139,21 @@ public final class BrowseModel {
     /// The library can't be reached, and what is on the device is all there is to browse.
     public var showsDownloadsOnly: Bool { library.couldNotLoad && !downloaded.isEmpty }
 
-    public var series: [Shelf] { sorted(now.shelves.series) }
-    public var authors: [Shelf] { sorted(now.shelves.authors) }
-    public var narrators: [Shelf] { sorted(now.shelves.narrators) }
+    public var series: [Shelf] { sorted?.series ?? [] }
+    public var authors: [Shelf] { sorted?.authors ?? [] }
+    public var narrators: [Shelf] { sorted?.narrators ?? [] }
+
+    /// Nothing has been worked out yet for this library: empty lists don't mean that there is nothing.
+    public var isWorking: Bool { now == nil }
 
     /// A shelf as it is now, for a page that stays open while the library loads again.
-    public func shelf(_ id: Shelf.ID) -> Shelf? {
-        let all = now.shelves
-        return (all.series + all.authors + all.narrators).first { $0.id == id }
-    }
-
-    public func find(_ query: String) -> LibraryFinds { now.search.find(query) }
+    public func shelf(_ id: Shelf.ID) -> Shelf? { now?.shelves[id] }
 
     /// The playlists, then the collections. Up Next is not among them: it has a screen of its own.
     /// Nil until they were loaded.
     public var lists: [BookList]? {
         guard let listed, listed.library == library.current?.id else { return nil }
-        let books = Dictionary(library.books.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        let books = now?.books ?? [:]
         return listed.lists.map { kind, list in
             BookList(kind: kind, id: list.id, name: list.name, books: list.bookIDs.compactMap { books[$0] })
         }
@@ -134,24 +165,60 @@ public final class BrowseModel {
 
     private var books: [BookSummary] { showsDownloadsOnly ? downloaded : library.books }
 
-    private func sorted(_ byName: [Shelf]) -> [Shelf] {
-        guard order == .mostBooks else { return byName }
-        return byName.enumerated().map { (shelf: $1, count: $1.count, index: $0) }
-            .sorted { ($1.count, $0.index) < ($0.count, $1.index) }
-            .map(\.shelf)
+    private var sorted: Shelves? { order == .mostBooks ? now?.byCount : now?.byName }
+
+    /// The last that was worked out, unless it is of another library.
+    private var now: Worked? {
+        worked.flatMap { $0.source.library == library.current?.id && $0.source.isDownloads == showsDownloadsOnly ? $0 : nil }
     }
 
-    /// Worked out again only when the books or the names changed.
-    private var now: Worked {
-        let books = books
-        let names = names.flatMap { $0.library == library.current?.id ? $0.names : nil } ?? LibraryNames()
-        let authors = authorList.flatMap { $0.library == library.current?.id ? $0.authors : nil } ?? []
-        if let worked, worked.books == books, worked.names == names, worked.authors == authors { return worked }
-        let shelves = Shelves(books: books, names: names, authors: authors)
-        let new = Worked(books: books, names: names, authors: authors, shelves: shelves,
-                         search: LibrarySearch(books: books, shelves: shelves))
-        worked = new
-        return new
+    // MARK: Working it out
+
+    private var source: Source {
+        let id = library.current?.id
+        return Source(library: id, isDownloads: showsDownloadsOnly, books: books,
+                      names: names.flatMap { $0.library == id ? $0.names : nil } ?? LibraryNames(),
+                      authors: authorList.flatMap { $0.library == id ? $0.authors : nil } ?? [])
+    }
+
+    /// Looks at everything the shelves are made of, and again each time any of it changes.
+    func follow() {
+        let new = withObservationTracking { source } onChange: { [weak self] in
+            Task { @MainActor in self?.follow() }
+        }
+        guard new != asked else { return }
+        asked = new
+        guard working == nil else { return }
+        working = Task {
+            while let source = asked, source != worked?.source {
+                worked = await Task.detached(priority: .userInitiated) { Worked(source) }.value
+                look()
+            }
+            working = nil
+        }
+    }
+
+    /// Searches beside the screen. An answer to what was typed before is dropped.
+    private func look() {
+        looks += 1
+        let mine = looks, query = query
+        guard let search = now?.search, !query.isEmpty else {
+            if !finds.isEmpty { finds = LibraryFinds() }
+            return
+        }
+        looking = Task {
+            let found = await Task.detached(priority: .userInitiated) { search.find(query) }.value
+            if mine == looks, found != finds { finds = found }
+        }
+    }
+
+    /// For tests: everything that changed has been worked out.
+    func settled() async {
+        while source != worked?.source || working != nil {
+            await Task.yield()
+            await working?.value
+        }
+        await looking?.value
     }
 
     // MARK: The server
@@ -162,8 +229,10 @@ public final class BrowseModel {
         guard let id = library.current?.id else { return }
         async let names = api.names(in: id)
         async let authors = api.authors(in: id)
-        if let names = try? await names { self.names = (id, names) }
-        if let authors = try? await authors { authorList = (id, authors) }
+        // Both at once, so it is worked out once.
+        let answers = (names: try? await names, authors: try? await authors)
+        if let names = answers.names { self.names = (id, names) }
+        if let authors = answers.authors { authorList = (id, authors) }
     }
 
     /// Asks for the playlists and collections. The server sends every detail of each book in them, which

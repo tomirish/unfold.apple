@@ -222,9 +222,23 @@ extension UpNextBook {
 /// The series, authors and narrators of a list of books, each by name. Worked out here from the books
 /// themselves: the server would need a request for every author and narrator to say which are theirs.
 struct Shelves: Sendable {
-    let series: [Shelf]
-    let authors: [Shelf]
-    let narrators: [Shelf]
+    private(set) var series: [Shelf]
+    private(set) var authors: [Shelf]
+    private(set) var narrators: [Shelf]
+
+    /// The same with the most books first, and by name among those with as many.
+    var byCount: Shelves {
+        func sorted(_ byName: [Shelf]) -> [Shelf] {
+            byName.enumerated().map { (shelf: $1, count: $1.count, index: $0) }
+                .sorted { ($1.count, $0.index) < ($0.count, $1.index) }
+                .map(\.shelf)
+        }
+        var all = self
+        all.series = sorted(series)
+        all.authors = sorted(authors)
+        all.narrators = sorted(narrators)
+        return all
+    }
 
     init(books: [BookSummary], names: LibraryNames, authors listed: [Author]) {
         var bySeries: [String: [Shelf.Entry]] = [:]

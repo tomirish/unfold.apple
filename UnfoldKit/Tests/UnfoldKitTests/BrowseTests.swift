@@ -179,11 +179,25 @@ struct LibrarySearchTests {
         #expect(found.authors.isEmpty && found.narrators.isEmpty)
     }
 
-    @Test func aPersonsNameFindsThePersonAndNotEachBook() {
+    @Test func anAuthorComesWithTheirSeriesAndBooks() {
         let found = search.find("ada")
-        #expect(found.authors.map(\.name) == ["Ada Example"] && found.books.isEmpty)
+        #expect(found.authors.map(\.name) == ["Ada Example"] && found.series.map(\.name) == ["Lanterns"] && found.books.map(\.id) == ["1", "2"])
         #expect(search.find("light ada").books.map(\.id) == ["2"])
         #expect(search.find("ada salt").isEmpty)
+    }
+
+    /// What has the name itself comes first, and nothing twice.
+    @Test func theirBooksComeAfterThoseWithTheName() {
+        let books = [book("1", "Wick", by: "Lantern Smith"), book("2", "Lantern Light", by: "Lantern Smith"), book("3", "A Lantern")]
+        let found = LibrarySearch(books: books, shelves: shelves(books)).find("lantern")
+        #expect(found.authors.map(\.name) == ["Lantern Smith"] && found.books.map(\.id) == ["2", "3", "1"])
+    }
+
+    /// Letters inside a name, or one or two of them, don't mean the author; a narrator's name brings only them.
+    @Test func onlyAnAuthorWhoWasMeantBringsBooks() {
+        #expect(search.find("xample").authors.count == 2 && search.find("xample").books.isEmpty)
+        #expect(search.find("ad").authors.count == 1 && search.find("ad").books.isEmpty)
+        #expect(search.find("rc reader").books.isEmpty)
     }
 
     @Test(arguments: [("rc reader", "R.C. Reader"), ("R.C.", "R.C. Reader"), ("ZOE", "Zoë Reader")])
@@ -262,29 +276,36 @@ struct BrowseModelTests {
         let (library, browse) = models()
         #expect(browse.authors.isEmpty)
         await library.load()
+        await browse.settled()
         #expect(browse.authors.map(\.name) == ["Frank Herbert", "Jane Austen", "Ursula K. Le Guin"])
         #expect(api.calls.isEmpty)
         await library.choose(library.libraries[1])
+        await browse.settled()
         #expect(browse.authors.map(\.name) == ["Ben Example"])
     }
 
     @Test func photosComeWithOneRequestForAllAuthors() async {
         let (library, browse) = models()
         await library.load()
+        await browse.settled()
         await browse.load()
+        await browse.settled()
         #expect(browse.shelf("author Frank Herbert")?.photoID == "f1")
         #expect(browse.shelf("author Jane Austen")?.photoID == nil)
         #expect(Set(api.calls) == ["names a", "authors a"] && api.calls.count == 2)
         api.fails = true
         await browse.load()
+        await browse.settled()
         #expect(browse.shelf("author Frank Herbert")?.photoID == "f1")
     }
 
     @Test func mostBooksComeFirstUntilAToZIsChosen() async {
         let (library, browse) = models()
         await fail(library)
+        await browse.settled()
         browse.downloaded = [book("1", "A", by: "Ada Example"), book("2", "B", by: "Cy Example"), book("3", "C", by: "Cy Example"),
                              book("4", "D", by: "Ben Example")]
+        await browse.settled()
         #expect(browse.authors.map(\.name) == ["Cy Example", "Ada Example", "Ben Example"])
         browse.order = .name
         #expect(browse.authors.map(\.name) == ["Ada Example", "Ben Example", "Cy Example"])
@@ -296,15 +317,19 @@ struct BrowseModelTests {
         browse.downloaded = [book("1", "Wick", read: "Zoë Reader", in: "Lanterns #1")]
         #expect(!browse.showsDownloadsOnly && browse.series.isEmpty)
         await fail(library)
+        await browse.settled()
         #expect(browse.showsDownloadsOnly)
         #expect(browse.series.map(\.name) == ["Lanterns"] && browse.narrators.map(\.name) == ["Zoë Reader"])
-        #expect(browse.find("wick").books.map(\.id) == ["1"])
+        browse.query = "wick"
+        await browse.settled()
+        #expect(browse.finds.books.map(\.id) == ["1"])
         #expect(browse.lists == nil)
     }
 
     @Test func theListsAreTheirBooksInOrderWithoutUpNext() async {
         let (library, browse) = models()
         await library.load()
+        await browse.settled()
         #expect(browse.lists == nil)
         await browse.loadLists()
         #expect(browse.lists?.map(\.name) == ["Rainy Days", "Classics"])
@@ -315,17 +340,78 @@ struct BrowseModelTests {
     @Test func listsThatCannotLoadStayAndSayWhy() async {
         let (library, browse) = models()
         await library.load()
+        await browse.settled()
         await browse.loadLists()
         api.fails = true
         await browse.loadLists()
         #expect(browse.listsError == .offline && browse.lists?.count == 2)
         await library.choose(library.libraries[1])
+        await browse.settled()
         #expect(browse.lists == nil)
+    }
+
+    @Test func whatWasThereStaysWhileTheNewIsWorkedOut() async {
+        let (library, browse) = models()
+        await library.load()
+        #expect(browse.isWorking && browse.authors.isEmpty)
+        await browse.settled()
+        #expect(!browse.isWorking && browse.authors.count == 3)
+        // The photos arrive: a new state, and until it is ready the old one.
+        await browse.load()
+        #expect(browse.authors.count == 3 && browse.shelf("author Frank Herbert")?.photoID == nil)
+        await browse.settled()
+        #expect(browse.shelf("author Frank Herbert")?.photoID == "f1")
+        // Another library's shelves are never shown for this one.
+        await library.choose(library.libraries[1])
+        #expect(browse.isWorking && browse.authors.isEmpty)
+        await browse.settled()
+        #expect(browse.authors.map(\.name) == ["Ben Example"])
+    }
+
+    /// 3000 books: the screen's own thread only hands them over.
+    @Test func theScreenIsNotHeldUp() async {
+        let (library, browse) = models()
+        await fail(library)
+        let books = (0..<3000).map { book("\($0)", "The \($0 * 7919 % 3000) Lantern Makers", by: "Author \($0 % 700)", read: "Reader \($0 % 900)",
+                                                  in: "Series \($0 % 500) #\($0 / 500)") }
+        var longest = 0.0
+        func step(_ work: () -> Void) {
+            let began = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+            work()
+            longest = max(longest, Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - began) / 1e9)
+        }
+        step {
+            browse.downloaded = books
+            browse.follow()
+        }
+        while browse.series.count < 500 {
+            step { _ = (browse.series.count, browse.narrators.count) }
+            await Task.yield()
+        }
+        for letters in ["l", "la", "lan", "author 5"] {
+            step { browse.query = letters }
+            await browse.settled()
+            step { _ = (browse.finds.books.count, browse.series.count, browse.shelf("series Series 7")) }
+        }
+        #expect(browse.series.count == 500 && browse.finds.authors.count == 214)
+        #expect(longest < 0.02)
+    }
+
+    @Test func theNewestSearchWins() async {
+        let (library, browse) = models()
+        await library.load()
+        await browse.settled()
+        for letters in ["f", "fr", "frank", "jane"] { browse.query = letters }
+        await browse.settled()
+        #expect(browse.finds.authors.map(\.name) == ["Jane Austen"])
+        browse.query = ""
+        #expect(browse.finds.isEmpty)
     }
 
     @Test func allBookmarksComeByBookTheNewestFirst() async {
         let (library, browse) = models()
         await library.load()
+        await browse.settled()
         #expect(browse.bookmarks == nil)
         await browse.loadBookmarks()
         #expect(api.calls == ["bookmarks"])
