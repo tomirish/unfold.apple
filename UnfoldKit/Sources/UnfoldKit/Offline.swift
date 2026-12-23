@@ -84,6 +84,7 @@ public actor OfflinePlayback {
         var record: ListeningRecord
         /// The server's clock has been compared with this device's during this play.
         var knowsClock = false
+        var isReadingClock = false
     }
 
     /// Another device moved the book. The player goes there and says so with `land`.
@@ -111,7 +112,7 @@ public actor OfflinePlayback {
     private let store: DownloadStore
     private let owner: String?
     private let listening: ListeningStore
-    private let patience: Duration
+    private let patience: any Patience
     private let now: @Sendable () -> Date
     private var plays: [String: Play] = [:]
     private var running: [String: Task<Void, Never>] = [:]
@@ -120,6 +121,11 @@ public actor OfflinePlayback {
     /// `patience` is how long a book on this device waits for the server before it plays anyway.
     public init(remote: any PlaybackAPI, local: any LocalSessionAPI, store: DownloadStore,
                 patience: Duration = .seconds(3), now: @escaping @Sendable () -> Date = Date.init) {
+        self.init(remote: remote, local: local, store: store, patience: TimedPatience(limit: patience), now: now)
+    }
+
+    init(remote: any PlaybackAPI, local: any LocalSessionAPI, store: DownloadStore, patience: any Patience,
+         now: @escaping @Sendable () -> Date) {
         self.remote = remote
         self.local = local
         self.store = store
@@ -137,7 +143,7 @@ public actor OfflinePlayback {
         let play: Play
         if let saved = store.book(bookID) {
             do {
-                play = try await within(patience) { try await self.openOnServer(bookID, device: device) }
+                play = try await patience.wait { try await self.openOnServer(bookID, device: device) }
             } catch let error where Self.playsAnyway(after: error) {
                 play = openHere(saved, device: device)
             }
@@ -155,11 +161,11 @@ public actor OfflinePlayback {
     }
 
     private func openOnServer(_ bookID: String, device: DeviceInfo) async throws -> Play {
-        _ = try? await within(patience) { try await self.sendBeforeOpening(bookID) }
+        _ = try? await patience.wait { try await self.sendBeforeOpening(bookID) }
         try Task.checkCancellation()
         guard isOwners else { throw ABSError.signedOut }
         let local = self.local
-        async let answer = try? within(patience) { try await local.place(of: bookID) }
+        async let answer = try? patience.wait { try await local.place(of: bookID) }
         let opened = try await remote.openSession(for: bookID, device: device)
         let progress = await answer ?? nil
         if let progress { listening.note([bookID: KnownPlace(progress)]) }
@@ -297,19 +303,20 @@ public actor OfflinePlayback {
         try await remote.sync(session, currentTime: record.session.currentTime, timeListened: record.unsent)
         let sentAt = Self.milliseconds(now())
         taken(record, locally: false)
-        guard plays[record.id]?.knowsClock == false else { return }
-        // Once for each play: the stamp the server gave this place tells how the clocks differ.
-        let local = self.local
-        let progress: MediaProgress?
-        do {
-            progress = try await within(patience) { try await local.place(of: record.bookID) }
-        } catch {
-            return
-        }
+        guard let play = plays[record.id], !play.knowsClock, !play.isReadingClock else { return }
+        plays[record.id]?.isReadingClock = true
+        // A task of its own: an answer that comes later than anyone waits still tells it.
+        try? await patience.wait { await Task { await self.readClock(record, sentAt: sentAt) }.value }
+    }
+
+    /// Once for each play: the stamp the server gave the place just sent tells how the clocks differ.
+    /// With no answer, or another place in it by now, the next place sent tries again.
+    private func readClock(_ record: ListeningRecord, sentAt: Double) async {
+        let progress = try? await local.place(of: record.bookID)
+        plays[record.id]?.isReadingClock = false
+        guard isOwners, let progress, progress.currentTime == record.session.currentTime, let stamp = progress.lastUpdate else { return }
         plays[record.id]?.knowsClock = true
-        if let progress, progress.currentTime == record.session.currentTime, let stamp = progress.lastUpdate {
-            listening.noteClock(ahead: stamp - sentAt)
-        }
+        listening.noteClock(ahead: stamp - sentAt)
     }
 
     /// Before a place goes out. A record of a play that is over never gets another place, so only a
@@ -330,7 +337,7 @@ public actor OfflinePlayback {
     public func check(_ session: PlaybackSession) async -> PlaceCheck {
         guard let id = id(of: session) else { return .nothingNew }
         do {
-            let found = try await within(patience) { try await self.alone(session.libraryItemId) { try await self.checkNow(id) } }
+            let found = try await patience.wait { try await self.alone(session.libraryItemId) { try await self.checkNow(id) } }
             if case .moved(let move) = found { return .moved(move) }
             return .nothingNew
         } catch {
@@ -598,26 +605,36 @@ public actor OfflinePlayback {
     private static func milliseconds(_ date: Date) -> Double { date.timeIntervalSince1970 * 1000 }
 }
 
-/// Runs `work`, but stops waiting for it after `limit` and says there is no connection.
-private func within<T: Sendable>(_ limit: Duration, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
-    let (answers, answer) = AsyncThrowingStream<T, any Error>.makeStream()
-    let working = Task {
-        do {
-            answer.yield(try await work())
-        } catch {
-            answer.finish(throwing: error)
+/// How long an answer of the server is waited for. A test decides it without a clock.
+protocol Patience: Sendable {
+    /// Runs `work`, but may stop waiting for it and say there is no connection.
+    func wait<T: Sendable>(for work: @escaping @Sendable () async throws -> T) async throws -> T
+}
+
+struct TimedPatience: Patience {
+    let limit: Duration
+
+    func wait<T: Sendable>(for work: @escaping @Sendable () async throws -> T) async throws -> T {
+        let (answers, answer) = AsyncThrowingStream<T, any Error>.makeStream()
+        let working = Task {
+            do {
+                answer.yield(try await work())
+            } catch {
+                answer.finish(throwing: error)
+            }
         }
+        let limit = self.limit
+        let timer = Task {
+            try await Task.sleep(for: limit)
+            answer.finish(throwing: ABSError.offline)
+        }
+        defer {
+            working.cancel()
+            timer.cancel()
+        }
+        for try await value in answers { return value }
+        throw CancellationError()
     }
-    let timer = Task {
-        try await Task.sleep(for: limit)
-        answer.finish(throwing: ABSError.offline)
-    }
-    defer {
-        working.cancel()
-        timer.cancel()
-    }
-    for try await value in answers { return value }
-    throw CancellationError()
 }
 
 extension PlaybackSession {

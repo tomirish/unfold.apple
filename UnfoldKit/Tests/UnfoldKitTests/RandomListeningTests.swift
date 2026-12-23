@@ -19,8 +19,10 @@ private struct Dice {
 /// Two devices and one book, at random: plays, pauses, skips, lost signal, slow answers, server
 /// restarts and Unfold being closed. Whoever listened last must find their place on the server.
 ///
-/// `UNFOLD_SEEDS=first-last` runs other seeds, a hundred or so at once: thousands keep each other
-/// waiting, and then the server is late with answers the test counts on.
+/// An answer comes too late when the story says so, never because the Mac is busy (`StoryPatience`).
+/// `LIBDISPATCH_COOPERATIVE_POOL_STRICT=1` tries that: one thread for everything.
+///
+/// `UNFOLD_SEEDS=first-last` runs other seeds.
 @MainActor
 struct RandomListeningTests {
     nonisolated static let seeds: [Int] = {
@@ -49,8 +51,7 @@ struct RandomListeningTests {
         let server = FakeServer(clock, lag: .milliseconds(60))
         server.addBook("book", tracks: [100_000, 100_000])
         server.clockAhead = [-7200.0, -90, 0, 90, 7200][dice.roll(5)]
-        let devices = [Phone(server, clock, name: "phone", patience: .milliseconds(15)),
-                       Phone(server, clock, name: "tablet", patience: .milliseconds(15))]
+        let devices = [Phone(server, clock, name: "phone"), Phone(server, clock, name: "tablet")]
         try devices[0].download("book")
         var story: [String] = ["clock \(server.clockAhead)"]
         var stretches: [Stretch] = []

@@ -80,9 +80,15 @@ final class FakeServer: @unchecked Sendable {
     fileprivate func lag(_ route: Route) async {
         if route == .place {
             lock.withLock { placesAsked += 1 }
-            while !lock.withLock({ mayTellPlace() }) { await Task.detached { try? await Task.sleep(for: .milliseconds(2)) }.value }
+            var isHeldUp = false
+            while !lock.withLock({ mayTellPlace() }) {
+                if !isHeldUp { StoryPatience.runOut() }
+                isHeldUp = true
+                await Task.detached { try? await Task.sleep(for: .milliseconds(2)) }.value
+            }
         }
         guard slow.contains(route) else { return }
+        StoryPatience.runOut()
         let lag = self.lag
         await Task.detached { try? await Task.sleep(for: lag) }.value
     }
@@ -241,6 +247,7 @@ struct FakeConnection: PlaybackAPI, LocalSessionAPI {
             try await Task.sleep(for: .milliseconds(150))
             return session
         case .never:
+            StoryPatience.runOut()
             try await Task.sleep(for: .seconds(3600))
             throw ABSError.offline
         }
@@ -294,23 +301,20 @@ final class Phone {
     private var user: String
     private let device: DeviceInfo
 
-    private let patience: Duration
-
-    init(_ server: FakeServer, _ clock: TestClock, user: String = "u1", name: String = "phone", patience: Duration = .milliseconds(150)) {
-        self.patience = patience
+    init(_ server: FakeServer, _ clock: TestClock, user: String = "u1", name: String = "phone") {
         self.server = server
         self.clock = clock
         self.user = user
         device = DeviceInfo(deviceId: name, clientVersion: "0.1.0", model: "iPhone")
         store.claim(for: user)
-        (engine, playback, player) = Self.open(server, clock, store, user, device, patience)
+        (engine, playback, player) = Self.open(server, clock, store, user, device)
     }
 
     private static func open(_ server: FakeServer, _ clock: TestClock, _ store: DownloadStore, _ user: String,
-                             _ device: DeviceInfo, _ patience: Duration) -> (FakeAudioEngine, OfflinePlayback, Player) {
+                             _ device: DeviceInfo) -> (FakeAudioEngine, OfflinePlayback, Player) {
         let api = FakeConnection(server: server, user: user)
         let engine = FakeAudioEngine()
-        let playback = OfflinePlayback(remote: api, local: api, store: store, patience: patience, now: { clock.date })
+        let playback = OfflinePlayback(remote: api, local: api, store: store, patience: StoryPatience(), now: { clock.date })
         let player = Player(api: playback, engine: engine, device: device,
                             speeds: BookSpeeds(defaults: UserDefaults(suiteName: "unfold-timeline-\(UUID().uuidString)")!),
                             uptime: { clock.seconds }, now: { clock.date })
@@ -323,7 +327,7 @@ final class Phone {
             self.user = user
             store.claim(for: user)
         }
-        (engine, playback, player) = Self.open(server, clock, store, self.user, device, patience)
+        (engine, playback, player) = Self.open(server, clock, store, self.user, device)
         await playback.sendPending()
     }
 
