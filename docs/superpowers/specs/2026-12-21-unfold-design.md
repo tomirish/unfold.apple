@@ -149,5 +149,11 @@ Play they are looked at in this order, and the first that moves the place rules 
 - **Search** looks in everything. An author stands on top, with their series and books below those
   found by their own name; one or two letters, or letters inside a name, bring the author alone.
 - **List or covers** is remembered by each screen (`BookLayouts`).
+- **The five pages** (Books, Series, Authors, Narrators, Lists) are one screen with a switch. It comes
+  back to the page, the order and the place it was left at, folded or open (`Navigation`,
+  `ScrollPlaces`). What is opened from it is one path, beside the page where there is room.
+- **Play on a row** starts the book and leaves the list. In a list of the server's, the books after it go
+  to Up Next. **A series has one button:** Start, Carry On, or Listen Again, which asks first.
+- **Lists** are only shown and played. Making and changing them is still to come.
 - **Covers** are kept as pictures in 80 MB, no larger than their place. Six come at a time, and one
   scrolled past is not fetched (`CoverShelf`).

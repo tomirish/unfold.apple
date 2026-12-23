@@ -1,46 +1,76 @@
 import SwiftUI
 import UnfoldKit
 
-/// Finds a book by title or author, among everything in the library, or what is on this device when
-/// the library can't load.
+/// One field over the whole library, or what is on this device when it can't load. The answers come in
+/// groups: an author on top with their series and books below, then the narrators.
 struct SearchView: View {
-    @Environment(AppModel.self) private var app
     let library: LibraryModel
+    @Bindable var browse: BrowseModel
     let player: Player
     let client: ABSClient
     @Bindable var navigation: Navigation
     let openPlayer: () -> Void
+    /// The groups shown in full.
+    @State private var opened: Set<String> = []
 
-    private var books: [BookSummary] {
-        library.standsIn(for: app.downloads.downloaded) ? app.downloads.downloaded.map(\.summary) : library.books
-    }
-
-    private var found: [BookSummary] { library.matching(books, navigation.query) }
-
-    private var isBlank: Bool { navigation.query.trimmingCharacters(in: .whitespaces).isEmpty }
+    private var isBlank: Bool { browse.query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         let _ = Redraws.count("SearchView")
         NavigationStack(path: $navigation.searchPath) {
-            List(isBlank ? [] : found) { book in
-                NavigationLink(value: book.id) {
-                    BookRow(book: book, detail: "\(book.author) · \(DurationText.length(book.duration))", client: client,
-                            downloaded: library.downloadedIDs.contains(book.id))
+            ScrollView {
+                if !isBlank {
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        shelves("Authors", browse.finds.authors)
+                        shelves("Series", browse.finds.series)
+                        group("Books", browse.finds.books, first: 20) { LibraryRow(book: $0, tools: tools) }
+                        shelves("Narrators", browse.finds.narrators)
+                    }
+                    .padding(.horizontal)
+                    .padding(.bottom)
                 }
             }
+            .scrollDismissesKeyboard(.immediately)
             .overlay {
                 if isBlank {
                     ContentUnavailableView("Search Your Library", systemImage: "magnifyingglass",
-                                           description: Text("Find a book by its title or author."))
-                } else if found.isEmpty {
-                    ContentUnavailableView.search(text: navigation.query)
+                                           description: Text("Find books, series, authors and narrators."))
+                } else if browse.finds.isEmpty, !browse.isLooking {
+                    ContentUnavailableView.search(text: browse.query)
                 }
             }
             .navigationTitle("Search")
-            .navigationDestination(for: String.self) { id in
-                BookView(bookID: id, player: player, client: client, openPlayer: openPlayer).id(id)
+            .navigationDestination(for: LibraryStop.self) { LibraryStopPage(stop: $0, tools: tools, openPlayer: openPlayer) }
+            .searchable(text: $browse.query, prompt: "Books, series, authors, narrators")
+            .onChange(of: browse.query) { opened = [] }
+        }
+    }
+
+    private var tools: LibraryTools {
+        LibraryTools(library: library, browse: browse, player: player, client: client) { navigation.searchPath.append($0) }
+    }
+
+    private func shelves(_ title: String, _ shelves: [Shelf]) -> some View {
+        group(title, shelves, first: 4) { shelf in
+            ShelfRow(picture: ShelfPicture(shelf: shelf, client: client, size: 56), name: shelf.name, detail: bookCount(shelf.count)) {
+                tools.open(.shelf(shelf.id))
             }
-            .searchable(text: $navigation.query, prompt: "Title or author")
+        }
+    }
+
+    /// The best of a group, and the rest with a tap: one letter finds hundreds.
+    @ViewBuilder private func group<Thing: Identifiable>(_ title: String, _ things: [Thing], first: Int,
+                                                         @ViewBuilder row: @escaping (Thing) -> some View) -> some View {
+        if !things.isEmpty {
+            Text(title).font(.title3.bold()).padding(.top, 16).padding(.bottom, 4).accessibilityAddTraits(.isHeader)
+            ForEach(opened.contains(title) ? things : Array(things.prefix(first))) { thing in
+                row(thing)
+                Divider()
+            }
+            if things.count > first, !opened.contains(title) {
+                Button("Show All \(things.count) \(title)") { opened.insert(title) }
+                    .font(.subheadline).buttonStyle(.borderless).padding(.vertical, 12)
+            }
         }
     }
 }

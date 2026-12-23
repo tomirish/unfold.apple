@@ -90,8 +90,11 @@ public final class LibraryModel {
 
     /// The books that pass the filter and match the search (title or author, ignoring case), in
     /// the chosen order.
-    public var shown: [BookSummary] {
-        let kept = matching(books).filter(passes)
+    public var shown: [BookSummary] { arranged(matching(books)) }
+
+    /// These books by the filter and in the order chosen.
+    public func arranged(_ books: [BookSummary]) -> [BookSummary] {
+        let kept = books.filter(passes)
         switch sort {
         case .title: return kept
         case .author: return kept.sorted { ($0.author, $0.title) < ($1.author, $1.title) }
@@ -160,6 +163,8 @@ public final class LibraryModel {
     private func show(_ failure: any Error) {
         if failure is CancellationError { return }
         error = failure as? ABSError ?? .server(0)
+        // The books on the device stand in then, with the places known here.
+        if books.isEmpty { for id in downloadedIDs where progress[id] == nil { recall(id) } }
     }
 
     public func choose(_ library: Library) async {

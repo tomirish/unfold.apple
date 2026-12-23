@@ -1,0 +1,306 @@
+import SwiftUI
+import UnfoldKit
+
+/// What every page of the Library and the search need, and what a tap there does.
+@MainActor
+struct LibraryTools {
+    let library: LibraryModel
+    let browse: BrowseModel
+    let player: Player
+    let client: ABSClient
+    let open: (LibraryStop) -> Void
+}
+
+/// A book with where the listener is in it. A tap opens it; its button plays it, and the list stays.
+struct LibraryRow: View {
+    let book: BookSummary
+    /// Before the author: "Book 3".
+    var number: String?
+    /// Not where the whole page is of one author.
+    var showsAuthor = true
+    /// The list it is played from, which goes on after it.
+    var list: [String]?
+    var isChosen = false
+    let tools: LibraryTools
+    @ScaledMetric(relativeTo: .headline) private var scaled: CGFloat = 60
+    private var cover: CGFloat { min(scaled, 90) }
+    @Environment(\.dynamicTypeSize) private var type
+    /// Very large text gets the lines it needs.
+    private func lines(_ usual: Int) -> Int? { type.isAccessibilitySize ? nil : usual }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            Button { tools.open(.book(book.id)) } label: {
+                HStack(spacing: 12) {
+                    CoverView(bookID: book.id, client: tools.client, size: cover)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(book.title).font(.headline).lineLimit(lines(2))
+                        let line = [number, showsAuthor ? book.author : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                        if !line.isEmpty { Text(line).font(.subheadline).foregroundStyle(.secondary).lineLimit(lines(1)) }
+                        PlaceLine(book: book, library: tools.library)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(.rect)
+                .accessibilityElement(children: .combine)
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(isChosen ? .isSelected : [])
+            PlayBookButton(book: book, list: list, player: tools.player)
+        }
+        .padding(.vertical, 8)
+        .background(isChosen ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 12).inset(by: -8))
+    }
+}
+
+/// How far a book was heard and what is left of it, and whether it is on this device. A view of its
+/// own: the places move while a book plays.
+struct PlaceLine: View {
+    let book: BookSummary
+    let library: LibraryModel
+
+    private var place: MediaProgress? { library.progress[book.id] }
+    private var isBegun: Bool { place.map { !$0.isFinished && $0.currentTime > 0 } ?? false }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if library.downloadedIDs.contains(book.id) {
+                Image(systemName: "arrow.down.circle.fill").accessibilityLabel("Downloaded")
+            }
+            if place?.isFinished == true { Image(systemName: "checkmark").accessibilityHidden(true) }
+            if isBegun, let place {
+                HeardBar(part: place.currentTime / max(1, book.duration)).frame(minWidth: 24, maxWidth: 72)
+            }
+            Text(book.isPlayable ? library.leftText(for: book) : "No audio on your server").layoutPriority(1)
+        }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .lineLimit(1)
+    }
+}
+
+/// How much of a book was heard. Said in words beside it.
+struct HeardBar: View {
+    /// 0 to 1.
+    let part: Double
+
+    var body: some View {
+        ProgressView(value: min(1, max(0, part))).accessibilityHidden(true)
+    }
+}
+
+/// Plays a book, or pauses the one that plays. The screen stays where it is.
+struct PlayBookButton: View {
+    let book: BookSummary
+    var list: [String]?
+    let player: Player
+    @Environment(AppModel.self) private var app
+
+    private var plays: Bool { player.session?.libraryItemId == book.id && player.isPlaying }
+
+    var body: some View {
+        Button("\(plays ? "Pause" : "Play") \(book.title)", systemImage: plays ? "pause.circle.fill" : "play.circle.fill") {
+            Task {
+                if plays { await player.pause() } else { await app.play(book.id, from: list) }
+            }
+        }
+        .labelStyle(.iconOnly)
+        .font(.title)
+        .buttonStyle(.borderless)
+        .frame(minWidth: 44, minHeight: 44)
+        .disabled(!book.isPlayable)
+    }
+}
+
+extension AppModel {
+    /// Plays a book. From a list, the books after it there come next.
+    func play(_ bookID: String, from list: [String]? = nil) async {
+        await player?.play(bookID)
+        if let list, player?.session?.libraryItemId == bookID { await upNext?.goOn(through: list, after: bookID) }
+    }
+}
+
+/// A book on a wall of covers.
+struct CoverCell: View {
+    let book: BookSummary
+    var isChosen = false
+    let tools: LibraryTools
+    @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        Button { tools.open(.book(book.id)) } label: {
+            VStack(alignment: .leading, spacing: 6) {
+                Square { CoverView(bookID: book.id, client: tools.client, size: $0) }
+                    .overlay(alignment: .bottom) { CoverPlace(book: book, library: tools.library) }
+                    .overlay { if isChosen { RoundedRectangle(cornerRadius: 12).stroke(.tint, lineWidth: 3) } }
+                Text(book.title).font(.footnote.weight(.medium)).lineLimit(type.isAccessibilitySize ? 4 : 2, reservesSpace: !type.isAccessibilitySize).multilineTextAlignment(.leading)
+            }
+            .contentShape(.rect)
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+        .contextMenu {
+            Button("Play", systemImage: "play") { Task { await app.play(book.id) } }.disabled(!book.isPlayable)
+        }
+    }
+}
+
+/// On a cover: how far the book was heard, that it is finished, and that it is on this device.
+private struct CoverPlace: View {
+    let book: BookSummary
+    let library: LibraryModel
+
+    private var place: MediaProgress? { library.progress[book.id] }
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 6) {
+            HStack(spacing: 4) {
+                if place?.isFinished == true { badge("checkmark", "Finished") }
+                if library.downloadedIDs.contains(book.id) { badge("arrow.down", "Downloaded") }
+            }
+            if let place, !place.isFinished, place.currentTime > 0 {
+                HeardBar(part: place.currentTime / max(1, book.duration))
+                    .padding(5)
+                    .background(.regularMaterial, in: .capsule)
+                    .accessibilityElement()
+                    .accessibilityLabel(library.leftText(for: book))
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
+        .padding(6)
+    }
+
+    private func badge(_ symbol: String, _ label: String) -> some View {
+        Image(systemName: symbol)
+            .font(.caption2.bold())
+            .frame(width: 22, height: 22)
+            .background(.regularMaterial, in: .circle)
+            .accessibilityLabel(label)
+    }
+}
+
+/// As high as it is wide, with the side told to what is in it.
+struct Square<Content: View>: View {
+    @ViewBuilder let content: (CGFloat) -> Content
+
+    var body: some View {
+        Color.clear.aspectRatio(1, contentMode: .fit).overlay {
+            GeometryReader { content($0.size.width) }
+        }
+    }
+}
+
+/// What stands for a series, an author, a narrator or a list: its covers, or the author's photo.
+struct ShelfPicture: View {
+    let covers: [BookSummary]
+    var author: (name: String, photoID: String?)?
+    let client: ABSClient
+    let size: CGFloat
+
+    var body: some View {
+        if let author {
+            AuthorFace(name: author.name, photoID: author.photoID, client: client, size: size)
+        } else {
+            CoverStack(books: covers, client: client, size: size)
+        }
+    }
+}
+
+extension ShelfPicture {
+    init(shelf: Shelf, client: ABSClient, size: CGFloat) {
+        self.init(covers: shelf.kind == .author ? [] : shelf.covers, author: shelf.kind == .author ? (shelf.name, shelf.photoID) : nil,
+                  client: client, size: size)
+    }
+}
+
+/// Up to three covers, one behind the other.
+private struct CoverStack: View {
+    let books: [BookSummary]
+    let client: ABSClient
+    let size: CGFloat
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            if books.isEmpty {
+                RoundedRectangle(cornerRadius: size > 100 ? 12 : 6).fill(.quaternary)
+                    .overlay { Image(systemName: "books.vertical").foregroundStyle(.secondary) }
+            }
+            let step = size * 0.1, side = size - step * CGFloat(max(0, books.count - 1))
+            ForEach(Array(books.enumerated()).reversed(), id: \.element.id) { place, book in
+                CoverView(bookID: book.id, client: client, size: side)
+                    .overlay { RoundedRectangle(cornerRadius: side > 100 ? 12 : 6).stroke(.background, lineWidth: size > 100 ? 2 : 1) }
+                    .offset(x: step * CGFloat(place), y: -step * CGFloat(place))
+            }
+        }
+        .frame(width: size, height: size, alignment: .bottomLeading)
+        .accessibilityHidden(true)
+    }
+}
+
+/// An author's photo from the server, or their initials.
+struct AuthorFace: View {
+    let name: String
+    let photoID: String?
+    let client: ABSClient
+    let size: CGFloat
+    @Environment(\.displayScale) private var scale
+    @State private var photo: PlatformImage?
+
+    private var initials: String {
+        let words = name.split(separator: " ").compactMap(\.first)
+        return String([words.first, words.count > 1 ? words.last : nil].compactMap { $0 })
+    }
+
+    var body: some View {
+        Group {
+            if let photo {
+                // A photo is often taller than wide, with the face above its middle.
+                Image(platform: photo).resizable().scaledToFill().frame(width: size, height: size, alignment: .top)
+            } else {
+                Circle().fill(.quaternary)
+                    .overlay { Text(initials).font(.system(size: size * 0.34, weight: .medium)).foregroundStyle(.secondary) }
+            }
+        }
+        .frame(width: size, height: size)
+        .clipShape(.circle)
+        .accessibilityHidden(true)
+        .task(id: photoID) {
+            photo = nil
+            if let photoID { photo = await CoverStore.shared.photo(ofAuthor: photoID, pixels: Int(size * scale), client: client) }
+        }
+    }
+}
+
+/// A series, person or list in a list.
+struct ShelfRow: View {
+    let picture: ShelfPicture
+    let name: String
+    let detail: String
+    var isChosen = false
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 12) {
+                picture
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(name).font(.headline)
+                    Text(detail).font(.subheadline).foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(.tertiary).accessibilityHidden(true)
+            }
+            .padding(.vertical, 8)
+            .contentShape(.rect)
+            .accessibilityElement(children: .combine)
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+        .background(isChosen ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 12).inset(by: -8))
+    }
+}
+
+/// "1 book", "12 books".
+func bookCount(_ count: Int) -> String { count == 1 ? "1 book" : "\(count) books" }

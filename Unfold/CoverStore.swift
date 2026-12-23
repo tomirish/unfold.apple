@@ -19,6 +19,13 @@ final class CoverStore {
         }.map(Self.image)
     }
 
+    /// An author's picture, to fill a square of this many pixels.
+    func photo(ofAuthor id: String, pixels: Int, client: ABSClient) async -> PlatformImage? {
+        await shelf.cover("author \(id)", pixels: pixels, file: nil) { width in
+            try await client.photo(ofAuthor: id, width: width)
+        }.map(Self.image)
+    }
+
     /// Forgets every cover, for signing out.
     func empty() { shelf.empty() }
 

@@ -409,6 +409,30 @@ struct BrowseModelTests {
         #expect(browse.finds.isEmpty)
     }
 
+    /// The screen says that nothing was found only once it was looked for.
+    @Test func aSearchUnderWayIsNoAnswer() async {
+        let (library, browse) = models()
+        await library.load()
+        await browse.settled()
+        browse.query = "nowhere"
+        #expect(browse.isLooking && browse.finds.isEmpty)
+        await browse.settled()
+        #expect(!browse.isLooking && browse.finds.isEmpty)
+        browse.query = " "
+        await browse.settled()
+        browse.query = ""
+        #expect(!browse.isLooking)
+    }
+
+    @Test func aListGoesOnWithItsFirstBookNotHeardOut() {
+        let list = BookList(kind: .playlist, id: "l", name: "L", books: [book("1", "A"), book("2", "B", isPlayable: false), book("3", "C"), book("4", "D")])
+        let done = place(0, finished: true)
+        #expect(list.next(in: [:])?.id == "1")
+        #expect(list.next(in: ["1": done, "3": place(9)])?.id == "3")
+        #expect(list.next(in: ["1": done, "3": done, "4": done])?.id == "1")
+        #expect(BookList(kind: .playlist, id: "l", name: "L", books: []).next(in: [:]) == nil)
+    }
+
     @Test func allBookmarksComeByBookTheNewestFirst() async {
         let (library, browse) = models()
         await library.load()
@@ -435,6 +459,48 @@ struct PlayABookmarkTests {
         await player.pause()
         await player.play(Bookmark(libraryItemId: "b2", time: 12, title: "There"))
         #expect(player.isPlaying && player.elapsed == 12)
+    }
+}
+
+/// What the Books page does each time it is drawn, on the screen's own thread.
+@MainActor
+struct BooksPageTests {
+    private let model = LibraryModel(api: FakeLibraryAPI(), defaults: UserDefaults(suiteName: "unfold-tests-\(UUID().uuidString)")!)
+
+    @Test(arguments: [(600, 0.03), (3000, 0.1)]) func aBigLibraryIsArrangedQuickly(count: Int, limit: Double) {
+        let books = (0..<count).map { book("\($0)", "The \($0 * 7919 % count) Lantern Makers", by: "Author \($0 * 31 % 700)") }
+        var longest = 0.0
+        for sort in BookSort.allCases {
+            for filter in ProgressFilter.allCases {
+                (model.sort, model.filter) = (sort, filter)
+                let began = clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID)
+                _ = model.arranged(books)
+                longest = max(longest, Double(clock_gettime_nsec_np(CLOCK_THREAD_CPUTIME_ID) - began) / 1e9)
+            }
+        }
+        #expect(longest < limit, "\(longest)")
+    }
+
+    /// Opened with no connection: the places of the downloads are on the device.
+    @Test func offlineTheDownloadsKnowTheirPlaces() async {
+        let server = FakeLibraryAPI()
+        server.fail("libraries", with: ABSError.offline)
+        let model = LibraryModel(api: server, defaults: UserDefaults(suiteName: "unfold-tests-\(UUID().uuidString)")!)
+        model.downloadedIDs = ["1", "2"]
+        model.placeHere = { $0 == "1" ? place(600) : nil }
+        await model.load()
+        #expect(model.leftText(for: book("1", "A")) == "50 min left" && model.progress["2"] == nil)
+        model.filter = .inProgress
+        #expect(model.arranged([book("1", "A"), book("2", "B")]).map(\.id) == ["1"])
+    }
+
+    /// The downloads that stand in for a library that can't load are filtered and sorted like it.
+    @Test func otherBooksAreArrangedTheSameWay() {
+        let books = [book("1", "Alpha", by: "Zoe"), book("2", "Beta", by: "Ada")]
+        model.sort = .author
+        #expect(model.arranged(books).map(\.id) == ["2", "1"])
+        model.filter = .inProgress
+        #expect(model.arranged(books).isEmpty)
     }
 }
 

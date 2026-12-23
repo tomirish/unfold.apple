@@ -1,22 +1,27 @@
 import SwiftUI
 import UnfoldKit
 
-/// Every book, with filter, sort and the library switcher. In a narrow window the list pushes the
-/// book; in a wide one, lying or upright, the two are side by side. The system's split view hides the
-/// list upright. The list is the same one in both, so folding keeps how far it was scrolled.
+/// The Library: a switch for its five pages, and what is opened from them. In a narrow window a page
+/// pushes the book; in a wide one, lying or upright, the two are side by side. The system's split view
+/// hides the pages upright.
 struct LibraryView: View {
-    @Environment(AppModel.self) private var app
     @Bindable var library: LibraryModel
+    let browse: BrowseModel
     let player: Player
     let client: ABSClient
-    @Binding var selection: String?
-    /// Room for the book beside the list.
+    @Bindable var navigation: Navigation
+    /// Room for the book beside the page.
     let isWide: Bool
     let openPlayer: () -> Void
 
-    /// The pushed book, in a narrow window.
-    private var path: Binding<[String]> {
-        Binding(get: { isWide ? [] : selection.map { [$0] } ?? [] }, set: { if !isWide { selection = $0.last } })
+    private var path: Binding<[LibraryStop]> {
+        Binding(get: { isWide ? [] : navigation.libraryPath }, set: { if !isWide { navigation.libraryPath = $0 } })
+    }
+
+    /// Beside the page: what stands on the first thing opened.
+    private var rest: Binding<[LibraryStop]> {
+        Binding(get: { Array(navigation.libraryPath.dropFirst()) },
+                set: { navigation.libraryPath = Array(navigation.libraryPath.prefix(1)) + $0 })
     }
 
     var body: some View {
@@ -24,18 +29,27 @@ struct LibraryView: View {
         GeometryReader { space in
             HStack(spacing: 0) {
                 NavigationStack(path: path) {
-                    list.navigationDestination(for: String.self) { page($0) }
+                    LibraryPages(tools: tools { navigation.libraryPath = [$0] }, navigation: navigation,
+                                 chosen: isWide ? navigation.libraryPath.first : nil)
+                        // The system keeps the room of the menu at the side free in every list, this one in the middle too.
+                        .ignoresSafeArea(isWide ? .container : [], edges: .trailing)
+                        .navigationDestination(for: LibraryStop.self) { page($0) }
                 }
-                .frame(width: isWide ? min(400, space.size.width * 0.45) : space.size.width)
+                .frame(width: isWide ? min(400, space.size.width / 2) : space.size.width)
                 if isWide {
                     Divider().ignoresSafeArea()
-                    NavigationStack {
-                        if let selection {
-                            page(selection)
-                        } else if !library.continueListening.isEmpty {
-                            ContinueShelf(library: library, player: player, client: client) { id in selection = id }
-                        } else {
-                            ContentUnavailableView("Choose a Book", systemImage: "book")
+                    if let first = navigation.libraryPath.first {
+                        NavigationStack(path: rest) {
+                            page(first).navigationDestination(for: LibraryStop.self) { page($0) }
+                        }
+                        .id(first)
+                    } else {
+                        NavigationStack {
+                            if !library.continueListening.isEmpty {
+                                ContinueShelf(library: library, player: player, client: client) { navigation.libraryPath = [.book($0)] }
+                            } else {
+                                ContentUnavailableView("Choose a Book", systemImage: "book")
+                            }
                         }
                     }
                 }
@@ -43,57 +57,12 @@ struct LibraryView: View {
         }
     }
 
-    private func page(_ bookID: String) -> some View {
-        BookView(bookID: bookID, player: player, client: client, openPlayer: openPlayer).id(bookID)
+    private func page(_ stop: LibraryStop) -> some View {
+        LibraryStopPage(stop: stop, tools: tools { navigation.libraryPath.append($0) }, openPlayer: openPlayer)
     }
 
-    private var list: some View {
-        List(selection: $selection) {
-            if let notice = LibraryNotice(app: app, library: library) { NoticeSection(notice: notice) }
-            Section(showsDownloads ? "Downloaded" : "All Books") {
-                ForEach(rows) { book in
-                    BookRow(book: book, detail: "\(book.author) · \(DurationText.length(book.duration))", client: client,
-                            downloaded: library.downloadedIDs.contains(book.id))
-                        .tag(book.id)
-                }
-            }
-        }
-        // The system keeps the room of the menu at the side free in every list, this one in the middle too.
-        .ignoresSafeArea(isWide ? .container : [], edges: .trailing)
-        .navigationTitle(library.current?.name ?? "Library")
-        .toolbarTitleMenu {
-            ForEach(library.libraries) { choice in
-                Button(choice.name) { Task { await library.choose(choice) } }
-            }
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu("Filter and Sort", systemImage: library.filter == .all ? "line.3.horizontal.decrease.circle"
-                                                                            : "line.3.horizontal.decrease.circle.fill") {
-                    Picker("Show", selection: $library.filter) {
-                        ForEach(ProgressFilter.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    Picker("Sort By", selection: $library.sort) {
-                        ForEach(BookSort.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                }
-            }
-        }
-        .overlay {
-            if library.shown.isEmpty, !library.books.isEmpty {
-                ContentUnavailableView("No \(library.filter.title) Books", systemImage: "line.3.horizontal.decrease.circle")
-            } else {
-                LibraryEmpty(library: library)
-            }
-        }
-        .refreshable { await library.load() }
-    }
-
-    /// When the library can't load, the books on the phone stand in for it.
-    private var showsDownloads: Bool { library.standsIn(for: app.downloads.downloaded) }
-
-    private var rows: [BookSummary] {
-        showsDownloads ? app.downloads.downloaded.map(\.summary) : library.shown
+    private func tools(_ open: @escaping (LibraryStop) -> Void) -> LibraryTools {
+        LibraryTools(library: library, browse: browse, player: player, client: client, open: open)
     }
 }
 
