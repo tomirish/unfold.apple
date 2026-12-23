@@ -163,6 +163,8 @@ public final class LibraryModel {
     private func show(_ failure: any Error) {
         if failure is CancellationError { return }
         error = failure as? ABSError ?? .server(0)
+        // The books on the device stand in then, with the places known here.
+        if books.isEmpty { for id in downloadedIDs where progress[id] == nil { recall(id) } }
     }
 
     public func choose(_ library: Library) async {

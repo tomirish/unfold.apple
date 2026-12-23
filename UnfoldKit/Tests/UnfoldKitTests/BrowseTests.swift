@@ -481,6 +481,19 @@ struct BooksPageTests {
         #expect(longest < limit, "\(longest)")
     }
 
+    /// Opened with no connection: the places of the downloads are on the device.
+    @Test func offlineTheDownloadsKnowTheirPlaces() async {
+        let server = FakeLibraryAPI()
+        server.fail("libraries", with: ABSError.offline)
+        let model = LibraryModel(api: server, defaults: UserDefaults(suiteName: "unfold-tests-\(UUID().uuidString)")!)
+        model.downloadedIDs = ["1", "2"]
+        model.placeHere = { $0 == "1" ? place(600) : nil }
+        await model.load()
+        #expect(model.leftText(for: book("1", "A")) == "50 min left" && model.progress["2"] == nil)
+        model.filter = .inProgress
+        #expect(model.arranged([book("1", "A"), book("2", "B")]).map(\.id) == ["1"])
+    }
+
     /// The downloads that stand in for a library that can't load are filtered and sorted like it.
     @Test func otherBooksAreArrangedTheSameWay() {
         let books = [book("1", "Alpha", by: "Zoe"), book("2", "Beta", by: "Ada")]
