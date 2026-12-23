@@ -103,12 +103,19 @@ struct PlayerRig {
     let api = FakePlaybackAPI()
     let engine = FakeAudioEngine()
     let clock = TestClock()
-    let speeds = BookSpeeds(defaults: UserDefaults(suiteName: "unfold-player-\(UUID().uuidString)")!)
+    let speeds: BookSpeeds
+    let sleep: SleepSettings
+
+    init() {
+        let defaults = UserDefaults(suiteName: "unfold-player-\(UUID().uuidString)")!
+        speeds = BookSpeeds(defaults: defaults)
+        sleep = SleepSettings(defaults: defaults)
+    }
 
     func player(engine other: FakeAudioEngine? = nil) -> Player {
         let clock = self.clock
         let playback = OfflinePlayback(remote: api, local: api, store: tempStore(), now: { clock.date })
-        return Player(api: playback, engine: other ?? engine, device: testDevice, syncEvery: 15, speeds: speeds,
+        return Player(api: playback, engine: other ?? engine, device: testDevice, syncEvery: 15, speeds: speeds, sleepSettings: sleep,
                       uptime: { clock.seconds }, now: { clock.date })
     }
 

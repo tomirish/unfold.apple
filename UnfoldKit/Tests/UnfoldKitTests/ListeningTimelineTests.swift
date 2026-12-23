@@ -300,6 +300,8 @@ final class Phone {
     private var playback: OfflinePlayback
     private var user: String
     private let device: DeviceInfo
+    /// What Unfold keeps in the settings outlives it too.
+    private let defaults = UserDefaults(suiteName: "unfold-timeline-\(UUID().uuidString)")!
 
     init(_ server: FakeServer, _ clock: TestClock, user: String = "u1", name: String = "phone") {
         self.server = server
@@ -307,16 +309,16 @@ final class Phone {
         self.user = user
         device = DeviceInfo(deviceId: name, clientVersion: "0.1.0", model: "iPhone")
         store.claim(for: user)
-        (engine, playback, player) = Self.open(server, clock, store, user, device)
+        (engine, playback, player) = Self.open(server, clock, store, user, device, defaults)
     }
 
     private static func open(_ server: FakeServer, _ clock: TestClock, _ store: DownloadStore, _ user: String,
-                             _ device: DeviceInfo) -> (FakeAudioEngine, OfflinePlayback, Player) {
+                             _ device: DeviceInfo, _ defaults: UserDefaults) -> (FakeAudioEngine, OfflinePlayback, Player) {
         let api = FakeConnection(server: server, user: user)
         let engine = FakeAudioEngine()
         let playback = OfflinePlayback(remote: api, local: api, store: store, patience: StoryPatience(), now: { clock.date })
         let player = Player(api: playback, engine: engine, device: device,
-                            speeds: BookSpeeds(defaults: UserDefaults(suiteName: "unfold-timeline-\(UUID().uuidString)")!),
+                            speeds: BookSpeeds(defaults: defaults), sleepSettings: SleepSettings(defaults: defaults),
                             uptime: { clock.seconds }, now: { clock.date })
         return (engine, playback, player)
     }
@@ -327,7 +329,7 @@ final class Phone {
             self.user = user
             store.claim(for: user)
         }
-        (engine, playback, player) = Self.open(server, clock, store, self.user, device)
+        (engine, playback, player) = Self.open(server, clock, store, self.user, device, defaults)
         await playback.sendPending()
     }
 
