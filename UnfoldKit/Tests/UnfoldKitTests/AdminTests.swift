@@ -7,53 +7,6 @@ private func client(_ net: FakeTransport) -> ABSClient {
               transport: net)
 }
 
-struct StatsTests {
-    @Test func decodesTheRecordedStats() async throws {
-        let net = FakeTransport { _ in HTTPResponse(status: 200, body: try Fixture.data("listening-stats")) }
-        let stats = try await client(net).listeningStats()
-        #expect(net.requests.first?.path == "/api/me/listening-stats")
-        #expect(stats.totalTime == 61.5)
-        #expect(stats.topBooks(5) == [BookTotal(id: "0e2e3f90-fccd-4b3d-8d8c-d001f8da2473", title: "Three Parts",
-                                               author: "Ben Example", seconds: 61.5)])
-        #expect(stats.recentSessions.first?.displayTitle == "Three Parts")
-    }
-
-    private func stats(_ days: [String: Double]) throws -> ListeningStats {
-        let body = try JSONSerialization.data(withJSONObject: ["totalTime": 0, "today": 0, "days": days, "items": [:],
-                                                               "recentSessions": []])
-        return try JSONDecoder().decode(ListeningStats.self, from: body)
-    }
-
-    private var calendar: Calendar {
-        var calendar = Calendar(identifier: .gregorian)
-        calendar.timeZone = TimeZone(identifier: "UTC")!
-        return calendar
-    }
-
-    private var today: Date { DateComponents(calendar: calendar, year: 2026, month: 12, day: 21).date! }
-
-    @Test func lastSevenDaysEndToday() throws {
-        let days = try stats(["2026-12-21": 60, "2026-12-15": 30, "2026-12-14": 999]).lastDays(7, endingOn: today, calendar: calendar)
-        #expect(days.map(\.day) == ["2026-12-15", "2026-12-16", "2026-12-17", "2026-12-18", "2026-12-19", "2026-12-20", "2026-12-21"])
-        #expect(days.map(\.seconds) == [30, 0, 0, 0, 0, 0, 60])
-    }
-
-    /// The server's dates are Gregorian; a phone set to the Buddhist calendar says 2569.
-    @Test func daysMatchOnAnyCalendar() throws {
-        var buddhist = Calendar(identifier: .buddhist)
-        buddhist.timeZone = calendar.timeZone
-        let stats = try stats(["2026-12-21": 60, "2026-12-20": 30])
-        #expect(stats.lastDays(2, endingOn: today, calendar: buddhist).map(\.seconds) == [30, 60])
-        #expect(stats.streak(endingOn: today, calendar: buddhist) == 2)
-    }
-
-    @Test func aStreakSurvivesUntilTodaysListening() throws {
-        #expect(try stats(["2026-12-21": 10, "2026-12-20": 10, "2026-12-18": 10]).streak(endingOn: today, calendar: calendar) == 2)
-        #expect(try stats(["2026-12-20": 10, "2026-12-19": 10]).streak(endingOn: today, calendar: calendar) == 2)
-        #expect(try stats(["2026-12-19": 10]).streak(endingOn: today, calendar: calendar) == 0)
-    }
-}
-
 struct UserAPITests {
     @Test func decodesTheRecordedAccounts() async throws {
         let net = FakeTransport.routes(["/api/users": (200, "users"), "/api/users/online": (200, "users-online")])

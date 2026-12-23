@@ -61,7 +61,7 @@ struct MacLibraryView: View {
     @ViewBuilder private var content: some View {
         switch section ?? .all {
         case .stats:
-            NavigationStack { StatsView(api: client) }
+            NavigationStack { StatsView(client: client, library: library) }
         case .users:
             NavigationStack { UsersView(model: UsersModel(api: client, myID: app.credentials?.userID ?? "")) }
         case .continueListening, .all, .downloaded:

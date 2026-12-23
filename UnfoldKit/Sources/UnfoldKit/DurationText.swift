@@ -1,10 +1,33 @@
 /// How lengths and time left read on screen: "16 h 10 min", "45 min", "3 h 12 min left".
 public enum DurationText {
     public static func length(_ seconds: Double) -> String {
+        let (h, m) = parts(seconds)
+        return h == 0 ? "\(m) min" : "\(h) h \(m) min"
+    }
+
+    /// Whole hours and minutes. Any listening at all is at least a minute.
+    public static func parts(_ seconds: Double) -> (hours: Int, minutes: Int) {
         let minutes = Int((max(0, seconds) / 60).rounded())
-        let h = minutes / 60, m = minutes % 60
-        if h == 0 { return "\(minutes == 0 && seconds > 0 ? 1 : m) min" }
-        return "\(h) h \(m) min"
+        return minutes == 0 && seconds > 0 ? (0, 1) : (minutes / 60, minutes % 60)
+    }
+
+    /// A plain time as a person would name it: "2 h", "90 min", "45 min".
+    static func plain(_ seconds: Double) -> String {
+        let (h, m) = parts(seconds)
+        return h > 0 && m == 0 ? "\(h) h" : "\(h * 60 + m) min"
+    }
+
+    /// For tight places: "4 h 31 m", "42 min".
+    public static func short(_ seconds: Double) -> String {
+        let (h, m) = parts(seconds)
+        return h > 0 && m > 0 ? "\(h) h \(m) m" : plain(seconds)
+    }
+
+    /// For VoiceOver: "18 hours, 4 minutes".
+    public static func spoken(_ seconds: Double) -> String {
+        let (h, m) = parts(seconds)
+        let hours = h == 1 ? "1 hour" : "\(h) hours", minutes = m == 1 ? "1 minute" : "\(m) minutes"
+        return h == 0 ? minutes : m == 0 ? hours : "\(hours), \(minutes)"
     }
 
     public static func left(duration: Double, progress: MediaProgress?) -> String {

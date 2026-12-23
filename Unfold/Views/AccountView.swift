@@ -15,9 +15,9 @@ struct AccountView: View {
                         LabeledContent("Audiobookshelf", value: version)
                     }
                 }
-                if let client = app.client {
+                if let client = app.client, let library = app.library {
                     Section {
-                        NavigationLink("Listening Stats") { StatsView(api: client) }
+                        NavigationLink("Listening Stats") { StatsView(client: client, library: library) }
                         if app.credentials?.isAdmin == true, let me = app.credentials?.userID {
                             NavigationLink("Users") { UsersView(model: UsersModel(api: client, myID: me)) }
                         }
