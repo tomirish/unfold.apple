@@ -98,6 +98,8 @@ public final class Player {
     @ObservationIgnored public var onOpen: ((String) -> Void)?
     /// Asked at the end of a book which one plays next, if any, with the sleep timer as it stands.
     @ObservationIgnored public var nextBook: ((SleepTimer) -> String?)?
+    /// Told when a book was heard to its end and the server was tried with it.
+    @ObservationIgnored public var onEnded: (() -> Void)?
     /// A book ended and the next one is being opened. The lock screen and the car hold on meanwhile.
     public private(set) var isMovingOn = false
 
@@ -482,6 +484,7 @@ public final class Player {
                 moved = true
                 if let next { await moveOn(to: next) } else { await end(reachedEnd: true) }
                 await api.closed()
+                onEnded?()
             } else {
                 // The place stays, and playing again opens the file anew.
                 engine.pause()

@@ -43,7 +43,8 @@ CarPlay Audio on.
   Nor for an MP3 smaller than its first frame says: the player goes on in silence to that length.
 - Redirects are followed only for a GET on the same scheme, host and port (`URLSessionTransport`).
 - App Store Connect refuses an upload that calls a "required reason" API missing from
-  `Unfold/PrivacyInfo.xcprivacy` (UserDefaults and `systemUptime` are declared): add a new one there.
+  `Unfold/PrivacyInfo.xcprivacy` (UserDefaults, `systemUptime` and disk
+  space are declared): add a new one there.
 - The widgets' buttons are `AudioPlaybackIntent`s, which the system runs in the app, launched with no
   window if need be. `PlaybackIntents.swift` is in both targets; `WidgetActions` is each target's own.
   `WidgetBridge` writes the file they read. A field added there leaves the app: a test lists them.

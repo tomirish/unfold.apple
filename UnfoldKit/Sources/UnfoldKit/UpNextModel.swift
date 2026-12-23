@@ -28,6 +28,9 @@ public final class UpNextModel {
 
     /// The book loaded in the player, or the last one that was.
     @ObservationIgnored public private(set) var playing: String?
+    /// The book in the player now, set by the app. Its audio must stay.
+    @ObservationIgnored public var loadedBook: (() -> String?)?
+    var loaded: String? { loadedBook?() }
 
     private let api: any UpNextAPI
     private let library: LibraryModel
@@ -306,7 +309,7 @@ public final class UpNextModel {
     // MARK: The series
 
     /// The book the list follows on: the one loaded, else the one heard last.
-    private var current: String? { playing ?? heardLast { _ in true }?.id ?? saved.current }
+    var current: String? { playing ?? heardLast { _ in true }?.id ?? saved.current }
 
     private func heardLast(where fits: (BookSummary) -> Bool) -> (id: String, at: Double)? {
         library.books.compactMap { book -> (id: String, at: Double)? in

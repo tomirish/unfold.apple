@@ -1,0 +1,460 @@
+import Foundation
+import Testing
+@testable import UnfoldKit
+
+/// A phone whose books up next come down by themselves. The files arrive when the test says so.
+@MainActor
+final class DownloadingPhone {
+    let clock = TestClock()
+    let server: FakeServer
+    let shelves: FakeShelves
+    let here: ListeningPhone
+    let fetcher = FakeFileFetcher()
+    let defaults = UserDefaults(suiteName: "unfold-ahead-\(UUID().uuidString)")!
+    let net: FakeTransport
+    let rights = Rights()
+    private(set) var downloads: DownloadsModel
+    private(set) var ahead: AheadDownloads!
+    var room: Int64 = 100_000_000_000
+    var store: DownloadStore { here.phone.store }
+
+    final class Rights: @unchecked Sendable {
+        var mayDownload = true
+        /// Books the server has no page for.
+        var lost: Set<String> = []
+    }
+
+    /// Five books of a series, ten minutes and 1 GB each, and a book outside it.
+    init(_ setting: DownloadsAhead = .two) {
+        server = FakeServer(clock)
+        shelves = FakeShelves(server)
+        here = ListeningPhone(shelves, server, clock)
+        let rights = rights, server = server
+        net = FakeTransport { request in
+            guard server.signal else { throw ABSError.offline }
+            if request.path == "/api/me" {
+                return HTTPResponse(status: 200, body: Data(#"{"permissions":{"download":\#(rights.mayDownload)}}"#.utf8))
+            }
+            let id = request.url?.lastPathComponent ?? ""
+            if rights.lost.contains(id) || request.path.hasSuffix("/cover") { return HTTPResponse(status: 404, body: Data()) }
+            let progress = server.row(id).map { #","userMediaProgress":{"currentTime":\#($0.time),"isFinished":\#($0.isFinished)}"# } ?? ""
+            let tracks = server.tracks(of: id).map {
+                #"{"index":\#($0.index),"duration":\#($0.duration),"mimeType":"audio/mpeg","contentUrl":"/api/items/\#(id)/file/\#($0.index)"}"#
+            }.joined(separator: ",")
+            return HTTPResponse(status: 200, body: Data(#"{"id":"\#(id)","media":{"metadata":{"title":"\#(id)"},"duration":600,"size":1000000000,"tracks":[\#(tracks)]}\#(progress)}"#.utf8))
+        }
+        downloads = DownloadsModel(store: here.phone.store, fetcher: fetcher, retryAfter: .zero)
+        defaults.set(setting.rawValue, forKey: AheadDownloads.aheadKey)
+        for number in 1...6 { shelves.addBook("s\(number)", series: [("saga", "\(number)")], tracks: [600]) }
+        for id in ["p1", "p2"] { shelves.addBook(id, tracks: [600]) }
+        connect()
+    }
+
+    private var client: ABSClient {
+        ABSClient(server: Sample.server, keeper: TokenKeeper(store: InMemorySecretStore(Sample.credentials()), transport: net), transport: net)
+    }
+
+    private func connect() {
+        let ahead = AheadDownloads(upNext: here.upNext, library: here.library, downloads: downloads, store: store, client: client,
+                                   defaults: defaults, room: { [unowned self] in room })
+        self.ahead = ahead
+        let phone = here.phone, upNext = here.upNext, library = here.library
+        upNext.onChange = { _ in ahead.check() }
+        upNext.loadedBook = { phone.player.session?.libraryItemId }
+        phone.player.onPlace = {
+            library.note($0)
+            ahead.heard()
+        }
+        phone.player.onEnded = { ahead.check() }
+    }
+
+    func relaunch() async {
+        await here.relaunch()
+        downloads = DownloadsModel(store: store, fetcher: fetcher, retryAfter: .zero)
+        connect()
+        await downloads.resume(with: client)
+        await load()
+    }
+
+    func load() async {
+        await here.load()
+        ahead.check()
+        await ahead.settled()
+    }
+
+    /// Plays a book and hears so many seconds of it.
+    func play(_ id: String, for seconds: Int = 310) async {
+        await here.play(id)
+        await here.phone.hear(seconds)
+        await here.player.pause()
+        await ahead.settled()
+    }
+
+    func arrive(_ id: String) async throws {
+        for file in try #require(store.plan(id)).files {
+            try Data("audio".utf8).write(to: store.fileURL(for: id, name: file.name))
+            downloads.fileFinished(bookID: id, fileName: file.name)
+        }
+        await ahead.settled()
+    }
+
+    func download(_ id: String) async throws {
+        await downloads.download(try await client.book(id), client: client)
+        await ahead.settled()
+    }
+
+    func end() async {
+        await here.player.resume()
+        await here.hearTheEnd()
+        await here.phone.callsEnd()
+        ahead.check()
+        await ahead.settled()
+    }
+
+    /// The books on their way, in the order they were asked for.
+    var coming: [String] { downloads.coming.map(\.id).filter { if case .downloading = downloads.state(of: $0) { true } else { false } } }
+    var there: Set<String> { Set(downloads.downloaded.map(\.id)) }
+}
+
+@MainActor
+struct AheadDownloadTests {
+    @Test func theNextTwoComeAndAreToppedUp() async throws {
+        let phone = DownloadingPhone()
+        #expect(phone.ahead.ahead == .two && !phone.ahead.usesMobileData && phone.ahead.removesFinished)
+        await phone.load()
+        await phone.play("s2")
+        // The later ones only, in order.
+        #expect(phone.coming == ["s3", "s4"])
+        try await phone.arrive("s3")
+        try await phone.arrive("s4")
+        #expect(phone.coming.isEmpty && phone.there == ["s3", "s4"])
+        await phone.end()
+        #expect(phone.here.playing == "s3")
+        await phone.here.phone.hear(310)
+        await phone.ahead.settled()
+        #expect(phone.coming == ["s5"])
+    }
+
+    @Test(arguments: [(DownloadsAhead.off, 0), (.one, 1), (.three, 3), (.five, 4), (.all, 4)])
+    func asManyComeAsAskedFor(setting: DownloadsAhead, count: Int) async {
+        let phone = DownloadingPhone(setting)
+        await phone.load()
+        await phone.play("s2")
+        #expect(phone.coming == Array(["s3", "s4", "s5", "s6"].prefix(count)))
+    }
+
+    @Test func aBookTriedForTwoMinutesChangesNothing() async throws {
+        let phone = DownloadingPhone(.all)
+        for number in 1...3 { phone.shelves.addBook("t\(number)", series: [("other", "\(number)")], tracks: [6000]) }
+        await phone.load()
+        await phone.play("s4")
+        #expect(phone.coming == ["s5", "s6"])
+        try await phone.arrive("s5")
+        await phone.play("t1", for: 120)
+        #expect(phone.here.list == ["t2", "t3"] && phone.coming == ["s6"])
+        // Five minutes in, it is what the listener is hearing. What is here already stays.
+        await phone.here.player.resume()
+        await phone.here.phone.hear(200)
+        await phone.ahead.settled()
+        #expect(phone.coming == ["t2", "t3"] && phone.there == ["s5"])
+    }
+
+    @Test func finishedBooksDoNotCome() async {
+        let phone = DownloadingPhone()
+        phone.server.set(600, in: "s3", finished: true)
+        await phone.load()
+        await phone.play("s2")
+        #expect(phone.coming == ["s4", "s5"])
+    }
+
+    @Test func picksComeFirstAndAChangedListIsFollowed() async {
+        let phone = DownloadingPhone()
+        await phone.load()
+        await phone.play("s1")
+        await phone.here.upNext.add(["p1"])
+        await phone.ahead.settled()
+        // The pick is next now. One that lies beyond the two and hasn't begun gives way.
+        #expect(phone.coming == ["s2", "p1"])
+        phone.downloads.fileProgress(bookID: "s2", fileName: "track-1.mp3", fraction: 0.5)
+        await phone.here.upNext.add(["p2"])
+        await phone.ahead.settled()
+        #expect(phone.coming == ["s2", "p1", "p2"])
+        await phone.here.upNext.remove(["p2"])
+        await phone.ahead.settled()
+        #expect(phone.coming == ["s2", "p1"])
+    }
+
+    // MARK: Settings changed while books come down
+
+    @Test func fromAllToTwoStopsWhatHasNotBegun() async throws {
+        let phone = DownloadingPhone(.all)
+        await phone.load()
+        await phone.play("s1")
+        #expect(phone.coming == ["s2", "s3", "s4", "s5", "s6"])
+        try await phone.arrive("s6")
+        phone.downloads.fileProgress(bookID: "s2", fileName: "track-1.mp3", fraction: 0.4)
+        phone.downloads.fileProgress(bookID: "s4", fileName: "track-1.mp3", fraction: 0.1)
+        phone.ahead.ahead = .two
+        await phone.ahead.settled()
+        #expect(phone.coming == ["s2", "s3", "s4"] && phone.there == ["s6"])
+        #expect(await phone.fetcher.cancelled == ["s5"])
+        // Stopped here and not by the listener, so it comes again when asked for.
+        phone.ahead.ahead = .all
+        await phone.ahead.settled()
+        #expect(phone.coming == ["s2", "s3", "s4", "s5"])
+        phone.ahead.ahead = .off
+        await phone.ahead.settled()
+        #expect(phone.coming.isEmpty && phone.there == ["s6"])
+    }
+
+    @Test func offLeavesTheListenersOwnDownloads() async throws {
+        let phone = DownloadingPhone()
+        await phone.load()
+        await phone.play("s1")
+        try await phone.download("s6")
+        try await phone.download("s3")
+        phone.ahead.ahead = .off
+        await phone.ahead.settled()
+        #expect(phone.coming == ["s6", "s3"] || phone.coming == ["s3", "s6"])
+    }
+
+    @Test func mobileDataIsAskedForEachDownload() async throws {
+        let phone = DownloadingPhone()
+        await phone.load()
+        await phone.play("s1")
+        try await phone.download("p1")
+        #expect(await phone.fetcher.started.map(\.network) == [.notMobile, .notMobile, .any])
+        // Switched while two are on their way: those are asked for anew, the listener's own is not.
+        phone.ahead.usesMobileData = true
+        await phone.ahead.settled()
+        #expect(await phone.fetcher.started.dropFirst(3).map(\.network) == [.notLowData, .notLowData])
+        phone.ahead.usesMobileData = false
+        await phone.ahead.settled()
+        #expect(await phone.fetcher.started.dropFirst(5).map(\.network) == [.notMobile, .notMobile])
+        #expect(await phone.fetcher.cancelled.contains("p1") == false && phone.coming.count == 3)
+        // The same after Unfold was closed.
+        await phone.relaunch()
+        #expect(await Set(phone.fetcher.started.dropFirst(7).map { "\($0.bookID) \($0.network)" }) == ["s2 notMobile", "s3 notMobile", "p1 any"])
+    }
+
+    // MARK: Room, rights and failures
+
+    @Test func aBookThatDoesNotFitWaitsForRoom() async throws {
+        let phone = DownloadingPhone(.all)
+        // Room for two books beyond what is always left.
+        phone.room = AheadDownloads.roomToLeave + 2_500_000_000
+        await phone.load()
+        await phone.play("s1")
+        #expect(phone.coming == ["s2", "s3"] && phone.ahead.needsRoom)
+        phone.room += 1_000_000_000
+        phone.ahead.check()
+        await phone.ahead.settled()
+        #expect(phone.coming == ["s2", "s3", "s4"] && phone.ahead.needsRoom)
+        phone.room += 10_000_000_000
+        phone.ahead.check()
+        await phone.ahead.settled()
+        #expect(phone.coming.count == 5 && !phone.ahead.needsRoom)
+    }
+
+    @Test func anAccountThatMayNotDownloadIsNotTried() async {
+        let phone = DownloadingPhone()
+        phone.rights.mayDownload = false
+        await phone.load()
+        await phone.play("s1")
+        #expect(phone.coming.isEmpty && phone.ahead.isNotAllowed)
+        #expect(await phone.fetcher.started.isEmpty)
+        phone.rights.mayDownload = true
+        await phone.load()
+        #expect(phone.coming == ["s2", "s3"] && !phone.ahead.isNotAllowed)
+    }
+
+    @Test func oneThatFailsDoesNotHoldUpTheNext() async {
+        let phone = DownloadingPhone(.three)
+        phone.rights.lost = ["s2"]
+        await phone.load()
+        await phone.play("s1")
+        #expect(phone.coming == ["s3", "s4"])
+        await phone.downloads.fileFailed(bookID: "s3", fileName: "track-1.mp3", problem: .server(404))
+        await phone.ahead.settled()
+        #expect(phone.coming == ["s4"] && phone.downloads.state(of: "s3") != .none)
+        phone.ahead.ahead = .five
+        await phone.ahead.settled()
+        #expect(phone.coming == ["s4", "s5", "s6"])
+    }
+
+    @Test func aLongListIsHandedOverInParts() async throws {
+        let phone = DownloadingPhone(.all)
+        for number in 2...4 { phone.shelves.addBook("s\(number)", series: [("saga", "\(number)")], tracks: Array(repeating: 10, count: 60)) }
+        await phone.load()
+        await phone.play("s1")
+        #expect(phone.coming == ["s2", "s3"])
+        try await phone.arrive("s2")
+        #expect(phone.coming == ["s3", "s4"])
+    }
+
+    @Test func withNoConnectionItWaitsAndGoesOnLater() async {
+        let phone = DownloadingPhone()
+        await phone.load()
+        await phone.here.play("s1")
+        phone.server.signal = false
+        await phone.here.phone.hear(310)
+        await phone.ahead.settled()
+        #expect(phone.coming.isEmpty)
+        phone.server.signal = true
+        phone.ahead.check()
+        await phone.ahead.settled()
+        #expect(phone.coming == ["s2", "s3"])
+    }
+
+    // MARK: Taken back, closed, signed out
+
+    @Test func whatTheListenerTakesBackDoesNotComeAgain() async throws {
+        let phone = DownloadingPhone()
+        await phone.load()
+        await phone.play("s1")
+        await phone.downloads.cancel("s2")
+        await phone.ahead.settled()
+        try await phone.arrive("s3")
+        phone.downloads.delete("s3")
+        await phone.ahead.settled()
+        await phone.relaunch()
+        #expect(phone.coming.isEmpty && phone.there.isEmpty)
+        // Until asked for again.
+        try await phone.download("s3")
+        #expect(phone.coming == ["s3"])
+    }
+
+    @Test func aClosedUnfoldTakesUpWhatCameMeanwhile() async throws {
+        let phone = DownloadingPhone()
+        await phone.load()
+        await phone.play("s1")
+        for file in try #require(phone.store.plan("s2")).files { try Data("audio".utf8).write(to: phone.store.fileURL(for: "s2", name: file.name)) }
+        await phone.relaunch()
+        #expect(phone.there == ["s2"] && phone.coming == ["s3"])
+        // Still one of its own, so a smaller number stops it.
+        phone.ahead.ahead = .one
+        await phone.ahead.settled()
+        #expect(phone.coming.isEmpty)
+    }
+
+    @Test func signingOutEndsIt() async {
+        let phone = DownloadingPhone()
+        await phone.load()
+        await phone.play("s1")
+        phone.ahead.stop()
+        await phone.downloads.cancelAll()
+        phone.ahead.check()
+        await phone.ahead.settled()
+        #expect(phone.coming.isEmpty)
+        // The same person again: it goes on, as nothing was taken back.
+        await phone.relaunch()
+        #expect(phone.coming == ["s2", "s3"])
+        phone.ahead.stop()
+        await phone.downloads.cancelAll()
+        phone.store.claim(for: "u2")
+        phone.ahead.ahead = .all
+        phone.ahead.check()
+        await phone.ahead.settled()
+        #expect(phone.coming.isEmpty && !FileManager.default.fileExists(atPath: phone.store.root.appending(path: "ahead.json").path(percentEncoded: false)))
+    }
+
+    // MARK: Finished books
+
+    @Test func aFinishedBookLeavesOnceTheServerHasIt() async throws {
+        let phone = DownloadingPhone(.one)
+        await phone.load()
+        try await phone.download("s1")
+        try await phone.arrive("s1")
+        await phone.play("s1")
+        #expect(phone.there == ["s1"])
+        try await phone.arrive("s2")
+        phone.server.signal = false
+        await phone.end()
+        // Heard with no connection: the server doesn't have it, so the book stays.
+        #expect(phone.here.playing == "s2" && phone.there == ["s1", "s2"])
+        phone.server.signal = true
+        await phone.here.phone.comesToTheFront()
+        await phone.load()
+        #expect(phone.server.row("s1")?.isFinished == true && phone.there == ["s2"])
+    }
+
+    @Test func theBookInThePlayerStays() async throws {
+        let phone = DownloadingPhone(.off)
+        await phone.load()
+        try await phone.download("s1")
+        try await phone.arrive("s1")
+        await phone.play("s1", for: 20)
+        // Marked finished somewhere else.
+        phone.server.set(600, in: "s1", finished: true)
+        await phone.load()
+        #expect(phone.there == ["s1"])
+        await phone.here.player.stop()
+        await phone.load()
+        #expect(phone.there.isEmpty)
+    }
+
+    /// Finished on the server, and then heard again with no connection: that is on this device alone.
+    @Test func aBookWithListeningNotYetSentStays() async throws {
+        let phone = DownloadingPhone(.off)
+        await phone.load()
+        try await phone.download("s1")
+        try await phone.arrive("s1")
+        phone.server.set(600, in: "s1", finished: true)
+        await phone.here.library.load()
+        phone.server.signal = false
+        await phone.play("s1", for: 60)
+        await phone.here.player.stop()
+        phone.ahead.check()
+        await phone.ahead.settled()
+        #expect(phone.there == ["s1"])
+    }
+
+    @Test func booksFinishedBeforeItWasTurnedOnStay() async throws {
+        let phone = DownloadingPhone(.off)
+        phone.ahead.removesFinished = false
+        await phone.load()
+        for id in ["s1", "s2", "p1"] {
+            try await phone.download(id)
+            try await phone.arrive(id)
+        }
+        for id in ["s1", "s2"] { phone.server.set(600, in: id, finished: true) }
+        await phone.load()
+        #expect(phone.there == ["s1", "s2", "p1"])
+        phone.ahead.removesFinished = true
+        await phone.ahead.settled()
+        await phone.relaunch()
+        #expect(phone.there == ["s1", "s2", "p1"])
+        // From then on, one finished goes, and one of the old ones too when it is heard once more.
+        phone.server.set(600, in: "p1", finished: true)
+        await phone.load()
+        #expect(phone.there == ["s1", "s2"])
+        await phone.play("s1", for: 60)
+        await phone.load()
+        await phone.end()
+        await phone.here.player.stop()
+        await phone.load()
+        #expect(phone.there == ["s2"])
+    }
+
+    @Test func aFinishedBookDownloadedAgainStays() async throws {
+        let phone = DownloadingPhone(.off)
+        phone.server.set(600, in: "p1", finished: true)
+        await phone.load()
+        try await phone.download("p1")
+        try await phone.arrive("p1")
+        await phone.load()
+        #expect(phone.there == ["p1"])
+    }
+
+    @Test func aFinishedPickComesAndStaysUntilHeard() async throws {
+        let phone = DownloadingPhone(.one)
+        phone.server.set(600, in: "p1", finished: true)
+        await phone.load()
+        await phone.play("s1")
+        await phone.here.upNext.add(["p1"])
+        await phone.ahead.settled()
+        try await phone.arrive("p1")
+        await phone.load()
+        #expect(phone.there.contains("p1"))
+    }
+}

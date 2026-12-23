@@ -30,7 +30,7 @@ final class FakeShelves: UpNextAPI, LibraryAPI, @unchecked Sendable {
     func addBook(_ id: String, series: [(String, String?)] = [], library: String = "a", tracks: [Double] = [100], isPlayable: Bool = true) {
         lock.withLock {
             server.addBook(id, tracks: tracks)
-            let book = UpNextBook(id: id, title: "Title \(id)", author: "Ben Example", duration: tracks.reduce(0, +), size: 1000,
+            let book = UpNextBook(id: id, title: "Title \(id)", author: "Ben Example", duration: tracks.reduce(0, +), size: 1_000_000_000,
                                   seriesName: series.map(\.0).joined(separator: ", "), isPlayable: isPlayable)
             catalogue.removeAll { $0.book.id == id }
             catalogue.append((book, library, series))
@@ -464,6 +464,18 @@ struct UpNextTests {
         await here.player.pause()
         await ending.value
         #expect(here.playing == nil && !here.player.isPlaying && !here.player.isMovingOn)
+    }
+
+    @Test func aBookTappedAsOneEndsIsTheOneThatPlays() async {
+        await here.load()
+        await here.play("s1")
+        here.player.seek(to: 99)
+        let ending = Task { await here.player.handle(.trackEnded(0)) }
+        while !here.player.isMovingOn { await Task.yield() }
+        await here.player.play("p1")
+        await ending.value
+        #expect(here.playing == "p1" && here.player.isPlaying && server.playsOpened == ["s1", "p1"])
+        #expect(server.row("s1")?.isFinished == true)
     }
 
     @Test func aBookFinishedOnAnotherDeviceIsPassedOver() async {

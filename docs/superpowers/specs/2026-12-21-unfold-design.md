@@ -63,3 +63,21 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
   from its start.
 - **No connection:** the last list is kept on the device. The next book plays if it is downloaded;
   if not, playing stops there rather than skip a book. Adding and reordering need the server.
+
+## Downloads that keep up with Up Next
+
+- **Settings:** how many books ahead come by themselves (Off, 1, 2, 3, 5, All; 2 at first), whether
+  they may use mobile data (no at first), and whether finished books leave the device (yes at first).
+  Low Data Mode always holds these downloads back. A download someone asks for uses any connection.
+- **When:** once five minutes of a book, or half of a short one, are behind the listener. Until then
+  nothing comes and nothing is stopped. After that, what came for a series left behind is stopped;
+  whole books stay.
+- **How:** in reading order, up to 100 files at a time, since a transfer begun while Unfold is in the
+  background may wait for Wi-Fi and power. So several books can arrive at once.
+- **Room:** 5 GB always stay free, for photos and a system update, by the system's figure for important
+  use and with what is still to come of other books counted in.
+- **Fewer or Off:** fewer stops what has not begun to arrive; Off stops all that came by itself. A
+  download taken back doesn't come again until it is asked for.
+- **Finished books:** they go once the server has the finish and all listening, however they were
+  downloaded. Not the book in the player, one up next, one finished before the setting was turned on,
+  or one downloaded again after it was finished.

@@ -125,6 +125,8 @@ struct ListeningStore: Sendable {
 
     func serverPlace(of bookID: String) -> KnownPlace? { places()[bookID] }
 
+    func serverPlaces() -> [String: KnownPlace] { places() }
+
     /// Keeps the places the server has, unless a newer one is already here.
     func note(_ new: [String: KnownPlace]) {
         Self.lock.withLock {

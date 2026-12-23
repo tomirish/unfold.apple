@@ -38,6 +38,8 @@ final class BackgroundDownloader: NSObject, FileFetcher, URLSessionDownloadDeleg
         for job in jobs where !coming.contains(DownloadFile(bookID: job.bookID, fileName: job.fileName)) {
             var request = URLRequest(url: job.url)
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+            request.allowsExpensiveNetworkAccess = job.network != .notMobile
+            request.allowsConstrainedNetworkAccess = job.network == .any
             let task = session.downloadTask(with: request)
             task.taskDescription = "\(job.bookID)|\(job.fileName)"
             task.resume()

@@ -15,6 +15,8 @@ public struct DownloadedBook: Codable, Sendable, Equatable, Identifiable {
     public let chapters: [Chapter]
     public let files: [File]
     public var downloadedAt: Date
+    /// What the server said its audio takes, in bytes. Older downloads don't have it.
+    public var size: Int64?
 
     /// How the library shows it when the server can't be reached.
     public var summary: BookSummary {
@@ -176,6 +178,17 @@ public struct DownloadJob: Sendable, Equatable {
     public let bookID: String
     public let url: URL
     public let fileName: String
+    public var network = DownloadNetwork.any
+}
+
+/// Which connections a download may use.
+public enum DownloadNetwork: Sendable {
+    /// Any there is, for a download the person asked for.
+    case any
+    /// Mobile data too, but nothing in Low Data Mode.
+    case notLowData
+    /// Neither mobile data and personal hotspots, nor anything in Low Data Mode.
+    case notMobile
 }
 
 /// One file of one book.
@@ -301,6 +314,15 @@ public enum DownloadState: Equatable, Sendable {
 public final class DownloadsModel {
     public private(set) var states: [String: DownloadState] = [:]
     public private(set) var downloaded: [DownloadedBook] = []
+    /// The downloads under way or given up, in the order they were asked for.
+    public var coming: [DownloadedBook] { underway.values.map(\.plan).sorted { $0.downloadedAt < $1.downloadedAt } }
+
+    /// Set by `AheadDownloads`: which connections a book may use, and what to do when the person asks
+    /// for a book, takes one back, or a download ends either way.
+    @ObservationIgnored var network: ((String) -> DownloadNetwork)?
+    @ObservationIgnored var onAsked: ((String) -> Void)?
+    @ObservationIgnored var onTakenBack: ((String) -> Void)?
+    @ObservationIgnored var onSettled: (() -> Void)?
 
     /// A download under way, as far as it has come. Progress arrives many times a second, so it is
     /// counted here and not on the disk.
@@ -347,7 +369,13 @@ public final class DownloadsModel {
 
     public func isDownloaded(_ bookID: String) -> Bool { state(of: bookID) == .downloaded }
 
+    /// The person asks for a book.
     public func download(_ book: Book, client: ABSClient) async {
+        onAsked?(book.id)
+        await begin(book, client: client)
+    }
+
+    func begin(_ book: Book, client: ABSClient) async {
         let jobs = client.downloadJobs(for: book)
         guard !jobs.isEmpty, jobs.count == book.tracks.count else {
             states[book.id] = .failed("This book has no files to download.")
@@ -355,7 +383,7 @@ public final class DownloadsModel {
         }
         let files = zip(book.tracks, jobs).map { DownloadedBook.File(track: $0, name: $1.fileName) }
         let plan = DownloadedBook(id: book.id, title: book.title, author: book.author, duration: book.duration,
-                                  chapters: book.chapters, files: files, downloadedAt: Date())
+                                  chapters: book.chapters, files: files, downloadedAt: Date(), size: book.size)
         self.client = client
         do {
             try store.savePlan(plan, replacing: store.plan(book.id))
@@ -392,7 +420,7 @@ public final class DownloadsModel {
         update(plan.id)
         let jobs = plan.files
             .filter { missing.contains($0.name) && !coming.contains(DownloadFile(bookID: plan.id, fileName: $0.name)) }
-            .compactMap { client.downloadJob(for: $0.track, of: plan.id) }
+            .compactMap { job(for: $0.track, of: plan.id, client) }
         if !jobs.isEmpty {
             do {
                 await fetcher.start(jobs, token: try await client.currentToken())
@@ -405,6 +433,28 @@ public final class DownloadsModel {
         if !FileManager.default.fileExists(atPath: cover.path(percentEncoded: false)),
            let picture = try? await client.cover(of: plan.id, width: 600) {
             try? picture.write(to: cover, options: .atomic)
+        }
+    }
+
+    private func job(for track: AudioTrack, of bookID: String, _ client: ABSClient) -> DownloadJob? {
+        var job = client.downloadJob(for: track, of: bookID)
+        job?.network = network?(bookID) ?? .any
+        return job
+    }
+
+    /// Asks for a book's missing files anew, for a change in which connections they may use. The part
+    /// of a file that was here is fetched again.
+    func restart(_ bookID: String) async {
+        guard let now = underway[bookID], !now.hasFailed, let client else { return }
+        await fetcher.cancel(bookID: bookID)
+        underway[bookID]?.parts = [:]
+        await fetchMissing(of: now.plan, client: client)
+    }
+
+    /// The bytes of the downloads under way that are not here yet.
+    var stillToCome: Int64 {
+        underway.values.filter { !$0.hasFailed }.reduce(0) {
+            $0 + Int64(Double(AheadDownloads.size($1.plan.size ?? 0, duration: $1.plan.duration)) * (1 - $1.fraction))
         }
     }
 
@@ -431,7 +481,7 @@ public final class DownloadsModel {
         guard let client else { return }
         let retries = now.retries[fileName] ?? 0
         guard problem.mayPass, retries < Self.mostRetries, let file = now.plan.files.first(where: { $0.name == fileName }),
-              let job = client.downloadJob(for: file.track, of: bookID) else {
+              let job = job(for: file.track, of: bookID, client) else {
             await giveUp(bookID, problem.reason)
             return
         }
@@ -459,9 +509,16 @@ public final class DownloadsModel {
         underway[bookID]?.parts = [:]
         states[bookID] = .failed(reason)
         await fetcher.cancel(bookID: bookID)
+        onSettled?()
     }
 
+    /// The person takes a download back.
     public func cancel(_ bookID: String) async {
+        onTakenBack?(bookID)
+        await discard(bookID)
+    }
+
+    func discard(_ bookID: String) async {
         underway[bookID] = nil
         await fetcher.cancel(bookID: bookID)
         try? store.delete(bookID)
@@ -470,11 +527,17 @@ public final class DownloadsModel {
 
     /// Stops every download under way, for signing out. Finished books stay.
     public func cancelAll() async {
-        for plan in store.plans() { await cancel(plan.id) }
+        for plan in store.plans() { await discard(plan.id) }
         client = nil
     }
 
+    /// The person removes a book from the device.
     public func delete(_ bookID: String) {
+        onTakenBack?(bookID)
+        takeOff(bookID)
+    }
+
+    func takeOff(_ bookID: String) {
         try? store.delete(bookID)
         refresh()
         states[bookID] = DownloadState.none
@@ -499,6 +562,7 @@ public final class DownloadsModel {
             try store.save(book)
             underway[bookID] = nil
             refresh()
+            onSettled?()
         } catch {
             underway[bookID]?.hasFailed = true
             states[bookID] = .failed(DownloadProblem(saving: error).reason)
