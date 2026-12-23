@@ -1,0 +1,158 @@
+name: Unfold
+options:
+  bundleIdPrefix: net.tomirish
+  deploymentTarget:
+    iOS: "26.0"
+    macOS: "26.0"
+    tvOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    DEVELOPMENT_TEAM: A5G72P85PQ
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+packages:
+  UnfoldKit:
+    path: UnfoldKit
+targets:
+  Unfold:
+    type: application
+    platform: iOS
+    sources:
+      - Unfold
+    dependencies:
+      - package: UnfoldKit
+    info:
+      path: Unfold/Info.plist
+      properties:
+        CFBundleDisplayName: Unfold
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+          UISceneConfigurations:
+            CPTemplateApplicationSceneSessionRoleApplication:
+              - UISceneConfigurationName: CarPlay
+                UISceneClassName: CPTemplateApplicationScene
+                UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
+        ITSAppUsesNonExemptEncryption: false
+        NSLocalNetworkUsageDescription: Unfold connects to your Audiobookshelf server when it is on your home network.
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.tomirish.unfold
+        PRODUCT_NAME: Unfold
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Unfold/Unfold.entitlements
+  UnfoldMac:
+    type: application
+    platform: macOS
+    sources:
+      - Mac
+      - Unfold/Assets.xcassets
+      - Unfold/Platform.swift
+      - Unfold/AppModel.swift
+      - Unfold/AVQueueAudioEngine.swift
+      - Unfold/KeychainSecretStore.swift
+      - Unfold/NowPlayingBridge.swift
+      - Unfold/BackgroundDownloader.swift
+      - Unfold/CoverStore.swift
+      - Unfold/PlaybackCommands.swift
+      - Unfold/Views/BookView.swift
+      - Unfold/Views/CoverView.swift
+      - Unfold/Views/PanelView.swift
+      - Unfold/Views/PlayerParts.swift
+      - Unfold/Views/StatsView.swift
+      - Unfold/Views/UsersView.swift
+      - Unfold/Preview
+    dependencies:
+      - package: UnfoldKit
+    info:
+      path: Mac/Info.plist
+      properties:
+        CFBundleDisplayName: Unfold
+        LSApplicationCategoryType: public.app-category.books
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.tomirish.unfold
+        PRODUCT_NAME: Unfold
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: Mac/UnfoldMac.entitlements
+        ENABLE_HARDENED_RUNTIME: YES
+  UnfoldTV:
+    type: application
+    platform: tvOS
+    sources:
+      - TV
+      - Unfold/Assets.xcassets
+      - Unfold/Platform.swift
+      - Unfold/AppModel.swift
+      - Unfold/AVQueueAudioEngine.swift
+      - Unfold/KeychainSecretStore.swift
+      - Unfold/NowPlayingBridge.swift
+      - Unfold/BackgroundDownloader.swift
+      - Unfold/CoverStore.swift
+      - Unfold/Views/CoverView.swift
+      - Unfold/Views/PlayerParts.swift
+    dependencies:
+      - package: UnfoldKit
+    info:
+      path: TV/Info.plist
+      properties:
+        CFBundleDisplayName: Unfold
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.tomirish.unfold
+        PRODUCT_NAME: Unfold
+        TARGETED_DEVICE_FAMILY: "3"
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+        CODE_SIGN_STYLE: Automatic
+  UnfoldTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - UnfoldTests
+    dependencies:
+      - target: Unfold
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.tomirish.unfold.tests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  Unfold:
+    build:
+      targets:
+        Unfold: all
+        UnfoldTests: [test]
+    test:
+      targets:
+        - UnfoldTests
+  UnfoldMac:
+    build:
+      targets:
+        UnfoldMac: all
+  UnfoldTV:
+    build:
+      targets:
+        UnfoldTV: all

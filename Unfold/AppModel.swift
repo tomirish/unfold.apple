@@ -1,0 +1,242 @@
+import Foundation
+import Network
+import Observation
+#if canImport(UIKit)
+import UIKit
+#endif
+import UnfoldKit
+
+/// The signed-in world: the client, the library and the player, made once credentials exist.
+@MainActor
+@Observable
+final class AppModel {
+    /// One per app: the windows and the car share it.
+    static let shared = AppModel()
+
+    private(set) var client: ABSClient?
+    private(set) var library: LibraryModel?
+    private(set) var player: Player?
+    private(set) var credentials: Credentials?
+    private(set) var serverVersion: String?
+    private(set) var isStarting = true
+    /// The device has not been unlocked since it was switched on, so the account can't be read yet.
+    private(set) var isLocked = false
+    /// The server refuses the saved sign-in. The book keeps playing; the rest needs a new sign-in.
+    private(set) var signInNeeded = false
+    /// Whether the sign-in screen is up over the library. Not Now closes it.
+    var isAskingToSignIn = false
+    let signIn: SignInModel
+    let downloadStore: DownloadStore
+    let downloads: DownloadsModel
+
+    private let transport: any HTTPTransport
+    private let keeper: TokenKeeper
+    private let makeEngine: @MainActor () -> any AudioEngine
+    private var bridge: NowPlayingBridge?
+    private var ticker: Task<Void, Never>?
+    private var offline: OfflinePlayback?
+    private var starting: Task<Void, Never>?
+    private var isSigningOut = false
+
+    init(store: any SecretStore = KeychainSecretStore(), transport: any HTTPTransport = URLSessionTransport(),
+         downloadStore: DownloadStore? = nil, engine: @escaping @MainActor () -> any AudioEngine = { AVQueueAudioEngine() }) {
+        self.transport = transport
+        self.makeEngine = engine
+        let keeper = TokenKeeper(store: store, transport: transport)
+        self.keeper = keeper
+        self.signIn = SignInModel(transport: transport)
+        let store = downloadStore ?? (try? DownloadStore.standard())
+            ?? DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Downloads"))
+        let downloader = BackgroundDownloader(store: store)
+        self.downloadStore = store
+        self.downloads = DownloadsModel(store: store, fetcher: downloader)
+        downloader.model = downloads
+        Task { [weak self] in
+            for await _ in keeper.refusals { self?.signInWasRefused() }
+        }
+        Task { [weak self] in
+            // The first is how things are now.
+            for await path in NWPathMonitor().dropFirst() where path.status == .satisfied {
+                await self?.serverMayBeBack()
+            }
+        }
+        #if os(iOS)
+        Task { [weak self] in
+            for await _ in NotificationCenter.default.notifications(named: UIApplication.protectedDataDidBecomeAvailableNotification).map({ _ in }) {
+                guard let self else { return }
+                if isLocked { await start() }
+            }
+        }
+        #endif
+    }
+
+    /// Opens the saved account. Every window and the car call this; it runs once, and they all wait
+    /// for the same run, so a second window never replaces the player. While the device is locked
+    /// there is nothing to open yet: unlocking it, or coming to the front, starts again.
+    func start() async {
+        let task = starting ?? Task {
+            do {
+                if let saved = try await keeper.saved() { open(saved) }
+                isLocked = false
+                isStarting = false
+            } catch {
+                isLocked = true
+            }
+        }
+        starting = task
+        await task.value
+        if isLocked { starting = nil }
+    }
+
+    /// Unfold came to the front: try a refused sign-in again, and send listening done with no connection.
+    func cameToFront() async {
+        if isLocked { await start() }
+        if signInNeeded, await keeper.tryAgain() {
+            signInNeeded = false
+            isAskingToSignIn = false
+            await library?.load()
+        }
+        await sendOfflineListening()
+        if let client { await downloads.resume(with: client, includingFailed: false) }
+        await library?.catchUp()
+    }
+
+    /// The connection is back, or listening got through again.
+    private func serverMayBeBack() async {
+        await sendOfflineListening()
+        if library?.error != nil { await library?.load() }
+    }
+
+    /// Sends listening done with no connection.
+    func sendOfflineListening() async {
+        await offline?.sendPending()
+    }
+
+    /// Keeps new credentials. The same person on the same server carries on where they were, book
+    /// playing; anyone else starts afresh.
+    func finishSignIn(_ new: Credentials) async {
+        let isSamePerson = credentials?.account == new.account
+        if client != nil, !isSamePerson { await signOut() }
+        do {
+            try await keeper.adopt(new)
+        } catch {
+            signIn.couldNotSave()
+            return
+        }
+        signInNeeded = false
+        isAskingToSignIn = false
+        if isSamePerson {
+            credentials = new
+            await library?.load()
+            await sendOfflineListening()
+            if let client { await downloads.resume(with: client) }
+        } else {
+            open(new)
+        }
+    }
+
+    /// The Keychain is emptied first. The last sync gets three seconds, then everything goes; the
+    /// sign-out on the server carries on behind.
+    func signOut() async {
+        guard client != nil, !isSigningOut else { return }
+        isSigningOut = true
+        defer { isSigningOut = false }
+        ticker?.cancel()
+        await keeper.leave()
+        if let player { await Self.allow(.seconds(3), for: { await player.stop() }) }
+        await keeper.signOut()
+        await downloads.cancelAll()
+        bridge?.clear()
+        CoverStore.shared.empty()
+        bridge = nil
+        player = nil
+        offline = nil
+        library = nil
+        client = nil
+        credentials = nil
+        serverVersion = nil
+        signInNeeded = false
+        isAskingToSignIn = false
+    }
+
+    private func signInWasRefused() {
+        guard let credentials, !signInNeeded, !isSigningOut else { return }
+        signIn.fill(from: credentials)
+        signInNeeded = true
+        isAskingToSignIn = true
+    }
+
+    private func open(_ saved: Credentials) {
+        let client = ABSClient(server: saved.server, keeper: keeper, transport: transport, userID: saved.userID)
+        downloadStore.claim(for: saved.userID)
+        downloads.reload()
+        let offline = OfflinePlayback(remote: client, local: client, store: downloadStore)
+        let player = Player(api: offline, engine: makeEngine(), device: Self.device())
+        let library = LibraryModel(api: client)
+        let places = downloadStore
+        library.onProgress = { places.noteServerPlaces($0, for: saved.userID) }
+        library.placeHere = { places.place(of: $0) }
+        player.onPlace = { [weak library] in library?.note($0) }
+        player.onSent = { [weak self, weak library] in
+            if library?.error != nil { Task { await self?.serverMayBeBack() } }
+        }
+        self.offline = offline
+        self.client = client
+        self.credentials = saved
+        self.library = library
+        self.player = player
+        self.bridge = NowPlayingBridge(player: player, client: client)
+        startTicker()
+        let transport = self.transport
+        Task {
+            let version = try? await ABSClient.status(of: saved.server, transport: transport).serverVersion
+            if credentials?.account == saved.account { serverVersion = version }
+        }
+        Task { await offline.sendPending() }
+        Task { await downloads.resume(with: client) }
+    }
+
+    private func startTicker() {
+        ticker?.cancel()
+        ticker = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self else { return }
+                await self.player?.tick()
+                self.bridge?.refresh()
+            }
+        }
+    }
+
+    /// Waits for `work`, but no longer than `limit`. Work that takes longer carries on behind.
+    private static func allow(_ limit: Duration, for work: @escaping @MainActor () async -> Void) async {
+        let (finished, signal) = AsyncStream.makeStream(of: Void.self)
+        Task {
+            await work()
+            signal.finish()
+        }
+        let clock = Task {
+            try? await Task.sleep(for: limit)
+            signal.finish()
+        }
+        for await _ in finished {}
+        clock.cancel()
+    }
+
+    /// A random id per install, so the server can tell this phone's sessions apart. Nothing else.
+    private static func device() -> DeviceInfo {
+        let key = "deviceID"
+        let id = UserDefaults.standard.string(forKey: key) ?? {
+            let new = UUID().uuidString
+            UserDefaults.standard.set(new, forKey: key)
+            return new
+        }()
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"
+        #if os(iOS) || os(tvOS)
+        let model = UIDevice.current.model
+        #else
+        let model = "Mac"
+        #endif
+        return DeviceInfo(deviceId: id, clientVersion: version, model: model)
+    }
+}

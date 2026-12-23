@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b2466"/><stop offset="1" stop-color="#1b0a23"/></linearGradient>
+<radialGradient id="gl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff8a5c" stop-opacity="0.22"/><stop offset="1" stop-color="#ff8a5c" stop-opacity="0"/></radialGradient>
+<linearGradient id="pl" gradientUnits="userSpaceOnUse" x1="228" y1="0" x2="516" y2="0"><stop offset="0" stop-color="#fffbf6"/><stop offset="1" stop-color="#efe3d8"/></linearGradient>
+<linearGradient id="pr" gradientUnits="userSpaceOnUse" x1="508" y1="0" x2="796" y2="0"><stop offset="0" stop-color="#d9c7ba"/><stop offset="1" stop-color="#eee1d6"/></linearGradient>
+<linearGradient id="wv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9152"/><stop offset="1" stop-color="#ff5233"/></linearGradient>
+<radialGradient id="sh" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity="0.45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+</defs>
+<rect width="1024" height="1024" fill="url(#bg)"/>
+<circle cx="512" cy="500" r="430" fill="url(#gl)"/>
+<g transform="translate(512,512) scale(1.1) translate(-512,-512)">
+<ellipse cx="512" cy="790" rx="330" ry="48" fill="url(#sh)"/>
+<g stroke-linejoin="round" stroke-width="44">
+<polygon points="250,300 494,338 494,690 250,724" fill="#b89c8c" stroke="#b89c8c" transform="translate(0,20)"/>
+<polygon points="530,338 774,300 774,724 530,690" fill="#b89c8c" stroke="#b89c8c" transform="translate(0,20)"/>
+<polygon points="250,300 494,338 494,690 250,724" fill="url(#pl)" stroke="url(#pl)"/>
+<polygon points="530,338 774,300 774,724 530,690" fill="url(#pr)" stroke="url(#pr)"/>
+</g>
+<g fill="url(#wv)"><rect x="303" y="464.0" width="28" height="96" rx="14"/><rect x="350" y="424.0" width="28" height="176" rx="14"/><rect x="397" y="448.0" width="28" height="128" rx="14"/><rect x="444" y="386.0" width="28" height="252" rx="14"/><rect x="568" y="356.0" width="28" height="312" rx="14"/><rect x="615" y="414.0" width="28" height="196" rx="14"/><rect x="662" y="380.0" width="28" height="264" rx="14"/><rect x="709" y="442.0" width="28" height="140" rx="14"/></g>
+</g>
+</svg>

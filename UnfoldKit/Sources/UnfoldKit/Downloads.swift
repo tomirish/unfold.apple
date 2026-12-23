@@ -1,0 +1,512 @@
+import Foundation
+import Observation
+
+/// A downloaded book as it sits on the phone: enough to play it with no connection.
+public struct DownloadedBook: Codable, Sendable, Equatable, Identifiable {
+    public struct File: Codable, Sendable, Equatable {
+        public let track: AudioTrack
+        public let name: String
+    }
+
+    public let id: String
+    public let title: String
+    public let author: String
+    public let duration: Double
+    public let chapters: [Chapter]
+    public let files: [File]
+    public var downloadedAt: Date
+
+    /// How the library shows it when the server can't be reached.
+    public var summary: BookSummary {
+        BookSummary(id: id, title: title, author: author, duration: duration)
+    }
+}
+
+/// The folder downloads live in: one folder per book, with a manifest that says it is complete,
+/// and the listening the server is still missing.
+public struct DownloadStore: Sendable {
+    public let root: URL
+
+    public init(root: URL) {
+        self.root = root
+    }
+
+    /// Application Support/Downloads, kept out of iCloud backups (the books can be downloaded again).
+    public static func standard() throws -> DownloadStore {
+        let base = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                               appropriateFor: nil, create: true)
+        var root = base.appending(path: "Downloads", directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try root.setResourceValues(values)
+        return DownloadStore(root: root)
+    }
+
+    public func folder(for bookID: String) -> URL {
+        root.appending(path: Self.safe(bookID), directoryHint: .isDirectory)
+    }
+
+    public func fileURL(for bookID: String, name: String) -> URL {
+        folder(for: bookID).appending(path: name, directoryHint: .notDirectory)
+    }
+
+    /// The cover saved with a download, so the library looks the same with no connection.
+    public func coverURL(for bookID: String) -> URL {
+        folder(for: bookID).appending(path: "cover.jpg", directoryHint: .notDirectory)
+    }
+
+    public func book(_ id: String) -> DownloadedBook? {
+        guard let data = try? Data(contentsOf: folder(for: id).appending(path: "manifest.json")),
+              let book = try? JSONDecoder().decode(DownloadedBook.self, from: data),
+              missingFiles(of: book).isEmpty
+        else { return nil }
+        return book
+    }
+
+    public func all() -> [DownloadedBook] {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        return folders.compactMap { book($0.lastPathComponent) }.sorted { $0.title < $1.title }
+    }
+
+    public func save(_ book: DownloadedBook) throws {
+        try write(book, as: "manifest.json")
+        try? FileManager.default.removeItem(at: folder(for: book.id).appending(path: "plan.json"))
+    }
+
+    /// A download under way: what it will be once every file is in. Kept on disk, so a download
+    /// the system finishes while Unfold isn't running still completes when it next opens.
+    /// Files already here for an `old` plan stay when they are the same in the new one.
+    public func savePlan(_ book: DownloadedBook, replacing old: DownloadedBook? = nil) throws {
+        for file in book.files where old?.files.contains(file) != true {
+            try? FileManager.default.removeItem(at: fileURL(for: book.id, name: file.name))
+        }
+        try write(book, as: "plan.json")
+    }
+
+    public func plan(_ id: String) -> DownloadedBook? {
+        guard let data = try? Data(contentsOf: folder(for: id).appending(path: "plan.json")) else { return nil }
+        return try? JSONDecoder().decode(DownloadedBook.self, from: data)
+    }
+
+    public func plans() -> [DownloadedBook] {
+        let folders = (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+        return folders.compactMap { plan($0.lastPathComponent) }
+    }
+
+    /// The names of a book's files that are not on the device.
+    func missingFiles(of book: DownloadedBook) -> Set<String> {
+        Set(book.files.map(\.name).filter {
+            !FileManager.default.fileExists(atPath: fileURL(for: book.id, name: $0).path(percentEncoded: false))
+        })
+    }
+
+    private func write(_ book: DownloadedBook, as name: String) throws {
+        try FileManager.default.createDirectory(at: folder(for: book.id), withIntermediateDirectories: true)
+        try JSONEncoder().encode(book).write(to: folder(for: book.id).appending(path: name), options: .atomic)
+    }
+
+    public func delete(_ bookID: String) throws {
+        let folder = folder(for: bookID)
+        if FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) { try FileManager.default.removeItem(at: folder) }
+    }
+
+    /// Ids come from the server; keep them to one plain path segment.
+    static func safe(_ id: String) -> String {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+        let cleaned = String(id.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
+        return cleaned.isEmpty ? "_" : cleaned
+    }
+
+    /// Whose downloads and listening these are.
+    public var owner: String? { try? String(contentsOf: ownerURL, encoding: .utf8) }
+
+    private var ownerURL: URL { root.appending(path: "owner.txt") }
+
+    /// Downloads belong to one account. Signing in as someone else clears them; signing back in as
+    /// the same person keeps them. Listening is never cleared: each person's waits for them.
+    public func claim(for owner: String) {
+        if let previous = self.owner, previous != owner {
+            for item in (try? FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)) ?? []
+            where item.lastPathComponent != Self.listeningFolder {
+                try? FileManager.default.removeItem(at: item)
+            }
+        }
+        try? FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try? Data(owner.utf8).write(to: ownerURL, options: .atomic)
+    }
+}
+
+/// Listening the server did not get as it happened, sent with POST /api/session/local.
+/// The `play_local_` prefix is how the server knows it came from a phone.
+public struct LocalSession: Codable, Sendable, Equatable {
+    public let id: String
+    public let libraryItemId: String
+    public let displayTitle: String
+    public let displayAuthor: String
+    public let duration: Double
+    public var currentTime: Double
+    public var timeListening: Double
+    public let startTime: Double
+    public let startedAt: Double
+    public var updatedAt: Double
+    public var mediaType = "book"
+    public var playMethod = 3
+    public var mediaPlayer = "AVPlayer"
+    public var deviceInfo: DeviceInfo?
+
+    public init(libraryItemId: String, displayTitle: String, displayAuthor: String, duration: Double,
+                startTime: Double, now: Date, device: DeviceInfo? = nil) {
+        self.id = "play_local_\(UUID().uuidString.lowercased())"
+        self.deviceInfo = device
+        self.libraryItemId = libraryItemId
+        self.displayTitle = displayTitle
+        self.displayAuthor = displayAuthor
+        self.duration = duration
+        self.currentTime = startTime
+        self.timeListening = 0
+        self.startTime = startTime
+        self.startedAt = now.timeIntervalSince1970 * 1000
+        self.updatedAt = startedAt
+    }
+}
+
+/// One file to fetch: from where (with the token in a header) to which name in the book's folder.
+public struct DownloadJob: Sendable, Equatable {
+    public let bookID: String
+    public let url: URL
+    public let fileName: String
+}
+
+/// One file of one book.
+public struct DownloadFile: Sendable, Hashable {
+    public let bookID: String
+    public let fileName: String
+
+    public init(bookID: String, fileName: String) {
+        self.bookID = bookID
+        self.fileName = fileName
+    }
+}
+
+/// Starts and cancels the actual transfers. The app's is a background URLSession.
+public protocol FileFetcher: Sendable {
+    /// Starts these, except those already on their way.
+    func start(_ jobs: [DownloadJob], token: String) async
+    func cancel(bookID: String) async
+    /// What is on its way now. The system can drop a transfer without a word.
+    func underway() async -> Set<DownloadFile>
+}
+
+/// Why a file did not arrive.
+public enum DownloadProblem: Error, Equatable, Sendable {
+    /// The token it was asked for with has run out; they last an hour by default.
+    case oldToken(String)
+    case server(Int)
+    case stopped
+    case diskFull
+    case couldNotSave
+    case otherAddress
+
+    /// Nil when the answer is the file. A transfer that was picked up again partway answers 206.
+    public init?(status: Int, token: String?) {
+        switch status {
+        case 200, 206: return nil
+        case 401 where token != nil: self = .oldToken(token ?? "")
+        default: self = .server(status)
+        }
+    }
+
+    /// Nil when Unfold cancelled it itself; when the system did, the error gives its reason.
+    public init?(_ error: any Error) {
+        let error = error as NSError
+        if error.domain == NSURLErrorDomain, error.code == NSURLErrorCancelled,
+           error.userInfo[NSURLErrorBackgroundTaskCancelledReasonKey] == nil { return nil }
+        self = Self.isDiskFull(error) ? .diskFull : .stopped
+    }
+
+    /// The same for a file that arrived and could not be put in its place.
+    public init(saving error: any Error) {
+        self = Self.isDiskFull(error as NSError) ? .diskFull : .couldNotSave
+    }
+
+    private static func isDiskFull(_ error: NSError) -> Bool {
+        switch (error.domain, error.code) {
+        case (NSPOSIXErrorDomain, Int(ENOSPC)), (NSCocoaErrorDomain, NSFileWriteOutOfSpaceError),
+             (NSURLErrorDomain, NSURLErrorCannotWriteToFile), (NSURLErrorDomain, NSURLErrorCannotCreateFile): return true
+        default: return (error.userInfo[NSUnderlyingErrorKey] as? NSError).map(isDiskFull) ?? false
+        }
+    }
+
+    /// Whether the same file may well come if asked for again.
+    var mayPass: Bool {
+        switch self {
+        case .oldToken, .stopped: true
+        case .server(let status): status >= 500 || status == 408 || status == 429
+        case .diskFull, .couldNotSave, .otherAddress: false
+        }
+    }
+
+    var reason: String {
+        switch self {
+        case .oldToken, .server(401): "Sign in again to download."
+        case .server(403): "This account isn't allowed to download. An admin can turn on downloads for it."
+        case .server: "The server couldn't send this book."
+        case .stopped: "The download stopped. Try again with a connection."
+        case .diskFull: "There isn't enough space on this device. Make some room, then try again."
+        case .couldNotSave: "Couldn't save the download."
+        case .otherAddress: "The server sent this download to another address."
+        }
+    }
+}
+
+extension ABSClient {
+    /// The item file route for one track, which needs the download permission.
+    func downloadJob(for track: AudioTrack, of bookID: String) -> DownloadJob? {
+        guard let path = track.contentUrl else { return nil }
+        let trimmed = path.hasPrefix("/") ? String(path.dropFirst()) : path
+        return DownloadJob(bookID: bookID, url: server.endpoint(trimmed + "/download"),
+                           fileName: "track-\(track.index).\(track.fileExtension)")
+    }
+
+    public func downloadJobs(for book: Book) -> [DownloadJob] {
+        book.tracks.compactMap { downloadJob(for: $0, of: book.id) }
+    }
+
+    /// The current access token, for a transfer that runs outside this client.
+    public func currentToken() async throws -> String {
+        try await keeperToken()
+    }
+
+    /// A token to use in place of one the server refused.
+    func token(replacing old: String) async throws -> String {
+        try await keeperRefresh(after: old)
+    }
+}
+
+/// What the library and the book screen show about a download.
+public enum DownloadState: Equatable, Sendable {
+    case none
+    case downloading(Double)
+    case downloaded
+    case failed(String)
+}
+
+/// Downloads: start, follow, finish, delete. A book counts as downloaded only once its manifest
+/// is written, after every file has arrived. What is under way lives on disk as a plan, so it
+/// survives Unfold being closed while the system downloads. Files that arrived are kept whatever
+/// happens to the others, until the person takes the download back.
+@MainActor
+@Observable
+public final class DownloadsModel {
+    public private(set) var states: [String: DownloadState] = [:]
+    public private(set) var downloaded: [DownloadedBook] = []
+
+    /// A download under way, as far as it has come. Progress arrives many times a second, so it is
+    /// counted here and not on the disk.
+    private struct Underway {
+        let plan: DownloadedBook
+        /// The files still to come, by name, and how much of each is here (0 to 1).
+        var missing: Set<String>
+        var parts: [String: Double] = [:]
+        /// How often each file has been asked for again.
+        var retries: [String: Int] = [:]
+        /// Gave up, until someone or a new start of Unfold asks again.
+        var hasFailed = false
+
+        var fraction: Double {
+            guard !plan.files.isEmpty else { return 0 }
+            return min(1, (Double(plan.files.count - missing.count) + parts.values.reduce(0, +)) / Double(plan.files.count))
+        }
+    }
+
+    private let store: DownloadStore
+    private let fetcher: any FileFetcher
+    private let retryAfter: Duration
+    private var underway: [String: Underway] = [:]
+    /// Whose downloads these are; nil until the account is open.
+    private var client: ABSClient?
+    private static let mostRetries = 3
+
+    public init(store: DownloadStore, fetcher: any FileFetcher, retryAfter: Duration = .seconds(3)) {
+        self.store = store
+        self.fetcher = fetcher
+        self.retryAfter = retryAfter
+        reload()
+    }
+
+    /// Reads what is on the phone again, after the folder changed underneath (another account).
+    public func reload() {
+        states = [:]
+        underway = [:]
+        refresh()
+        for plan in store.plans() where states[plan.id] == nil { follow(plan) }
+    }
+
+    public func state(of bookID: String) -> DownloadState { states[bookID] ?? .none }
+
+    public func isDownloaded(_ bookID: String) -> Bool { state(of: bookID) == .downloaded }
+
+    public func download(_ book: Book, client: ABSClient) async {
+        let jobs = client.downloadJobs(for: book)
+        guard !jobs.isEmpty, jobs.count == book.tracks.count else {
+            states[book.id] = .failed("This book has no files to download.")
+            return
+        }
+        let files = zip(book.tracks, jobs).map { DownloadedBook.File(track: $0, name: $1.fileName) }
+        let plan = DownloadedBook(id: book.id, title: book.title, author: book.author, duration: book.duration,
+                                  chapters: book.chapters, files: files, downloadedAt: Date())
+        self.client = client
+        do {
+            try store.savePlan(plan, replacing: store.plan(book.id))
+        } catch {
+            states[book.id] = .failed(DownloadProblem(saving: error).reason)
+            return
+        }
+        if let progress = book.progress { store.noteServerPlaces([book.id: progress], for: store.owner ?? "") }
+        follow(plan)
+        await fetchMissing(of: plan, client: client)
+    }
+
+    /// Asks again for the files that are neither here nor on their way: the system drops transfers
+    /// when someone closes Unfold, and says nothing. Called when the account opens, with the
+    /// downloads that had failed, and when Unfold comes to the front, without them.
+    public func resume(with client: ABSClient, includingFailed: Bool = true) async {
+        self.client = client
+        for plan in underway.values.map(\.plan) {
+            guard let now = underway[plan.id], includingFailed || !now.hasFailed else { continue }
+            await fetchMissing(of: plan, client: client)
+        }
+    }
+
+    private func fetchMissing(of plan: DownloadedBook, client: ABSClient) async {
+        // In this order: a file that arrives in between is on the disk by then.
+        let coming = await fetcher.underway()
+        guard underway[plan.id] != nil else { return }
+        let missing = store.missingFiles(of: plan)
+        underway[plan.id]?.missing = missing
+        if underway[plan.id]?.hasFailed == true {
+            underway[plan.id]?.hasFailed = false
+            underway[plan.id]?.retries = [:]
+        }
+        update(plan.id)
+        let jobs = plan.files
+            .filter { missing.contains($0.name) && !coming.contains(DownloadFile(bookID: plan.id, fileName: $0.name)) }
+            .compactMap { client.downloadJob(for: $0.track, of: plan.id) }
+        if !jobs.isEmpty {
+            do {
+                await fetcher.start(jobs, token: try await client.currentToken())
+            } catch {
+                await giveUp(plan.id, "Sign in again to download.")
+                return
+            }
+        }
+        let cover = store.coverURL(for: plan.id)
+        if !FileManager.default.fileExists(atPath: cover.path(percentEncoded: false)),
+           let picture = try? await client.cover(of: plan.id, width: 600) {
+            try? picture.write(to: cover, options: .atomic)
+        }
+    }
+
+    /// The fetcher moved one file into place.
+    public func fileFinished(bookID: String, fileName: String) {
+        guard underway[bookID] != nil else { return }
+        underway[bookID]?.missing.remove(fileName)
+        underway[bookID]?.parts[fileName] = nil
+        update(bookID)
+    }
+
+    /// Progress within the files still coming, so the bar moves during a long file.
+    public func fileProgress(bookID: String, fileName: String, fraction part: Double) {
+        guard underway[bookID]?.missing.contains(fileName) == true else { return }
+        underway[bookID]?.parts[fileName] = min(max(part, 0), 1)
+        update(bookID)
+    }
+
+    /// One file did not arrive. It alone is asked for again, a few times, when that may help.
+    public func fileFailed(bookID: String, fileName: String, problem: DownloadProblem) async {
+        guard let now = underway[bookID], !now.hasFailed, now.missing.contains(fileName) else { return }
+        underway[bookID]?.parts[fileName] = nil
+        // With no account open yet, `resume` asks for it once there is.
+        guard let client else { return }
+        let retries = now.retries[fileName] ?? 0
+        guard problem.mayPass, retries < Self.mostRetries, let file = now.plan.files.first(where: { $0.name == fileName }),
+              let job = client.downloadJob(for: file.track, of: bookID) else {
+            await giveUp(bookID, problem.reason)
+            return
+        }
+        underway[bookID]?.retries[fileName] = retries + 1
+        do {
+            let token: String
+            if case .oldToken(let old) = problem {
+                token = try await client.token(replacing: old)
+            } else {
+                try await Task.sleep(for: retryAfter)
+                token = try await client.currentToken()
+            }
+            guard let now = underway[bookID], !now.hasFailed, now.missing.contains(fileName) else { return }
+            await fetcher.start([job], token: token)
+        } catch ABSError.signedOut {
+            await giveUp(bookID, "Sign in again to download.")
+        } catch {
+            await fileFailed(bookID: bookID, fileName: fileName, problem: .stopped)
+        }
+    }
+
+    private func giveUp(_ bookID: String, _ reason: String) async {
+        guard underway[bookID] != nil else { return }
+        underway[bookID]?.hasFailed = true
+        underway[bookID]?.parts = [:]
+        states[bookID] = .failed(reason)
+        await fetcher.cancel(bookID: bookID)
+    }
+
+    public func cancel(_ bookID: String) async {
+        underway[bookID] = nil
+        await fetcher.cancel(bookID: bookID)
+        try? store.delete(bookID)
+        states[bookID] = DownloadState.none
+    }
+
+    /// Stops every download under way, for signing out. Finished books stay.
+    public func cancelAll() async {
+        for plan in store.plans() { await cancel(plan.id) }
+        client = nil
+    }
+
+    public func delete(_ bookID: String) {
+        try? store.delete(bookID)
+        refresh()
+        states[bookID] = DownloadState.none
+    }
+
+    /// Counts what is on the device once; from here on the files are counted as they arrive.
+    private func follow(_ plan: DownloadedBook) {
+        underway[plan.id] = Underway(plan: plan, missing: store.missingFiles(of: plan))
+        update(plan.id)
+    }
+
+    /// Shows how far a download is, or finishes it when nothing is missing.
+    private func update(_ bookID: String) {
+        guard let now = underway[bookID] else { return }
+        guard now.missing.isEmpty else {
+            if !now.hasFailed { states[bookID] = .downloading(now.fraction) }
+            return
+        }
+        var book = now.plan
+        book.downloadedAt = Date()
+        do {
+            try store.save(book)
+            underway[bookID] = nil
+            refresh()
+        } catch {
+            underway[bookID]?.hasFailed = true
+            states[bookID] = .failed(DownloadProblem(saving: error).reason)
+        }
+    }
+
+    private func refresh() {
+        downloaded = store.all()
+        for book in downloaded { states[book.id] = .downloaded }
+    }
+}

@@ -1,0 +1,157 @@
+import CarPlay
+import UnfoldKit
+
+/// Unfold in the car (and on HomeView): Continue Listening, the library and what is downloaded,
+/// and the system Now Playing screen. Everything comes from the same models the phone uses.
+@MainActor
+final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPTabBarTemplateDelegate {
+    private var interface: CPInterfaceController?
+    /// What each tab holds now.
+    private var shown: [ObjectIdentifier: Shown] = [:]
+    var app = AppModel.shared
+    let continueTab = CPListTemplate(title: "Continue", sections: [])
+    let libraryTab = CPListTemplate(title: "Library", sections: [])
+    let downloadedTab = CPListTemplate(title: "Downloaded", sections: [])
+
+    func templateApplicationScene(_ scene: CPTemplateApplicationScene, didConnect interfaceController: CPInterfaceController) {
+        interface = interfaceController
+        continueTab.tabImage = UIImage(systemName: "play.circle")
+        libraryTab.tabImage = UIImage(systemName: "books.vertical")
+        downloadedTab.tabImage = UIImage(systemName: "arrow.down.circle")
+        let tabs = CPTabBarTemplate(templates: [continueTab, libraryTab, downloadedTab])
+        tabs.delegate = self
+        interfaceController.setRootTemplate(tabs, animated: false, completion: nil)
+        setUpNowPlaying()
+        Task { await fillLists() }
+    }
+
+    func templateApplicationScene(_ scene: CPTemplateApplicationScene, didDisconnectInterfaceController interfaceController: CPInterfaceController) {
+        interface = nil
+    }
+
+    func tabBarTemplate(_ tabBarTemplate: CPTabBarTemplate, didSelect selectedTemplate: CPTemplate) {
+        Task { await reload() }
+    }
+
+    // MARK: Lists
+
+    /// The car can open Unfold with no window, so it starts the account itself.
+    func fillLists() async {
+        await app.start()
+        followSignIn()
+        await reload()
+    }
+
+    /// Fills the lists again each time someone signs in or out.
+    private func followSignIn() {
+        withObservationTracking { _ = app.library } onChange: { [weak self] in
+            Task { @MainActor in
+                self?.followSignIn()
+                await self?.reload()
+            }
+        }
+    }
+
+    private func reload() async {
+        guard let library = app.library, let client = app.client else {
+            shown = [:]
+            for tab in [continueTab, libraryTab, downloadedTab] {
+                tab.emptyViewTitleVariants = [app.isLocked ? "Unlock Your iPhone" : "Sign In on iPhone"]
+                tab.emptyViewSubtitleVariants = []
+                tab.updateSections([])
+            }
+            return
+        }
+        for tab in [continueTab, libraryTab, downloadedTab] {
+            tab.emptyViewTitleVariants = ["No Books"]
+            tab.emptyViewSubtitleVariants = ["Nothing here yet."]
+        }
+        // What is on the phone needs no server, so it never waits for one.
+        show(CarListing.downloaded(app.downloads.downloaded, limit: CPListTemplate.maximumItemCount), in: downloadedTab, client)
+        if !library.books.isEmpty { showLibrary(library, client) }
+        await library.load(ifOlderThan: Self.oldAfter)
+        guard library === app.library else { return }
+        showLibrary(library, client)
+        if library.couldNotLoad {
+            libraryTab.emptyViewTitleVariants = [library.error == .offline ? "No Connection" : "Can't Load Books"]
+            libraryTab.emptyViewSubtitleVariants = ["Downloaded books still play."]
+        }
+    }
+
+    private static let oldAfter: TimeInterval = 300
+
+    private func showLibrary(_ library: LibraryModel, _ client: ABSClient) {
+        let most = CPListTemplate.maximumItemCount
+        show(CarListing.continueListening(library.continueListening, progress: library.progress, limit: most), in: continueTab, client)
+        show(CarListing.library(library.books, limit: most, sectionLimit: CPListTemplate.maximumSectionCount), in: libraryTab, client)
+    }
+
+    /// Fills a tab only when its rows changed, so a list being read stays where it is.
+    private func show(_ listing: [CarSection], in tab: CPListTemplate, _ client: ABSClient) {
+        let playing = app.player?.session?.libraryItemId
+        let now = Shown(listing: listing, playing: playing)
+        guard shown[ObjectIdentifier(tab)] != now else { return }
+        shown[ObjectIdentifier(tab)] = now
+        tab.updateSections(sections(listing, client))
+    }
+
+    private struct Shown: Equatable {
+        let listing: [CarSection]
+        let playing: String?
+    }
+
+    private func sections(_ listing: [CarSection], _ client: ABSClient) -> [CPListSection] {
+        listing.map { section in
+            CPListSection(items: section.rows.map { item($0, client) }, header: section.header, sectionIndexTitle: section.header)
+        }
+    }
+
+    private func item(_ row: CarRow, _ client: ABSClient) -> CPListItem {
+        let kept = CoverStore.shared.kept(for: row.id, pixels: 180)
+        let item = CPListItem(text: row.title, detailText: row.detail, image: kept ?? UIImage(systemName: "book.closed"))
+        item.accessoryType = .none
+        item.isPlaying = app.player?.session?.libraryItemId == row.id
+        item.handler = { [weak self] _, done in
+            Task { @MainActor in
+                await self?.play(row.id)
+                done()
+            }
+        }
+        if kept == nil {
+            let saved = app.downloadStore
+            Task {
+                if let image = await CoverStore.shared.image(for: row.id, pixels: 180, client: client, saved: saved) { item.setImage(image) }
+            }
+        }
+        return item
+    }
+
+    private func play(_ bookID: String) async {
+        guard let player = app.player else { return }
+        await player.play(bookID)
+        if player.session?.libraryItemId == bookID {
+            interface?.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: nil)
+        } else if let failure = player.failure {
+            let alert = CPAlertTemplate(titleVariants: [failure], actions: [
+                CPAlertAction(title: "OK", style: .cancel) { [weak self] _ in
+                    self?.interface?.dismissTemplate(animated: true, completion: nil)
+                },
+            ])
+            interface?.presentTemplate(alert, animated: true, completion: nil)
+        }
+    }
+
+    // MARK: Now Playing
+
+    /// The system screen draws title, cover, time and play controls from the lock screen info;
+    /// Unfold adds a speed button.
+    private func setUpNowPlaying() {
+        let rate = CPNowPlayingPlaybackRateButton { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let player = self?.app.player else { return }
+                player.setSpeed(CarListing.nextSpeed(after: player.speed))
+            }
+        }
+        CPNowPlayingTemplate.shared.updateNowPlayingButtons([rate])
+    }
+}

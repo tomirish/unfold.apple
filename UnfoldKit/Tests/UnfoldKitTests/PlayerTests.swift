@@ -1,0 +1,488 @@
+import Foundation
+import Testing
+@testable import UnfoldKit
+
+@MainActor
+final class FakeAudioEngine: AudioEngine {
+    var loaded: [URL] = []
+    var loads = 0
+    var place = TrackPosition(track: 0, offset: 0)
+    var position: TrackPosition? { hasAudio ? place : nil }
+    /// False when nothing could be loaded.
+    var hasAudio = true
+    var isStalled = false
+    var state: AudioEngineState { !playing ? .paused : isStalled || !hasAudio ? .waiting : .playing }
+    var playing = false
+    var seeks: [TrackPosition] = []
+    var rate: Double = 1
+    var onEvent: ((AudioEngineEvent) -> Void)?
+
+    func setRate(_ rate: Double) { self.rate = rate }
+
+    /// Plays on, over the ends of the tracks. Answers with a track that ended.
+    func advance(_ seconds: Double, lengths: [Double]) -> Int? {
+        guard state == .playing, place.track < lengths.count else { return nil }
+        place.offset += seconds * rate
+        guard place.offset >= lengths[place.track] else { return nil }
+        let ended = place.track
+        if ended + 1 < lengths.count { place = TrackPosition(track: ended + 1, offset: place.offset - lengths[ended]) }
+        return ended
+    }
+
+    func load(_ tracks: [URL], at position: TrackPosition) {
+        loaded = tracks
+        loads += 1
+        place = position
+    }
+    func play() { playing = true }
+    func pause() { playing = false }
+    func seek(to position: TrackPosition) {
+        seeks.append(position)
+        place = position
+    }
+}
+
+final class FakePlaybackAPI: PlaybackAPI, LocalSessionAPI, @unchecked Sendable {
+    struct Report: Equatable {
+        let kind: String
+        let session: String
+        let currentTime: Double
+        let timeListened: Double
+    }
+
+    private let lock = NSLock()
+    private var log: [Report] = []
+    private var opened = 0
+    var failSync = false
+    /// Syncs never answer.
+    var hangSync = false
+    var startAt: Double = 0
+
+    var reports: [Report] { lock.withLock { log } }
+    var opens: Int { lock.withLock { opened } }
+
+    var bookTracks = tracks
+    static let tracks = [AudioTrack(index: 1, duration: 50), AudioTrack(index: 2, duration: 60), AudioTrack(index: 3, duration: 70)]
+    static let chapters = [Chapter(id: 0, start: 0, end: 50, title: "Part 1"), Chapter(id: 1, start: 50, end: 110, title: "Part 2"),
+                           Chapter(id: 2, start: 110, end: 180, title: "Part 3")]
+
+    func openSession(for bookID: String, device: DeviceInfo) async throws -> PlaybackSession {
+        let n = lock.withLock { opened += 1; return opened }
+        return PlaybackSession(id: "s\(n)", libraryItemId: bookID, displayTitle: "Three Parts", displayAuthor: "Ben Example",
+                               currentTime: startAt, duration: 180, audioTracks: bookTracks, chapters: Self.chapters)
+    }
+
+    func sync(_ session: PlaybackSession, currentTime: Double, timeListened: Double) async throws {
+        if lock.withLock({ failSync }) { throw ABSError.offline }
+        if lock.withLock({ hangSync }) { try await Task.sleep(for: .seconds(3600)) }
+        lock.withLock { startAt = currentTime }
+        lock.withLock { log.append(Report(kind: "sync", session: session.id, currentTime: currentTime, timeListened: timeListened)) }
+    }
+
+    func close(_ session: PlaybackSession, currentTime: Double, timeListened: Double) async throws {
+        lock.withLock { log.append(Report(kind: "close", session: session.id, currentTime: currentTime, timeListened: timeListened)) }
+    }
+
+    func close(_ session: PlaybackSession) async throws {
+        lock.withLock { log.append(Report(kind: "close, no place", session: session.id, currentTime: 0, timeListened: 0)) }
+    }
+
+    func sendLocal(_ session: LocalSession) async throws { lock.withLock { startAt = session.currentTime } }
+    func place(of bookID: String) async throws -> MediaProgress? { nil }
+    func markFinished(_ bookID: String) async throws {}
+
+    func trackURL(session: PlaybackSession, track: AudioTrack) -> URL {
+        URL(string: "https://books.example.com/public/session/\(session.id)/track/\(track.index)")!
+    }
+}
+
+/// A player with its real bookkeeping over a stand-in server, and a clock the test moves.
+@MainActor
+struct PlayerRig {
+    let api = FakePlaybackAPI()
+    let engine = FakeAudioEngine()
+    let clock = TestClock()
+    let speeds = BookSpeeds(defaults: UserDefaults(suiteName: "unfold-player-\(UUID().uuidString)")!)
+
+    func player(engine other: FakeAudioEngine? = nil) -> Player {
+        let clock = self.clock
+        let playback = OfflinePlayback(remote: api, local: api, store: tempStore(), now: { clock.date })
+        return Player(api: playback, engine: other ?? engine, device: testDevice, syncEvery: 15, speeds: speeds,
+                      uptime: { clock.seconds }, now: { clock.date })
+    }
+
+    /// Plays on for some seconds, one tick each.
+    func listen(_ player: Player, _ seconds: Int) async {
+        for _ in 0..<seconds {
+            clock.advance(1)
+            await player.tick()
+            await player.settled()
+        }
+    }
+}
+
+@MainActor
+struct PlayerTests {
+    let rig = PlayerRig()
+    var api: FakePlaybackAPI { rig.api }
+    var engine: FakeAudioEngine { rig.engine }
+
+    private func player() -> Player { rig.player() }
+
+    @Test func tellsEachPlaceItWritesDown() async {
+        let player = player()
+        var told: [MediaProgress] = []
+        player.onPlace = { told.append($0) }
+        await player.play("book")
+        engine.place = TrackPosition(track: 1, offset: 20)
+        await rig.listen(player, 3)
+        await player.pause()
+        #expect(told.map(\.currentTime) == [70] && told.first?.libraryItemId == "book" && told.first?.isFinished == false)
+        #expect(told.first?.lastUpdate == rig.clock.milliseconds)
+        await player.resume()
+        await hearTheEnd(player)
+        #expect(told.last?.isFinished == true && told.last?.currentTime == 180)
+    }
+
+    private func hearTheEnd(_ player: Player) async {
+        engine.place = TrackPosition(track: 2, offset: 69)
+        await rig.listen(player, 1)
+        await player.handle(.trackEnded(2))
+    }
+
+    /// A file cut short ends at once when the place is past the cut. That made the book finished and
+    /// cost the place.
+    @Test func aPlacePastWhereTheAudioStopsIsKept() async {
+        api.startAt = 130
+        let player = player()
+        await player.play("book")
+        await player.handle(.trackEnded(2))
+        await player.settled()
+        #expect(player.elapsed == 130 && player.finished == nil && player.session != nil)
+        #expect(!player.isPlaying && !player.isWaiting && !engine.playing)
+        #expect(player.failure?.contains("ends early") == true)
+        #expect(api.reports.isEmpty)
+        // Play asks again: the file may have been mended.
+        await player.resume()
+        #expect(api.opens == 2 && player.isPlaying && player.elapsed == 130 && player.failure == nil)
+    }
+
+    @Test func listeningUpToWhereTheAudioStopsKeepsThatPlace() async {
+        api.startAt = 111
+        let player = player()
+        await player.play("book")
+        engine.place = TrackPosition(track: 2, offset: 25)
+        await rig.listen(player, 3)
+        await player.handle(.trackEnded(2))
+        await player.settled()
+        #expect(player.elapsed == 135 && player.finished == nil && !player.isPlaying)
+        #expect(api.reports.map(\.currentTime) == [135])
+        #expect(api.reports.first?.timeListened == 3)
+    }
+
+    /// The player went blank, with a Play button that did nothing.
+    @Test func aBookHeardToItsEndCanBeHeardAgain() async {
+        let player = player()
+        await player.play("book")
+        #expect(player.finished == nil)
+        await hearTheEnd(player)
+        #expect(player.session == nil)
+        #expect(player.finished?.libraryItemId == "book" && player.finished?.displayTitle == "Three Parts")
+        api.startAt = 0
+        await player.play("book")
+        #expect(player.finished == nil && player.isPlaying && player.elapsed == 0)
+        await hearTheEnd(player)
+        await player.stop()
+        #expect(player.finished == nil)
+    }
+
+    @Test func opensASessionAndStartsAtItsCurrentTime() async {
+        api.startAt = 61.5
+        let player = player()
+        await player.play("book")
+        #expect(player.isPlaying && engine.playing)
+        #expect(engine.loaded.count == 3)
+        #expect(engine.loaded[1].absoluteString.hasSuffix("/public/session/s1/track/2"))
+        #expect(engine.position == TrackPosition(track: 1, offset: 11.5))
+        #expect(player.elapsed == 61.5)
+    }
+
+    /// The player opened at 0:00 with a Pause button and nothing to hear.
+    @Test func aBookWithNoAudioSaysSo() async {
+        api.bookTracks = []
+        let player = player()
+        await player.play("book")
+        #expect(player.session == nil && !player.isPlaying && !player.isWaiting && !engine.playing)
+        #expect(player.failure == "This book has no audio.")
+    }
+
+    @Test func syncsEvery15SecondsWhilePlaying() async {
+        let player = player()
+        await player.play("book")
+        await rig.listen(player, 14)
+        #expect(api.reports.isEmpty)
+        await rig.listen(player, 1)
+        #expect(api.reports.map(\.kind) == ["sync"])
+        #expect(api.reports.first?.timeListened == 15)
+    }
+
+    @Test func timeListenedIsTimePlayedNotDistanceMoved() async {
+        let player = player()
+        await player.play("book")
+        player.skip(by: 30)
+        await player.pause()
+        #expect(api.reports.last?.timeListened == 0)
+        #expect(api.reports.last?.currentTime == 30)
+    }
+
+    @Test func pauseSyncsAtOnce() async {
+        let player = player()
+        await player.play("book")
+        await rig.listen(player, 4)
+        await player.pause()
+        #expect(!engine.playing && !player.isPlaying)
+        #expect(api.reports.map(\.kind) == ["sync"])
+        #expect(api.reports.first?.timeListened == 4)
+    }
+
+    @Test func aFailedSyncCarriesItsTimeIntoTheNext() async {
+        let player = player()
+        await player.play("book")
+        api.failSync = true
+        await rig.listen(player, 15)
+        #expect(player.isPlaceOnDeviceOnly)
+        api.failSync = false
+        await rig.listen(player, 15)
+        #expect(api.reports.map(\.timeListened) == [30])
+        #expect(!player.isPlaceOnDeviceOnly)
+    }
+
+    @Test func stopClosesTheSession() async {
+        let player = player()
+        await player.play("book")
+        await rig.listen(player, 3)
+        await player.stop()
+        #expect(api.reports.map(\.kind) == ["close"])
+        #expect(api.reports.first?.timeListened == 3)
+        #expect(player.session == nil && !player.isPlaying)
+    }
+
+    @Test func playingAnotherBookClosesTheFirst() async {
+        let player = player()
+        await player.play("one")
+        await rig.listen(player, 1)
+        await player.play("two")
+        #expect(api.reports.map(\.kind) == ["close"])
+        #expect(api.reports.first?.session == "s1")
+        #expect(player.session?.libraryItemId == "two")
+    }
+
+    @Test func playingTheSameBookResumes() async {
+        let player = player()
+        await player.play("one")
+        await player.pause()
+        await player.play("one")
+        #expect(api.opens == 1 && player.isPlaying)
+    }
+
+    @Test func aTrackEndingMovesOnWithoutAJump() async {
+        let player = player()
+        await player.play("book")
+        await player.handle(.trackEnded(0))
+        #expect(player.elapsed == 50)
+        #expect(player.isPlaying)
+        #expect(engine.seeks.isEmpty)
+    }
+
+    @Test func theScrubberCoversTheBookOrTheChapter() async {
+        let player = player()
+        await player.play("book")
+        player.seek(to: 70)
+        #expect(player.span(.book) == 0...180)
+        #expect(player.span(.chapter) == 50...110)
+        player.seek(to: 150)
+        #expect(player.span(.chapter) == 110...180)
+    }
+
+    @Test func aFailedTrackReopensTheSessionOnce() async {
+        let player = player()
+        await player.play("book")
+        player.seek(to: 70)
+        await player.handle(.failed(1))
+        #expect(api.opens == 2)
+        #expect(player.isPlaying && player.elapsed == 70)
+        await player.handle(.failed(1))
+        #expect(api.opens == 2)
+        #expect(!player.isPlaying)
+        #expect(player.failure == "Couldn't play this book.")
+    }
+
+    @Test func endOfBookClosesAtTheEnd() async {
+        let player = player()
+        await player.play("book")
+        await hearTheEnd(player)
+        #expect(api.reports.last == FakePlaybackAPI.Report(kind: "close", session: "s1", currentTime: 180, timeListened: 1))
+        #expect(!player.isPlaying)
+    }
+
+    @Test func seekingClampsToTheBook() async {
+        let player = player()
+        await player.play("book")
+        player.seek(to: 500)
+        #expect(player.elapsed == 180)
+        player.skip(by: -1000)
+        #expect(player.elapsed == 0)
+    }
+}
+
+@MainActor
+struct ListeningControlsTests {
+    let rig = PlayerRig()
+    var api: FakePlaybackAPI { rig.api }
+    var engine: FakeAudioEngine { rig.engine }
+    var speeds: BookSpeeds { rig.speeds }
+
+    private func playing(at time: Double = 0) async -> Player {
+        api.startAt = time
+        let player = rig.player()
+        await player.play("book")
+        return player
+    }
+
+    @Test func knowsTheChapterPlaying() async {
+        let player = await playing(at: 61.5)
+        #expect(player.chapterIndex == 1)
+        #expect(player.chapter?.title == "Part 2")
+    }
+
+    @Test func nextAndPreviousChapter() async {
+        let player = await playing(at: 61.5)
+        player.nextChapter()
+        #expect(player.elapsed == 110)
+        player.previousChapter()
+        #expect(player.elapsed == 50)
+        player.skip(by: 10)
+        player.previousChapter()
+        #expect(player.elapsed == 50)
+        player.previousChapter()
+        #expect(player.elapsed == 0)
+        player.seek(to: 179)
+        player.nextChapter()
+        #expect(player.elapsed == 179)
+    }
+
+    @Test func speedIsKeptPerBook() async {
+        let player = await playing()
+        player.setSpeed(1.5)
+        #expect(engine.rate == 1.5)
+        #expect(speeds.speed(for: "book") == 1.5)
+        #expect(speeds.speed(for: "other") == 1)
+        let again = rig.player(engine: FakeAudioEngine())
+        await again.play("book")
+        #expect(again.speed == 1.5)
+    }
+
+    @Test func timeLeftIsDividedBySpeed() async {
+        let player = await playing(at: 60)
+        player.setSpeed(2)
+        #expect(player.remainingAtSpeed == 60)
+    }
+
+    @Test func speedStaysInRange() async {
+        let player = await playing()
+        player.setSpeed(9)
+        #expect(player.speed == 3)
+    }
+
+    @Test func sleepTimerPausesWhenItRunsOut() async {
+        let player = await playing()
+        player.setSleep(.remaining(3))
+        await rig.listen(player, 2)
+        #expect(player.isPlaying && player.sleep == .remaining(1))
+        await rig.listen(player, 1)
+        #expect(!player.isPlaying && player.sleep == .off)
+        #expect(api.reports.map(\.kind) == ["sync"])
+    }
+
+    /// D6: the clock used to wait for each sync, so on a weak signal the timer ran far too long.
+    @Test(.timeLimit(.minutes(1))) func aSyncThatHangsDoesNotHoldUpTheSleepTimer() async {
+        let player = await playing()
+        api.hangSync = true
+        player.setSleep(.remaining(30))
+        for second in 1...30 {
+            #expect(player.isPlaying)
+            rig.clock.advance(1)
+            engine.place.offset = Double(second)
+            await player.tick()
+        }
+        #expect(!player.isPlaying && player.elapsed == 30)
+    }
+
+    @Test func aLateTickCountsTheTimeThatPassed() async {
+        let player = await playing()
+        player.setSleep(.remaining(30))
+        rig.clock.advance(20)
+        await player.tick()
+        await player.settled()
+        #expect(player.sleep == .remaining(10))
+        #expect(api.reports.map(\.timeListened) == [20])
+    }
+
+    @Test func sleepTimerCountsOnlyWhilePlaying() async {
+        let player = await playing()
+        player.setSleep(.remaining(2))
+        await player.pause()
+        await rig.listen(player, 2)
+        #expect(player.sleep == .remaining(2))
+    }
+
+    @Test func sleepAtEndOfChapter() async {
+        let player = await playing(at: 45)
+        player.sleepAtEndOfChapter()
+        #expect(player.sleep == .endOfChapter(0))
+        await rig.listen(player, 1)
+        #expect(player.isPlaying)
+        engine.place = TrackPosition(track: 1, offset: 0.5)
+        await rig.listen(player, 1)
+        #expect(!player.isPlaying && player.sleep == .off)
+    }
+}
+
+struct PlayRequestTests {
+    @Test func sendsDirectPlayDeviceInfoAndMimeTypes() async throws {
+        let net = FakeTransport { _ in HTTPResponse(status: 200, body: try Fixture.data("play")) }
+        let client = ABSClient(server: Sample.server, keeper: TokenKeeper(store: InMemorySecretStore(Sample.credentials()), transport: net),
+                               transport: net)
+        let session = try await client.openSession(for: "item1", device: DeviceInfo(deviceId: "d", clientVersion: "0.1.0", model: "iPhone"))
+        let sent = try #require(net.requests.first)
+        #expect(sent.path == "/api/items/item1/play" && sent.httpMethod == "POST")
+        #expect(sent.bodyJSON["forceDirectPlay"] as? Bool == true)
+        #expect((sent.bodyJSON["supportedMimeTypes"] as? [String])?.contains("audio/mpeg") == true)
+        #expect((sent.bodyJSON["deviceInfo"] as? [String: Any])?["clientName"] as? String == "Unfold")
+        #expect(session.audioTracks.map(\.index) == [1, 2, 3])
+        #expect(abs(session.duration - 180.114286) < 0.001)
+    }
+
+    @Test func trackURLIsThePublicSessionRoute() throws {
+        let net = FakeTransport { _ in HTTPResponse(status: 200, body: Data()) }
+        let client = ABSClient(server: Sample.server, keeper: TokenKeeper(store: InMemorySecretStore(), transport: net), transport: net)
+        let session = PlaybackSession(id: "abc", libraryItemId: "i", displayTitle: nil, displayAuthor: nil,
+                                      currentTime: 0, duration: 10, audioTracks: [AudioTrack(index: 2, duration: 10)])
+        let url = client.trackURL(session: session, track: session.audioTracks[0])
+        #expect(url.absoluteString == "https://books.example.com/public/session/abc/track/2")
+        #expect(url.query() == nil)
+    }
+
+    @Test func syncSendsTimeListenedAndDuration() async throws {
+        let net = FakeTransport { _ in HTTPResponse(status: 200, body: Data()) }
+        let client = ABSClient(server: Sample.server, keeper: TokenKeeper(store: InMemorySecretStore(Sample.credentials()), transport: net),
+                               transport: net)
+        let session = PlaybackSession(id: "abc", libraryItemId: "i", displayTitle: nil, displayAuthor: nil,
+                                      currentTime: 0, duration: 99, audioTracks: [])
+        try await client.sync(session, currentTime: 12, timeListened: 15)
+        let sent = try #require(net.requests.first)
+        #expect(sent.path == "/api/session/abc/sync")
+        #expect(sent.bodyJSON["timeListened"] as? Double == 15)
+        #expect(sent.bodyJSON["duration"] as? Double == 99)
+    }
+}
