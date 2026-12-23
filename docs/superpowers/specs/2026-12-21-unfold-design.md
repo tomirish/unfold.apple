@@ -34,6 +34,9 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
 - Audio streams from the token-free public session route; no token in any URL or log.
 - Time listened is time played. Progress syncs every 15 s of listening, on pause and on stop; a
   failed sync carries its time into the next.
+- The place heard last wins, by the server's stamp, as Audiobookshelf itself decides it. A place on the
+  server counts as this device's own only when it was taken as this device sent it: the same number at
+  another time is somebody else's.
 - Going back after a stop moves the place, so it has narrow rules: only Play does it (not the end of a
   call), once per stop, only when the place is where the sound stopped on this device, and never further
   back than the time before. The server keeps the true place until the next one is written down. Where
