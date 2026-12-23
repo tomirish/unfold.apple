@@ -100,7 +100,7 @@ struct DownloadsView: View {
         }.value
     }
 
-    static func text(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file)) }
+    static func text(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file, spellsOutZero: false)) }
 }
 
 /// One download: its size once it is here, and before that how far it is, with a way to hold it, to go
