@@ -109,6 +109,7 @@ final class FakePlaybackAPI: PlaybackAPI, LocalSessionAPI, @unchecked Sendable {
     func sendLocal(_ session: LocalSession) async throws { lock.withLock { startAt = session.currentTime } }
     func place(of bookID: String) async throws -> MediaProgress? { nil }
     func markFinished(_ bookID: String) async throws {}
+    func markUnfinished(_ bookID: String) async throws {}
 
     func trackURL(session: PlaybackSession, track: AudioTrack) -> URL {
         URL(string: "https://books.example.com/public/session/\(session.id)/track/\(track.index)")!

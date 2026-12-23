@@ -205,7 +205,7 @@ public final class LibraryModel {
         progress = places
         onProgress?(places)
         for id in heard {
-            if let here = placeHere?(id), here.currentTime != places[id]?.currentTime {
+            if let here = placeHere?(id), here.currentTime != places[id]?.currentTime || here.isFinished != places[id]?.isFinished {
                 show(here, of: id)
             } else {
                 heard.removeAll { $0 == id }

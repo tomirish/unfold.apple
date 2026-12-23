@@ -16,6 +16,8 @@ struct ListeningRecord: Codable, Sendable, Equatable, Identifiable {
     /// Seconds heard since this device went on without knowing where the server had got to; nil
     /// once it knows.
     var unchecked: Double?
+    /// The listener called the book finished, or not finished after all, and the server is still to be told.
+    var mark: Bool?
 
     /// This much heard is somebody listening here: it then counts as newer than what another
     /// device did meanwhile. Less, and the server's place wins.
@@ -59,7 +61,7 @@ struct ListeningRecord: Codable, Sendable, Equatable, Identifiable {
 
     var id: String { session.id }
     var bookID: String { session.libraryItemId }
-    var hasNews: Bool { isPlaceUnsent || unsent > 0 }
+    var hasNews: Bool { isPlaceUnsent || unsent > 0 || mark != nil }
     /// A no said three times is not a passing trouble: the book was deleted there, or is closed to
     /// this person. It is kept, and tried once a day.
     var isRefused: Bool { refusals ?? 0 >= 3 }
@@ -115,10 +117,15 @@ struct ListeningStore: Sendable {
         records().first { $0.bookID == bookID && $0.isPlaceUnsent }
     }
 
+    /// The book is marked as finished here, and the server doesn't know yet.
+    func finishMark(of bookID: String) -> ListeningRecord? {
+        records().first { $0.bookID == bookID && $0.mark == true }
+    }
+
     /// The newest place known for a book, heard here or told by the server.
     func lastPlace(of bookID: String) -> KnownPlace? {
         let told = serverPlace(of: bookID)
-        guard let held = held(of: bookID) else { return told }
+        guard let held = held(of: bookID), finishMark(of: bookID) == nil else { return told }
         guard let told, held.isBehind(MediaProgress(told)) else { return held.place }
         return onServersClock(held.session.updatedAt) > told.updatedAt ? held.place : told
     }

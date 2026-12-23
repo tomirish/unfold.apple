@@ -251,7 +251,10 @@ final class MadeUpServer: @unchecked Sendable {
         case ("GET", 2, "me"):
             return json(["id": "u1", "mediaProgress": rows.keys.sorted().map { progress($0)! }, "bookmarks": marks])
         case ("PATCH", 4, "me") where parts[2] == "progress":
-            rows[parts[3], default: Row(time: 0, updatedAt: stamp)].isFinished = body["isFinished"] as? Bool ?? false
+            let isFinished = body["isFinished"] as? Bool ?? false
+            // As in Audiobookshelf: no longer finished means back at the beginning.
+            if !isFinished, rows[parts[3]]?.isFinished == true { rows[parts[3]]?.time = 0 }
+            rows[parts[3], default: Row(time: 0, updatedAt: stamp)].isFinished = isFinished
             rows[parts[3]]?.updatedAt = stamp
             return ok
         case (let method, 5..., "me") where parts[4] == "bookmark":

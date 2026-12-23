@@ -116,7 +116,7 @@ public final class Player {
 
     private let api: OfflinePlayback
     private let engine: any AudioEngine
-    private let device: DeviceInfo
+    let device: DeviceInfo
     private let syncEvery: Double
     private let speeds: BookSpeeds
     private let sleepSettings: SleepSettings
@@ -453,6 +453,13 @@ public final class Player {
         await end()
         finished = nil
         await api.closed()
+    }
+
+    /// Ends the play, with the server told behind it. Answers with the play that was going on.
+    func leave() async -> PlaybackSession? {
+        let left = session
+        await end()
+        return left
     }
 
     /// Call about once a second. The time since the last call is measured here, so a late call

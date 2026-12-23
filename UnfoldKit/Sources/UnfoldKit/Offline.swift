@@ -17,6 +17,8 @@ public protocol LocalSessionAPI: Sendable {
     /// The server's place in a book, or nil when it has none.
     func place(of bookID: String) async throws -> MediaProgress?
     func markFinished(_ bookID: String) async throws
+    /// Takes the mark off again. The server then puts the book at its beginning.
+    func markUnfinished(_ bookID: String) async throws
 }
 
 extension ABSClient: PlaybackAPI {
@@ -58,6 +60,11 @@ extension ABSClient: LocalSessionAPI {
     /// Only the flag: a place sent with it can turn the book back to unfinished.
     public func markFinished(_ bookID: String) async throws {
         _ = try await send("PATCH", "api/me/progress/\(bookID)", body: ["isFinished": true])
+    }
+
+    /// Only the flag here too: the server throws away a place that comes with it.
+    public func markUnfinished(_ bookID: String) async throws {
+        _ = try await send("PATCH", "api/me/progress/\(bookID)", body: ["isFinished": false])
     }
 }
 
@@ -150,6 +157,8 @@ public actor OfflinePlayback {
         } else {
             play = try await openOnServer(bookID, device: device)
         }
+        // Playing it again is no longer calling it finished.
+        dropFinishMark(of: bookID)
         plays[play.record.id] = play
         return play.session
     }
@@ -448,6 +457,66 @@ public actor OfflinePlayback {
         }
     }
 
+    // MARK: Marked as finished, and not after all
+
+    /// The listener calls a book finished whose play has just ended at `place`.
+    func finish(_ session: PlaybackSession, at place: Double, device: DeviceInfo) {
+        hold(mark: true, session, at: place, device: device)
+        listening.noteTaken(place, isFinished: true, of: session.libraryItemId)
+    }
+
+    /// Not finished after all: the book is where it was. The server is told both, one after the other,
+    /// also when it never heard of the mark: its answer to that may have got lost.
+    func unfinish(_ session: PlaybackSession, at place: Double, device: DeviceInfo) {
+        dropFinishMark(of: session.libraryItemId)
+        hold(mark: false, session, at: place, device: device)
+    }
+
+    /// Sends what is held of one book, once its last play is closed.
+    func deliver(_ bookID: String) async {
+        await closed()
+        await send(listening.records().filter { $0.bookID == bookID })
+    }
+
+    private func hold(mark: Bool, _ session: PlaybackSession, at place: Double, device: DeviceInfo) {
+        let bookID = session.libraryItemId
+        var record = ListeningRecord(session: LocalSession(
+            libraryItemId: bookID, displayTitle: session.displayTitle ?? "", displayAuthor: session.displayAuthor ?? "",
+            duration: session.duration, startTime: place, now: now(), device: device))
+        // After what was heard before it, also within the same moment: the oldest is sent first.
+        let last = listening.records().filter { $0.bookID == bookID }.map(\.session.updatedAt).max() ?? 0
+        record.session.updatedAt = max(record.session.updatedAt, last + 1)
+        record.mark = mark
+        record.isPlaceUnsent = !mark
+        record.base = KnownPlace(time: place, updatedAt: 0, isFinished: true)
+        try? listening.save(record)
+    }
+
+    private func dropFinishMark(of bookID: String) {
+        if let mark = listening.finishMark(of: bookID) { change(mark.id) { $0.mark = nil } }
+    }
+
+    private func sendMark(_ isFinished: Bool, _ record: ListeningRecord) async throws {
+        let bookID = record.bookID
+        if isFinished {
+            // What was heard before it has gone already, the oldest first: a place after the mark
+            // would take it off again.
+            try await local.markFinished(bookID)
+            change(record.id) { $0.mark = nil }
+            return
+        }
+        var there = try await read(bookID)
+        if there?.isFinished == true {
+            try await local.markUnfinished(bookID)
+            there = try await read(bookID)
+        }
+        change(record.id) {
+            $0.mark = nil
+            // The beginning is where the server puts a book that is no longer finished: nobody went there.
+            if let there, there.currentTime == 0 { $0.base = KnownPlace(there) }
+        }
+    }
+
     // MARK: Sending what the server is missing
 
     /// Sends what the server is missing. Called when Unfold opens and comes to the front. What the
@@ -507,6 +576,10 @@ public actor OfflinePlayback {
     private func sendLocal(_ id: String) async throws -> Bool {
         guard isOwners else { throw ABSError.signedOut }
         guard let held = plays[id]?.record ?? listening.record(id), held.hasNews else { return false }
+        if let mark = held.mark {
+            try await sendMark(mark, held)
+            if mark { return true }
+        }
         // A play going on here has the server's stamp already, from the last time.
         let known = plays[id].flatMap {
             $0.isLocal && isFresh($0.record) && $0.record.unchecked == nil && closings[id] == nil ? $0.record.base : nil

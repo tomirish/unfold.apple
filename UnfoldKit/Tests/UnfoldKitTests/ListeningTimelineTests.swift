@@ -22,7 +22,7 @@ final class FakeServer: @unchecked Sendable {
     }
 
     /// The calls that can be slow, one by one.
-    enum Route: CaseIterable { case play, sync, close, local, place }
+    enum Route: CaseIterable { case play, sync, close, local, place, mark }
 
     enum Answer {
         case normally, never
@@ -216,6 +216,18 @@ final class FakeServer: @unchecked Sendable {
         }
     }
 
+    /// As in Audiobookshelf 3.0.0: a book that is no longer finished starts at its beginning.
+    fileprivate func unfinish(_ book: String, _ user: String) throws {
+        try lock.withLock {
+            try check()
+            marksTakenOff += 1
+            guard let row = rows["\(user)|\(book)"], row.isFinished else { return }
+            rows["\(user)|\(book)"] = Row(time: 0, updatedAt: stamp)
+        }
+    }
+    private var marksTakenOff = 0
+    var unfinishes: Int { lock.withLock { marksTakenOff } }
+
     private func check() throws { if !reachable { throw ABSError.offline } }
 
     /// A first row is stamped now and never finished, whatever was sent.
@@ -274,7 +286,16 @@ struct FakeConnection: PlaybackAPI, LocalSessionAPI {
         await server.lag(.place)
         return try server.progress(bookID, user)
     }
-    func markFinished(_ bookID: String) async throws { try server.finish(bookID, user) }
+    func markFinished(_ bookID: String) async throws {
+        await server.lag(.mark)
+        try server.finish(bookID, user)
+        try server.loseAnswer(.mark)
+    }
+    func markUnfinished(_ bookID: String) async throws {
+        await server.lag(.mark)
+        try server.unfinish(bookID, user)
+        try server.loseAnswer(.mark)
+    }
 }
 
 /// The library of the fake server: one book.
@@ -297,7 +318,7 @@ final class Phone {
     let store = tempStore()
     private(set) var engine: FakeAudioEngine
     private(set) var player: Player
-    private var playback: OfflinePlayback
+    private(set) var playback: OfflinePlayback
     private var user: String
     private let device: DeviceInfo
     /// What Unfold keeps in the settings outlives it too.
