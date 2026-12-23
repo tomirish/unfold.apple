@@ -199,7 +199,7 @@ struct BookRow: View {
     var downloaded = false
 
     var body: some View {
-        HStack(spacing: 12) {
+        RowStack {
             CoverView(bookID: book.id, client: client, size: 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(book.title).font(.headline)

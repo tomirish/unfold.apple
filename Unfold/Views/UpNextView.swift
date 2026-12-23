@@ -95,9 +95,7 @@ struct UpNextRow: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        // At the largest sizes one below the other, or a long word would be broken in two.
-        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
+        RowStack {
             CoverView(bookID: book.id, client: client, size: 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(book.title).font(.headline)
@@ -178,11 +176,12 @@ struct UpNextButton: View {
 
 extension View {
     /// The menu of a book anywhere it is shown: hold its row or its cover.
-    func bookMenu(_ bookID: String) -> some View { modifier(BookMenu(bookID: bookID)) }
+    func bookMenu(_ bookID: String, isPlayable: Bool = true) -> some View { modifier(BookMenu(bookID: bookID, isPlayable: isPlayable)) }
 }
 
 private struct BookMenu: ViewModifier {
     let bookID: String
+    let isPlayable: Bool
     @Environment(AppModel.self) private var app
 
     func body(content: Content) -> some View {
@@ -192,10 +191,18 @@ private struct BookMenu: ViewModifier {
                     Button("Take Off Up Next", systemImage: "minus.circle") { Task { await upNext.remove([bookID]) } }
                 } else {
                     Button("Add to Up Next", systemImage: "text.badge.plus") { Task { await upNext.add([bookID]) } }
-                        .disabled(!upNext.canAdd(bookID))
+                        .disabled(!isPlayable || !upNext.canAdd(bookID))
                 }
             }
-            Button("Play Now", systemImage: "play") { Task { await app.player?.play(bookID) } }
+            Button("Play Now", systemImage: "play") { Task { await app.play(bookID) } }.disabled(!isPlayable)
         }
+    }
+}
+
+extension AppModel {
+    /// Plays a book. From a list, the books after it there come next.
+    func play(_ bookID: String, from list: [String]? = nil) async {
+        await player?.play(bookID)
+        if let list, player?.session?.libraryItemId == bookID { await upNext?.goOn(through: list, after: bookID) }
     }
 }

@@ -9,6 +9,7 @@ struct LibraryStopPage: View {
 
     var body: some View {
         switch stop {
+        case .downloads: DownloadsView()
         case .book(let id):
             BookView(bookID: id, player: tools.player, client: tools.client, openPlayer: openPlayer).id(id)
         case .shelf(let id):

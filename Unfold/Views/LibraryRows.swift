@@ -29,9 +29,9 @@ struct LibraryRow: View {
     private func lines(_ usual: Int) -> Int? { type.isAccessibilitySize ? nil : usual }
 
     var body: some View {
-        HStack(spacing: 4) {
+        RowStack(spacing: 4) {
             Button { tools.open(.book(book.id)) } label: {
-                HStack(spacing: 12) {
+                RowStack {
                     CoverView(bookID: book.id, client: tools.client, size: cover)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(book.title).font(.headline).lineLimit(lines(2))
@@ -50,6 +50,7 @@ struct LibraryRow: View {
         }
         .padding(.vertical, 8)
         .background(isChosen ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 12).inset(by: -8))
+        .bookMenu(book.id, isPlayable: book.isPlayable)
     }
 }
 
@@ -112,20 +113,11 @@ struct PlayBookButton: View {
     }
 }
 
-extension AppModel {
-    /// Plays a book. From a list, the books after it there come next.
-    func play(_ bookID: String, from list: [String]? = nil) async {
-        await player?.play(bookID)
-        if let list, player?.session?.libraryItemId == bookID { await upNext?.goOn(through: list, after: bookID) }
-    }
-}
-
 /// A book on a wall of covers.
 struct CoverCell: View {
     let book: BookSummary
     var isChosen = false
     let tools: LibraryTools
-    @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
@@ -141,9 +133,7 @@ struct CoverCell: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
-        .contextMenu {
-            Button("Play", systemImage: "play") { Task { await app.play(book.id) } }.disabled(!book.isPlayable)
-        }
+        .bookMenu(book.id, isPlayable: book.isPlayable)
     }
 }
 
@@ -283,7 +273,7 @@ struct ShelfRow: View {
 
     var body: some View {
         Button(action: open) {
-            HStack(spacing: 12) {
+            RowStack {
                 picture
                 VStack(alignment: .leading, spacing: 3) {
                     Text(name).font(.headline)

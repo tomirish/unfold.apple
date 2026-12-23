@@ -31,6 +31,9 @@ struct LibraryPages: View {
             }
         }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("Downloads", systemImage: "arrow.down.circle") { tools.open(.downloads) }
+            }
             ToolbarItem(placement: .topBarTrailing) { LayoutButton(layout: Bindable(navigation.layouts)[page]) }
         }
         .refreshable {
