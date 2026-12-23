@@ -23,6 +23,9 @@ CarPlay Audio on.
   `ASC_KEY_ITEM` in `scripts/local.env`.
 - `scripts/check_profiles.sh`: whether the App Store profiles for the app and its widgets are on this
   Mac and allow what the entitlements ask for; the upload runs it first.
+- A signed Mac build, for a Mac registered at Apple as a test device, uses the `Unfold Mac
+  Development` profile (expires 2027-12-23); such a build does not update itself.
+  `scripts/build_mac.sh` builds unsigned.
 - `xcodegen generate`: `Unfold.xcodeproj` and `Unfold/Info.plist` are generated from
   `project.yml` and gitignored. Change `project.yml`, never the project.
 - Fixtures: `scripts/make_test_audio.sh` and `scripts/record_fixtures.py` (README). The recorder
