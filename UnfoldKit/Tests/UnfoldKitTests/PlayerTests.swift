@@ -18,6 +18,10 @@ final class FakeAudioEngine: AudioEngine {
     var onEvent: ((AudioEngineEvent) -> Void)?
 
     func setRate(_ rate: Double) { self.rate = rate }
+    /// What the volume was sent to, with how long it takes and whether there was sound.
+    var volumes: [(to: Double, over: Double, heard: Bool)] = []
+    var volume: Double { volumes.last?.to ?? 1 }
+    func setVolume(_ volume: Double, over seconds: Double) { volumes.append((volume, seconds, state == .playing)) }
 
     /// Plays on, over the ends of the tracks. Answers with a track that ended.
     func advance(_ seconds: Double, lengths: [Double]) -> Int? {
@@ -40,6 +44,20 @@ final class FakeAudioEngine: AudioEngine {
         seeks.append(position)
         place = position
     }
+}
+
+/// Says that the phone was shaken when the test does, and only while it is on.
+@MainActor
+final class FakeShakeSensor: ShakeSensor {
+    var onShake: (() -> Void)?
+    private(set) var isOn = false
+    private(set) var starts = 0
+    func start() {
+        isOn = true
+        starts += 1
+    }
+    func stop() { isOn = false }
+    func shake() { if isOn { onShake?() } }
 }
 
 final class FakePlaybackAPI: PlaybackAPI, LocalSessionAPI, @unchecked Sendable {
@@ -103,6 +121,7 @@ struct PlayerRig {
     let api = FakePlaybackAPI()
     let engine = FakeAudioEngine()
     let clock = TestClock()
+    let shake = FakeShakeSensor()
     let speeds: BookSpeeds
     let sleep: SleepSettings
 
@@ -112,10 +131,10 @@ struct PlayerRig {
         sleep = SleepSettings(defaults: defaults)
     }
 
-    func player(engine other: FakeAudioEngine? = nil) -> Player {
+    func player(engine other: FakeAudioEngine? = nil, syncEvery: Double = 15) -> Player {
         let clock = self.clock
         let playback = OfflinePlayback(remote: api, local: api, store: tempStore(), now: { clock.date })
-        return Player(api: playback, engine: other ?? engine, device: testDevice, syncEvery: 15, speeds: speeds, sleepSettings: sleep,
+        return Player(api: playback, engine: other ?? engine, device: testDevice, syncEvery: syncEvery, speeds: speeds, sleepSettings: sleep, shake: shake,
                       uptime: { clock.seconds }, now: { clock.date })
     }
 

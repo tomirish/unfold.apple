@@ -26,6 +26,9 @@ public protocol AudioEngine: AnyObject {
     func pause()
     func seek(to position: TrackPosition)
     func setRate(_ rate: Double)
+    /// Goes evenly from the volume now to this one (0 to 1), at once when `seconds` is 0. It stays so
+    /// whatever is loaded, played or paused.
+    func setVolume(_ volume: Double, over seconds: Double)
     /// Where the audio is, or nil when no audio that has loaded says so.
     var position: TrackPosition? { get }
     var state: AudioEngineState { get }
@@ -75,13 +78,13 @@ public final class Player {
 
     public private(set) var session: PlaybackSession?
     /// Playing, or about to once the audio arrives: whether the button offers Pause.
-    public private(set) var isPlaying = false
+    public private(set) var isPlaying = false { didSet { followSleep() } }
     /// Playing was asked for and there is no sound yet. None of this counts as listening.
     public private(set) var isWaiting = false
-    public private(set) var elapsed: Double = 0
+    public private(set) var elapsed: Double = 0 { didSet { followSleep() } }
     public private(set) var failure: String?
     public private(set) var speed: Double = 1
-    public private(set) var sleep = SleepTimer.off
+    public private(set) var sleep = SleepTimer.off { didSet { followSleep() } }
     /// The last place heard has not reached the server; it is safe on this device.
     public private(set) var isPlaceOnDeviceOnly = false
     /// Where this device was before it went to the place another one had got to; `goBack` returns.
@@ -115,6 +118,7 @@ public final class Player {
     private let syncEvery: Double
     private let speeds: BookSpeeds
     private let sleepSettings: SleepSettings
+    private let sleepWatch: SleepWatch
     private let uptime: @MainActor () -> Double
     private let now: @MainActor () -> Date
     private var timeline = BookTimeline(tracks: [])
@@ -158,6 +162,7 @@ public final class Player {
     /// `uptime` is a clock, in seconds, that stands still while the device is asleep.
     public init(api: OfflinePlayback, engine: any AudioEngine, device: DeviceInfo, syncEvery: Double = 15,
                 speeds: BookSpeeds = BookSpeeds(), sleepSettings: SleepSettings = SleepSettings(),
+                shake: (any ShakeSensor)? = nil,
                 uptime: @escaping @MainActor () -> Double = { ProcessInfo.processInfo.systemUptime },
                 now: @escaping @MainActor () -> Date = { Date() }) {
         self.api = api
@@ -166,12 +171,14 @@ public final class Player {
         self.syncEvery = syncEvery
         self.speeds = speeds
         self.sleepSettings = sleepSettings
+        sleepWatch = SleepWatch(engine: engine, shake: shake, settings: sleepSettings)
         self.uptime = uptime
         self.now = now
         engine.onEvent = { [weak self] event in
             guard let self else { return }
             Task { await self.handle(event) }
         }
+        sleepWatch.onShake = { [weak self] in self?.addSleepTime() }
     }
 
     /// Plays a book from where its session says, closing any other book first.
@@ -403,6 +410,8 @@ public final class Player {
         engine.setRate(clamped)
         if let id = session?.libraryItemId { speeds.set(clamped, for: id) }
     }
+
+    private func followSleep() { sleepWatch.follow(secondsToSleep, isPlaying: isPlaying) }
 
     public func setSleep(_ timer: SleepTimer) {
         sleep = timer

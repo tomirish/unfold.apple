@@ -132,3 +132,17 @@ final class StubbornStore: SecretStore, @unchecked Sendable {
     }
     func delete() throws { lock.withLock { stored = nil } }
 }
+
+/// The same numbers every time for the same seed.
+struct Dice {
+    var state: UInt64
+    init(_ seed: Int) { state = UInt64(seed) &* 0x9E37_79B9_7F4A_7C15 | 1 }
+
+    mutating func roll(_ sides: Int) -> Int {
+        state ^= state << 13
+        state ^= state >> 7
+        state ^= state << 17
+        return Int(state % UInt64(sides))
+    }
+    mutating func chance(_ percent: Int) -> Bool { roll(100) < percent }
+}

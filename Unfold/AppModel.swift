@@ -149,6 +149,7 @@ final class AppModel {
         await downloads.cancelAll()
         bridge?.clear()
         CoverStore.shared.empty()
+        SleepSettings().forgetSleep()
         bridge = nil
         player = nil
         offline = nil
@@ -172,7 +173,12 @@ final class AppModel {
         downloadStore.claim(for: saved.userID)
         downloads.reload()
         let offline = OfflinePlayback(remote: client, local: client, store: downloadStore)
-        let player = Player(api: offline, engine: makeEngine(), device: Self.device())
+        #if os(iOS)
+        let shake: (any ShakeSensor)? = MotionShakeSensor()
+        #else
+        let shake: (any ShakeSensor)? = nil
+        #endif
+        let player = Player(api: offline, engine: makeEngine(), device: Self.device(), shake: shake)
         let library = LibraryModel(api: client)
         let places = downloadStore
         library.onProgress = { places.noteServerPlaces($0, for: saved.userID) }

@@ -45,6 +45,8 @@ final class MadeUpEngine: AudioEngine {
     func pause() { wantsSound = false; isInterrupted = false }
     func seek(to position: TrackPosition) { begin(at: position) }
     func setRate(_ rate: Double) { self.rate = rate }
+    private(set) var volume = 1.0
+    func setVolume(_ volume: Double, over seconds: Double) { self.volume = volume }
     var position: TrackPosition? { hasFailed || !hasLoaded ? nil : place }
     var state: AudioEngineState { !wantsSound ? .paused : isSounding ? .playing : .waiting }
     /// Audio of this file has arrived. Running dry later does not take the place away.

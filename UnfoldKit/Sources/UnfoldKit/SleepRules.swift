@@ -4,8 +4,19 @@ import Foundation
 public enum SleepRules {
     /// The lengths offered, in minutes, and what the listener may choose instead.
     public static let minutes = [5, 10, 15, 30, 45, 60], ownMinutes = 1...720
-    /// What Add 5 Minutes adds, in seconds.
+    /// What Add 5 Minutes and a shake add, in seconds.
     public static let extra = 300.0
+    /// The sound gets softer over the last seconds, and a shake counts in the last two minutes: the
+    /// turning over in bed before that must not keep the book going all night.
+    static let fade = 30.0, shakeTime = 120.0
+
+    /// How loud the sound is with so much left of a fade. People hear a doubling as one step, so an
+    /// even slope would sound like nothing at first and then like a drop.
+    static func volume(_ left: Double, of fade: Double) -> Double {
+        guard fade > 0, left > 0 else { return 0 }
+        let share = min(1, left / fade)
+        return share * share
+    }
 
     /// How far to go back at the next Play: the longer of the rewind for having been away and the one
     /// after sleep, never both.
