@@ -92,15 +92,18 @@ struct UpNextPanel: View {
 struct UpNextRow: View {
     let book: UpNextBook
     let client: ABSClient
+    @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        HStack(spacing: 12) {
+        // At the largest sizes one below the other, or a long word would be broken in two.
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             CoverView(bookID: book.id, client: client, size: 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(book.title).font(.headline)
                 Text("\(book.author) · \(DurationText.length(book.duration))").font(.subheadline).foregroundStyle(.secondary)
             }
-            Spacer(minLength: 0)
+            if !size.isAccessibilitySize { Spacer(minLength: 0) }
             DownloadMark(bookID: book.id)
         }
         .accessibilityElement(children: .combine)

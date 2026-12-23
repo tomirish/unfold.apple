@@ -110,9 +110,11 @@ struct DownloadRow: View {
     let size: Int?
     let downloads: DownloadsModel
     let client: ABSClient?
+    @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        HStack(spacing: 12) {
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 12))
+        layout {
             if let client { CoverView(bookID: book.id, client: client, size: 48) }
             VStack(alignment: .leading, spacing: 4) {
                 Text(book.title).font(.headline)
@@ -128,7 +130,7 @@ struct DownloadRow: View {
                         .font(.subheadline).foregroundStyle(.secondary)
                 }
             }
-            Spacer(minLength: 0)
+            if !textSize.isAccessibilitySize { Spacer(minLength: 0) }
             action
         }
     }
