@@ -175,6 +175,26 @@ final class MadeUpFetcher: FileFetcher, @unchecked Sendable {
         }
     }
     func underway() async -> Set<DownloadFile> { Set(coming.keys) }
+    func setPaused(_ isPaused: Bool, bookID: String) async {}
+    func setFirst(_ bookID: String?) async {}
+    var isBusy: Bool { !coming.isEmpty }
+}
+
+/// A locked phone all the time: 28 seconds without sound, and no more.
+@MainActor
+final class ShortTime: BackgroundTime {
+    private var clock: Task<Void, Never>?
+    func begin(_ ranOut: @escaping @MainActor () -> Void) {
+        end()
+        clock = Task {
+            do { try await VirtualTime.shared.sleep(28) } catch { return }
+            ranOut()
+        }
+    }
+    func end() {
+        clock?.cancel()
+        clock = nil
+    }
 }
 
 /// Unfold, open: what AppModel makes of UnfoldKit, with the made-up engine and server.
@@ -189,7 +209,12 @@ final class App {
     let player: Player
     let library: LibraryModel
     let downloads: DownloadsModel
+    let upNext: UpNextModel
+    let ahead: AheadDownloads
     private let fetcher: MadeUpFetcher
+    var isDownloading: Bool { fetcher.isBusy }
+    /// Told when a book has ended, with the one that plays next.
+    var onEnd: ((String?) -> Void)?
     private(set) var isOpen = true
     private(set) var signInNeeded = false
     /// How often something a screen reads has changed.
@@ -214,11 +239,25 @@ final class App {
         fetcher.model = downloads
         library.onProgress = { store.noteServerPlaces($0, for: "u1") }
         library.placeHere = { store.place(of: $0) }
-        player.onPlace = { [weak library] in library?.note($0) }
+        upNext = UpNextModel(api: client, library: library, store: store, defaults: defaults, now: { time.date })
+        ahead = AheadDownloads(upNext: upNext, library: library, downloads: downloads, store: store, client: client,
+                               defaults: defaults, room: { 1_000_000_000_000 })
+        player.background = ShortTime()
+        player.playOn(with: upNext, downloads: ahead, library: library)
+        let ask = player.nextBook
+        player.nextBook = { [weak self] sleep in
+            let next = ask?(sleep)
+            self?.onEnd?(next)
+            return next
+        }
         Task { [weak self, keeper] in
             for await _ in keeper.refusals { self?.signInNeeded = true }
         }
-        Task { await library.load() }
+        Task { [upNext, ahead] in
+            await library.load()
+            await upNext.refresh()
+            ahead.check()
+        }
         Task { await offline.sendPending() }
         Task { await downloads.resume(with: client) }
         Task { [weak self] in
@@ -240,12 +279,16 @@ final class App {
         engine.pause()
         engine.onEvent = nil
         onSecond = nil
+        onEnd = nil
+        ahead.stop()
     }
 
     func cameToFront() async {
         await offline.sendPending()
         await downloads.resume(with: client, includingFailed: false)
         await library.catchUp()
+        await upNext.refresh()
+        ahead.check()
     }
 
     func serverMayBeBack() async {
@@ -269,6 +312,7 @@ final class App {
         watch("saved on this device") { _ = $0.player.isPlaceOnDeviceOnly }
         watch("moved from") { _ = $0.player.movedFrom }
         watch("library") { _ = ($0.library.books.count, $0.library.progress.count, $0.library.continueListening.count, $0.library.error) }
+        watch("up next") { _ = ($0.upNext.books.count, $0.upNext.problem, $0.ahead.waiting.count, $0.ahead.needsRoom) }
     }
 
     private func watch(_ what: String, _ read: (App) -> Void) {

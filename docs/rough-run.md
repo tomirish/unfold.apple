@@ -24,7 +24,8 @@ of every feature.
 with a made-up server that keeps Audiobookshelf's listening rules, a made-up audio engine, and one
 person with a phone for 12 hours per seed. Time is virtual (`VirtualTime.swift`): it passes only when
 nothing is left to do, everything runs on one thread in one order, and so a seed gives the same run
-every time. `Rough/.build/release/Rough --seeds 7-7 --story` tells what led up to a fault, and
+every time. The person fills Up Next, scrubs to the last seconds of books and taps while the next one
+opens; the made-up phone gives 28 seconds without sound, as a locked one does. `Rough/.build/release/Rough --seeds 7-7 --story` tells what led up to a fault, and
 `--follow book-25` prints every tap, every call and every change of that book's place.
 
 It hooks the Swift runtime (`swift_task_enqueueGlobal_hook`, which exists for tests like this) and
