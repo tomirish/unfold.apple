@@ -242,6 +242,7 @@ struct BookRow: View {
             }
         }
         .accessibilityElement(children: .combine)
+        .bookMenu(book.id)
     }
 }
 

@@ -1,0 +1,198 @@
+import SwiftUI
+import UnfoldKit
+
+/// What plays after this book: the listener's picks, which can be moved and taken off, then the rest of
+/// the series. Its settings are below, since they decide what is in the list.
+struct UpNextPanel: View {
+    let player: Player
+    let upNext: UpNextModel
+    let ahead: AheadDownloads
+    let client: ABSClient
+
+    var body: some View {
+        List {
+            if let problem = upNext.problem {
+                Section {
+                    Label(problem, systemImage: "exclamationmark.triangle").font(.subheadline)
+                    Button("OK") { upNext.problem = nil }
+                }
+            }
+            if !upNext.picked.isEmpty { picks }
+            if !upNext.fromSeries.isEmpty { series }
+            if upNext.books.isEmpty { nothing }
+            Section {
+                UpNextSettingsRows(upNext: upNext, ahead: ahead)
+            } header: {
+                Text("Settings")
+            } footer: {
+                Text(UpNextSettingsRows.explanation)
+            }
+        }
+        #if os(iOS)
+        .refreshable { await upNext.refresh() }
+        #endif
+    }
+
+    private var picks: some View {
+        Section {
+            ForEach(upNext.picked) { book in
+                UpNextRow(book: book, client: client)
+                    .swipeActions {
+                        Button("Take Off", systemImage: "minus.circle", role: .destructive) { remove(book) }
+                    }
+                    .contextMenu {
+                        playNow(book)
+                        if book.id != upNext.picked.first?.id {
+                            Button("Move to the Top", systemImage: "arrow.up.to.line") { moveUp(book) }
+                        }
+                        Button("Take Off", systemImage: "minus.circle", role: .destructive) { remove(book) }
+                    }
+            }
+            .onMove { from, to in Task { await upNext.move(from: from, to: to) } }
+        } header: {
+            Text("Your Picks")
+        } footer: {
+            if upNext.picked.count > 1 { Text("Hold a book and drag it to change the order.") }
+        }
+    }
+
+    private var series: some View {
+        Section {
+            ForEach(upNext.fromSeries) { book in
+                UpNextRow(book: book, client: client)
+                    .contextMenu {
+                        playNow(book)
+                        Button("Add to Your Picks", systemImage: "text.badge.plus") { Task { await upNext.add([book.id]) } }
+                    }
+            }
+        } header: {
+            Text(upNext.seriesName.map { "The Rest of \($0)" } ?? "The Rest of the Series")
+        }
+    }
+
+    private var nothing: some View {
+        Section {
+            ContentUnavailableView("Nothing Up Next", systemImage: PlayerPanel.upNext.symbol,
+                                   description: Text("Add a book from its page, or hold its cover. The rest of a series comes by itself."))
+        }
+    }
+
+    private func playNow(_ book: UpNextBook) -> some View {
+        Button("Play Now", systemImage: "play") { Task { await player.play(book.id) } }
+    }
+
+    private func remove(_ book: UpNextBook) { Task { await upNext.remove([book.id]) } }
+
+    private func moveUp(_ book: UpNextBook) {
+        guard let index = upNext.picked.firstIndex(of: book) else { return }
+        Task { await upNext.move(from: [index], to: 0) }
+    }
+}
+
+struct UpNextRow: View {
+    let book: UpNextBook
+    let client: ABSClient
+
+    var body: some View {
+        HStack(spacing: 12) {
+            CoverView(bookID: book.id, client: client, size: 48)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(book.title).font(.headline)
+                Text("\(book.author) · \(DurationText.length(book.duration))").font(.subheadline).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 0)
+            DownloadMark(bookID: book.id)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// Whether a book is on this device or on its way. A view of its own, since the way there moves often.
+struct DownloadMark: View {
+    let bookID: String
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Group {
+            switch app.downloads.state(of: bookID) {
+            case .downloaded:
+                Image(systemName: "arrow.down.circle.fill").accessibilityLabel("Downloaded")
+            case .downloading:
+                Image(systemName: app.downloads.isPaused(bookID) ? "pause.circle" : "arrow.down.circle.dotted")
+                    .accessibilityLabel(app.downloads.isPaused(bookID) ? "Download paused" : "Downloading")
+            case .failed:
+                Image(systemName: "exclamationmark.circle").accessibilityLabel("Download failed")
+            case .none:
+                EmptyView()
+            }
+        }
+        .foregroundStyle(.secondary)
+    }
+}
+
+/// The choices behind Up Next, the same on its own screen and in Settings.
+struct UpNextSettingsRows: View {
+    @Bindable var upNext: UpNextModel
+    @Bindable var ahead: AheadDownloads
+
+    var body: some View {
+        Toggle("Continue the Series", isOn: $upNext.continuesSeries)
+        Picker("Download Ahead", selection: $ahead.ahead) {
+            ForEach(DownloadsAhead.allCases, id: \.self) { Text($0.title).tag($0) }
+        }
+        Toggle("Use Mobile Data", isOn: $ahead.usesMobileData).disabled(ahead.ahead == .off)
+        Toggle("Remove When Finished", isOn: $ahead.removesFinished)
+    }
+
+    static let explanation = "At the end of a book the next one starts by itself, unless the sleep timer is set to the end of a chapter. The book you are in and the next ones download after five minutes of listening, and 5 GB always stay free. A download goes once its book is finished on this device."
+}
+
+/// Up Next on a book's page: puts it there, or takes it off again.
+struct UpNextButton: View {
+    let bookID: String
+    let upNext: UpNextModel
+    @State private var isWorking = false
+
+    private var isPicked: Bool { upNext.picked.contains { $0.id == bookID } }
+
+    var body: some View {
+        VStack(spacing: 4) {
+            Button(isPicked ? "In Up Next" : "Add to Up Next", systemImage: isPicked ? "checkmark" : "text.badge.plus") {
+                isWorking = true
+                Task {
+                    if isPicked { await upNext.remove([bookID]) } else { await upNext.add([bookID]) }
+                    isWorking = false
+                }
+            }
+            .disabled(isWorking || (!isPicked && !upNext.canAdd(bookID)))
+            .accessibilityHint(isPicked ? "Takes it off Up Next" : "")
+            .sensoryFeedback(.success, trigger: isPicked) { _, now in now }
+            if let problem = upNext.problem { Text(problem).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
+        }
+        .font(.subheadline)
+    }
+}
+
+extension View {
+    /// The menu of a book anywhere it is shown: hold its row or its cover.
+    func bookMenu(_ bookID: String) -> some View { modifier(BookMenu(bookID: bookID)) }
+}
+
+private struct BookMenu: ViewModifier {
+    let bookID: String
+    @Environment(AppModel.self) private var app
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
+            if let upNext = app.upNext {
+                if upNext.picked.contains(where: { $0.id == bookID }) {
+                    Button("Take Off Up Next", systemImage: "minus.circle") { Task { await upNext.remove([bookID]) } }
+                } else {
+                    Button("Add to Up Next", systemImage: "text.badge.plus") { Task { await upNext.add([bookID]) } }
+                        .disabled(!upNext.canAdd(bookID))
+                }
+            }
+            Button("Play Now", systemImage: "play") { Task { await app.player?.play(bookID) } }
+        }
+    }
+}

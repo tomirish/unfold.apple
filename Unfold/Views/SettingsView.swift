@@ -29,6 +29,15 @@ struct SettingsView: View {
                     }
                 }
                 PlaybackSection(settings: app.playback)
+                if let upNext = app.upNext, let ahead = app.ahead {
+                    Section {
+                        UpNextSettingsRows(upNext: upNext, ahead: ahead)
+                    } header: {
+                        Text("Up Next")
+                    } footer: {
+                        Text(UpNextSettingsRows.explanation)
+                    }
+                }
                 Section("Downloads") {
                     NavigationLink {
                         DownloadsView()

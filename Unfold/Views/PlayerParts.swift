@@ -3,7 +3,7 @@ import UnfoldKit
 
 /// What opens beside the player, or over it as a sheet.
 enum PlayerPanel: String, CaseIterable, Identifiable {
-    case details, chapters, bookmarks, history, sleep
+    case details, chapters, bookmarks, history, sleep, upNext
 
     var id: String { rawValue }
     var title: String {
@@ -13,6 +13,7 @@ enum PlayerPanel: String, CaseIterable, Identifiable {
         case .bookmarks: "Bookmarks"
         case .history: "Playback History"
         case .sleep: "Sleep Timer"
+        case .upNext: "Up Next"
         }
     }
     var symbol: String {
@@ -22,6 +23,7 @@ enum PlayerPanel: String, CaseIterable, Identifiable {
         case .bookmarks: "bookmark"
         case .history: "clock.arrow.circlepath"
         case .sleep: "moon"
+        case .upNext: "text.line.first.and.arrowtriangle.forward"
         }
     }
 }
@@ -65,7 +67,7 @@ struct MovedNotice: View {
     }
 }
 
-/// The four large buttons of the player are the same size: the icon beside the word, or above it
+/// The large buttons of the player are the same size: the icon beside the word, or above it
 /// where the screen is short.
 struct PlayerButtonLabel: LabelStyle {
     let isStacked: Bool

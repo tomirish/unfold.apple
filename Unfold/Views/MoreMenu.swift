@@ -86,14 +86,19 @@ struct PlayerNotice: View {
                 Button("Undo") { Task { await app.finish?.undo() } }.bold()
             }
             .task(id: marked) { await afterAWhile { app.finish?.forget() } }
-        } else if let problem = app.problem {
+        } else if let problem = app.problem ?? app.upNext?.problem {
             box {
                 Text(problem)
                 Spacer()
-                Button("OK") { app.problem = nil }.bold()
+                Button("OK", action: forget).bold()
             }
-            .task(id: problem) { await afterAWhile { app.problem = nil } }
+            .task(id: problem) { await afterAWhile(forget) }
         }
+    }
+
+    private func forget() {
+        app.problem = nil
+        app.upNext?.problem = nil
     }
 
     private func box(@ViewBuilder content: () -> some View) -> some View {

@@ -221,6 +221,10 @@ final class AppModel {
         let upNext = UpNextModel(client: client, library: library, store: downloadStore)
         let ahead = AheadDownloads(upNext: upNext, library: library, downloads: downloads, store: downloadStore, client: client)
         let browse = BrowseModel(client: client, library: library)
+        #if os(tvOS)
+        // An Apple TV has no screen for downloads and clears its files as it likes.
+        ahead.ahead = .off
+        #endif
         player.background = BackgroundTask()
         player.playOn(with: upNext, downloads: ahead, library: library)
         library.onLoad = { [weak self, weak browse] in

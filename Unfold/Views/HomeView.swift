@@ -9,6 +9,7 @@ struct HomeView: View {
     let player: Player
     let client: ABSClient
     @Binding var path: [String]
+    @State private var showsUpNext = false
     let openPlayer: () -> Void
     @ScaledMetric(relativeTo: .body) private var largeScaled: CGFloat = 170
     @ScaledMetric(relativeTo: .body) private var smallScaled: CGFloat = 120
@@ -28,6 +29,7 @@ struct HomeView: View {
                         shelf("Downloaded", app.downloads.downloaded.map(\.summary), size: large) { Text($0.author) }
                     } else {
                         shelf("Continue Listening", library.continueListening, size: large) { LeftText(library: library, book: $0) }
+                        upNextShelf
                         shelf("Recently Added", library.recentlyAdded, size: small) { Text($0.author) }
                     }
                 }
@@ -41,14 +43,49 @@ struct HomeView: View {
                 BookView(bookID: id, player: player, client: client, openPlayer: openPlayer).id(id)
             }
             .refreshable { await library.load() }
+            .sheet(isPresented: $showsUpNext) {
+                NavigationStack {
+                    PanelView(panel: .upNext, player: player, client: client, bookmarks: nil) { showsUpNext = false }
+                        .navigationTitle(PlayerPanel.upNext.title)
+                        .navigationBarTitleDisplayMode(.inline)
+                        .toolbar {
+                            ToolbarItem(placement: .confirmationAction) { Button("Done") { showsUpNext = false } }
+                        }
+                        .barStays()
+                }
+            }
         }
     }
 
-    @ViewBuilder private func shelf(_ title: String, _ books: [BookSummary], size: CGFloat,
+    /// The first ten; the title opens the whole list. With nothing in it the row stays away, and the list
+    /// is still in the player.
+    @ViewBuilder private var upNextShelf: some View {
+        if let upNext = app.upNext {
+            shelf("Up Next", upNext.books.prefix(10).map(\.summary), size: small, all: { showsUpNext = true }) { Text($0.author) }
+        }
+    }
+
+    @ViewBuilder private func shelf(_ title: String, _ books: [BookSummary], size: CGFloat, all: (() -> Void)? = nil,
                                     @ViewBuilder detail: @escaping (BookSummary) -> some View) -> some View {
         if !books.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.title2.bold()).padding(.horizontal).accessibilityAddTraits(.isHeader)
+                Group {
+                    if let all {
+                        Button(action: all) {
+                            HStack(spacing: 6) {
+                                Text(title).font(.title2.bold())
+                                Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary)
+                            }
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(title)
+                        .accessibilityHint("Shows the whole list")
+                    } else {
+                        Text(title).font(.title2.bold())
+                    }
+                }
+                .padding(.horizontal)
+                .accessibilityAddTraits(.isHeader)
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 16) {
                         ForEach(books) { book in
@@ -99,6 +136,7 @@ struct BookCard<Detail: View>: View {
             .buttonStyle(.plain)
             .accessibilityLabel(book.title)
             .accessibilityHint("Shows the book")
+            .bookMenu(book.id)
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(book.title).font(.subheadline.weight(.semibold)).lineLimit(2)

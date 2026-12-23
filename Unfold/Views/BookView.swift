@@ -94,6 +94,7 @@ struct BookView: View {
             .padding(.top, 8)
             Text(startsAt(progress)).font(.footnote).foregroundStyle(.secondary)
             download()
+            if let upNext = app.upNext { UpNextButton(bookID: bookID, upNext: upNext) }
             if let failure = player.failure {
                 Text(failure).font(.footnote).foregroundStyle(.red)
             }

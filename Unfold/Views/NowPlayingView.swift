@@ -236,7 +236,7 @@ extension View {
     func playerTitle() -> some View { dynamicTypeSize(...DynamicTypeSize.accessibility2) }
 }
 
-/// Title, the book as a thin line, the slider of the chapter, transport, and the four large buttons.
+/// Title, the book as a thin line, the slider of the chapter, transport, and the five large buttons.
 /// Rows that don't fit side by side, on a narrow screen or with large text, are laid out again to
 /// fit; no word is ever broken in two.
 struct PlayerControls: View {
@@ -254,7 +254,7 @@ struct PlayerControls: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @ScaledMetric(relativeTo: .largeTitle) private var playSize: CGFloat = 64
     @ScaledMetric(relativeTo: .subheadline) private var buttonWidth: CGFloat = 128
-    @ScaledMetric(relativeTo: .caption) private var stackedButtonWidth: CGFloat = 86
+    @ScaledMetric(relativeTo: .caption) private var stackedButtonWidth: CGFloat = 68
 
     /// A finger on the slider: the place under it, and the stretch the slider had when it was put
     /// there. The sound may run into the next chapter meanwhile; the slider waits for the finger.
@@ -336,19 +336,20 @@ struct PlayerControls: View {
         }
     }
 
-    /// Speed, sleep timer, chapters and bookmarks, all of one size: in a row where that fits, on a
-    /// short screen with the word under the symbol, otherwise two by two.
+    /// Speed, sleep timer, chapters, bookmarks and Up Next, all of one size: in a row where that fits, on
+    /// a short screen with the word under the symbol, otherwise two by two with Up Next below.
     private var options: some View {
         ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { ForEach(0..<4) { option($0, width: buttonWidth) } }
+            HStack(spacing: 10) { ForEach(0..<5) { option($0, width: buttonWidth) } }
             if compact {
-                HStack(spacing: 8) { ForEach(0..<4) { option($0, width: stackedButtonWidth, isStacked: true) } }
+                HStack(spacing: 8) { ForEach(0..<5) { option($0, width: stackedButtonWidth, isStacked: true) } }
             }
             VStack(spacing: 10) {
                 HStack(spacing: 10) { ForEach(0..<2) { option($0, width: buttonWidth) } }
                 HStack(spacing: 10) { ForEach(2..<4) { option($0, width: buttonWidth) } }
+                option(4, width: buttonWidth)
             }
-            VStack(spacing: 10) { ForEach(0..<4) { option($0, width: 0) } }
+            VStack(spacing: 10) { ForEach(0..<5) { option($0, width: 0) } }
         }
     }
 
@@ -357,14 +358,16 @@ struct PlayerControls: View {
         case 0: player.speed != 1
         case 1: player.sleep != .off || panel == .sleep
         case 2: panel == .chapters
-        default: panel == .bookmarks
+        case 3: panel == .bookmarks
+        default: panel == .upNext
         }
         return Group {
             switch index {
             case 0: SpeedMenu(player: player, isLarge: true)
             case 1: SleepButton(player: player) { toggle(.sleep) }
             case 2: Button("Chapters", systemImage: PlayerPanel.chapters.symbol) { toggle(.chapters) }
-            default: Button("Bookmarks", systemImage: PlayerPanel.bookmarks.symbol) { toggle(.bookmarks) }
+            case 3: Button("Bookmarks", systemImage: PlayerPanel.bookmarks.symbol) { toggle(.bookmarks) }
+            default: Button("Up Next", systemImage: PlayerPanel.upNext.symbol) { toggle(.upNext) }
             }
         }
         .labelStyle(PlayerButtonLabel(isStacked: isStacked))

@@ -109,6 +109,7 @@ targets:
       - Unfold/Views/PlayerParts.swift
       - Unfold/Views/SleepSheet.swift
       - Unfold/Views/StatsView.swift
+      - Unfold/Views/UpNextView.swift
       - Unfold/Views/UsersView.swift
       - Unfold/Preview
     dependencies:

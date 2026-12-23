@@ -8,6 +8,7 @@ struct PanelView: View {
     let client: ABSClient
     let bookmarks: BookmarksModel?
     let close: () -> Void
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         switch panel {
@@ -21,6 +22,10 @@ struct PanelView: View {
             if let history = player.history { HistoryPanel(player: player, history: history) }
         case .sleep:
             SleepPanel(player: player, close: close)
+        case .upNext:
+            if let upNext = app.upNext, let ahead = app.ahead {
+                UpNextPanel(player: player, upNext: upNext, ahead: ahead, client: client)
+            }
         }
     }
 }
