@@ -56,6 +56,27 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
   connection.
 - No analytics or third-party SDKs.
 
+## Who may move the place by itself
+
+`Player` alone decides where the listener is. A move that nobody made with a finger is one of these. At
+Play they are looked at in this order, and the first that moves the place rules out the rewind:
+
+| Order | Rule | When | What it does | Not when |
+|---|---|---|---|---|
+| 1 | Another device | At Play after a pause of more than a minute, and whenever a place sent is answered with a newer one | Goes to the server's place, says so and offers the way back | The listener chose a place meanwhile: that is kept. Five minutes heard here without the server also win |
+| 2 | Rewind | Only when the listener presses Play: 5 to 30 seconds for having been away, 0 to 300 after sleep, and the longer of the two | Goes back, never further than the Play before did | The place is not the one where it stopped (rule 1, a skip, the slider); after a call; when a book follows by itself |
+| 3 | From the stream to the file | At Play after rules 1 and 2, and at a new file of the book | Changes where the sound comes from. The place stays | The download has other files than the play |
+| 4 | End of a chapter, asleep | When the timer stops the book there | Puts the place on the start of the next chapter, up to three seconds back | A timer in minutes: the place stays where the sound stopped |
+| 5 | The next book | At the end of a book, never earlier | Opens it at its own place, or at its beginning when it was finished | The timer is set to the end of a chapter, a file was cut short, or the listener did something in between |
+
+- Rule 2 needs the stop written down before Play, and rule 4 comes before that: `halt` puts the place
+  right, then notes the stop.
+- The server hears of a rewind with the next place written down, so the true stopping place stays there
+  until Play.
+- Rules 1 and 2 are lines in the playback history. Rule 4 is part of its "slept" line.
+- What the listener does goes through `Player.step`. Rules 1 and 2 and every step go through
+  `Player.move(to:because:)`, which tells the history and the sleep timer.
+
 ## Known limits
 
 - A play remembers the last 500 places it sent without an answer, two hours of tries. An older one
