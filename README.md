@@ -104,7 +104,17 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Speed for New Books: only for books never started. One under way keeps its own.
 - Rewind When You Come Back: after 10 seconds away Play goes back 5 seconds, after 5 minutes 10,
   after an hour 20, after a day 30. Once per stop, and never where you or another device chose the place.
+- Shake for 5 More Minutes: on or off. Go Back After Sleep: off, or 10 seconds to 5 minutes. After sleep
+  the longer of the two rewinds counts, never both.
 - Lock the Progress Bar: it only shows, in the player, on the Lock Screen and in the car.
+
+## More, in the player
+
+- Playback History: each jump in this book, each sleep, and each time another device's place was taken,
+  for 30 days and on this device alone. Tap a line to go back there.
+- Mark as Finished asks first and stops the book. Undo shows for a few seconds and brings the place back.
+- Remove from Continue Listening keeps the place. The book returns when it is played again.
+- Book Details, and Download.
 
 ## The Lock Screen, Control Center and the car
 
