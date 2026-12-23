@@ -45,7 +45,7 @@ struct ReopeningTests {
         await phone.player.handle(.failed(0))
         await phone.player.handle(.failed(0))
 
-        server.answerPlay(of: "book", .late)
+        server.answerPlay(of: "book", .held)
         let opened = server.playsOpened.count
         async let first: Void = phone.player.toggle()
         while server.playsOpened.count == opened { await Task.yield() }
@@ -53,6 +53,7 @@ struct ReopeningTests {
         phone.player.seek(to: 2293)
         server.answerPlay(of: "book", .error(.offline))
         await phone.player.toggle()
+        server.letGo()
         await first
         #expect(!phone.player.isPlaying && phone.player.elapsed == 2293)
         await phone.player.stop()
@@ -96,7 +97,7 @@ struct ReopeningTests {
         server.signal = false
         phone.player.seek(to: 20000)
         await phone.callsEnd()
-        try? await Task.sleep(for: .milliseconds(20))
+        await writtenDown(phone)
         clock.advance(120)
         await phone.relaunch()
         server.signal = true
@@ -112,7 +113,7 @@ struct ReopeningTests {
         clock.advance(600)
         phone.player.skip(by: 30)
         await phone.player.settled()
-        try? await Task.sleep(for: .milliseconds(20))
+        await writtenDown(phone)
         #expect(server.time(in: "book") == 15000)
         await phone.player.toggle()
         #expect(phone.player.isPlaying && phone.player.elapsed == 15030)
@@ -122,7 +123,7 @@ struct ReopeningTests {
     @Test(arguments: [true, false]) func anOldMoveGivesWayToTheOtherDevice(choosing: Bool) async {
         let (clock, server, phone) = await brokenBook()
         if choosing { phone.player.seek(to: 20000) } else { phone.player.skip(by: 30) }
-        try? await Task.sleep(for: .milliseconds(20))
+        await writtenDown(phone)
         clock.advance(3600)
         server.set(30000, in: "book")
         clock.advance(600)
@@ -137,7 +138,7 @@ struct ReopeningTests {
         let (clock, server, phone) = await brokenBook()
         phone.player.seek(to: 20000)
         phone.player.skip(by: 30)
-        try? await Task.sleep(for: .milliseconds(20))
+        await writtenDown(phone)
         clock.advance(wait)
         await phone.player.toggle()
         #expect(phone.player.isPlaying && phone.player.elapsed == 20030)
@@ -166,5 +167,10 @@ struct ReopeningTests {
         await phone.player.toggle()
         #expect(phone.player.isPlaying && phone.player.elapsed == 2293)
         #expect(server.playsOpened.count == opened + 1)
+    }
+
+    /// A move on a broken book is written down beside the tap; the story goes on once it is.
+    private func writtenDown(_ phone: Phone) async {
+        while phone.store.listening.records().first?.session.currentTime != phone.player.elapsed { await Task.yield() }
     }
 }

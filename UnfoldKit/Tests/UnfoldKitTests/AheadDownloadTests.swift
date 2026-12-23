@@ -574,7 +574,7 @@ struct AheadDownloadTests {
         // Paused seconds before its end, which finishes it here and on the server.
         phone.clock.advance(5)
         phone.here.player.seek(to: 595)
-        await phone.here.phone.callsEnd()
+        while phone.server.row("s1")?.isFinished != true || !phone.store.listening.records().isEmpty { await Task.yield() }
         await phone.load()
         #expect(phone.server.row("s1")?.isFinished == true && phone.there == ["s1"])
         await phone.here.player.stop()

@@ -28,6 +28,8 @@ final class FakeServer: @unchecked Sendable {
         case normally, never
         /// Opened at once, and answered a little later.
         case late
+        /// Opened at once, and answered when `letGo` says so.
+        case held
         case error(ABSError)
     }
 
@@ -121,6 +123,11 @@ final class FakeServer: @unchecked Sendable {
     }
     func row(_ book: String, for user: String = "u1") -> Row? { lock.withLock { rows["\(user)|\(book)"] } }
     func time(in book: String, for user: String = "u1") -> Double? { row(book, for: user)?.time }
+
+    /// The answers held back go out.
+    func letGo() { lock.withLock { isHolding = false } }
+    private var isHolding = true
+    fileprivate var holdsAnswers: Bool { lock.withLock { isHolding } }
 
     var signal: Bool {
         get { lock.withLock { reachable } }
@@ -247,6 +254,10 @@ struct FakeConnection: PlaybackAPI, LocalSessionAPI {
         case .late:
             let session = try server.play(bookID, user: user, device: device)
             try await Task.sleep(for: .milliseconds(150))
+            return session
+        case .held:
+            let session = try server.play(bookID, user: user, device: device)
+            while server.holdsAnswers { try await Task.sleep(for: .milliseconds(1)) }
             return session
         case .never:
             StoryPatience.runOut()
