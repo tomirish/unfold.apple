@@ -52,6 +52,9 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
   At the end of a book the first of them starts, unless the sleep timer was set to the end of a
   chapter; a timer with minutes left goes on in the next book. The rule is
   `UpNextModel.next(whenSleepIs:)`. A file cut short never moves on.
+- **On a locked phone:** there is no sound between two books, so Unfold asks the system for time, from
+  the end of one to the first sound of the next (`BackgroundTime`). If that runs out the change is
+  called off and the player says so; nothing starts by itself later.
 - **Where it is kept:** the picks are an Audiobookshelf playlist, private to the person, one for each
   library. Unfold knows it by its description, since a name can be changed or be taken already; of
   two, the oldest counts. The series is worked out on each device and is in no playlist. The server
@@ -72,6 +75,8 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
 
 ## Downloads that keep up with Up Next
 
+- **The book being heard** comes too, before the others and by the same settings: a connection that
+  drops then costs nothing.
 - **Settings:** how many books ahead come by themselves (Off, 1, 2, 3, 5, All; 2 at first), whether
   they may use mobile data (no at first), and whether finished books leave the device (yes at first).
   Low Data Mode always holds these downloads back. A download someone asks for uses any connection.
@@ -86,9 +91,9 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
 - **Fewer or Off:** fewer stops what has not begun to arrive; Off stops all that came by itself. A
   download taken back doesn't come again until it is asked for or its series is started again: on
   coming back from another series, or on going back in it.
-- **Finished books:** they go once the server has the finish and all listening, however they were
-  downloaded. Not the book in the player, one up next, one finished before the setting was turned on,
-  or one downloaded again after it was finished.
+- **Finished books:** one heard to its end on this device goes once the server has the finish and all
+  listening, however it was downloaded. Not the book in the player, one up next, one finished before the
+  setting was turned on, one downloaded again after it was finished, or one finished on another device.
 - **The Downloads screen** groups by series with no server: each download keeps its series and number.
   A download can be paused, stopped or tried again. Paused, it keeps the files that are here; the
   system may drop the part of a file it holds.

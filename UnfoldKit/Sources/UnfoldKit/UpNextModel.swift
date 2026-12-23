@@ -358,6 +358,13 @@ public final class UpNextModel {
     /// The book the list follows on: the one loaded, else the one heard last.
     var current: String? { playing ?? heardLast { _ in true }?.id ?? saved.current }
 
+    /// The same with what is known of it.
+    var currentBook: UpNextBook? {
+        guard let current else { return nil }
+        if let book = saved.shelf?.books.first(where: { $0.book.id == current })?.book { return book.isPlayable ? book : nil }
+        return library.books.first { $0.id == current }.map { UpNextBook(id: $0.id, title: $0.title, author: $0.author, duration: $0.duration) }
+    }
+
     private func heardLast(where fits: (BookSummary) -> Bool) -> (id: String, at: Double)? {
         library.books.compactMap { book -> (id: String, at: Double)? in
             guard let place = library.progress[book.id], place.isFinished || place.currentTime > 0, fits(book) else { return nil }

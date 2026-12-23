@@ -1,7 +1,7 @@
 import Foundation
 import Observation
 
-/// How many of the books up next come to the device by themselves.
+/// How many of the books up next come to the device by themselves, besides the one being heard.
 public enum DownloadsAhead: Int, CaseIterable, Sendable {
     case off = 0, one = 1, two = 2, three = 3, five = 5, all = 1000
 
@@ -15,7 +15,7 @@ public enum DownloadsAhead: Int, CaseIterable, Sendable {
     }
 }
 
-/// Keeps the books up next on the device, and takes finished ones off it.
+/// Keeps the book being heard and those up next on the device, and takes finished ones off it.
 ///
 /// It counts the books ahead of the one playing and tops them up: `check()` is called whenever
 /// something may have changed, and does nothing when all is well. The transfers are handed to the
@@ -40,16 +40,18 @@ public final class AheadDownloads {
             check()
         }
     }
-    /// Whether a finished book leaves the device. Those finished before this was turned on stay.
+    /// Whether a book finished on this device leaves it. Those finished before this was turned on stay,
+    /// and so do those finished on another one.
     public var removesFinished: Bool {
         didSet {
             guard removesFinished != oldValue else { return }
             defaults.set(removesFinished, forKey: Self.removeKey)
-            if removesFinished { leaveFinished() }
+            // Nobody asked for the finished ones here now to go when they were finished.
+            if removesFinished { saved.finishedHere = [] }
             check()
         }
     }
-    /// The books that come next and are not on their way yet, for want of room, a connection or the
+    /// The books that are to come and are not on their way yet, for want of room, a connection or the
     /// right to download, or behind those that are.
     public private(set) var waiting: [UpNextBook] = []
     /// The next book waits until there is room for it.
@@ -94,8 +96,8 @@ public final class AheadDownloads {
         /// The series heard last, and the number got to in it.
         var series: String?
         var number: Double?
-        /// Finished books that stay until they are heard to the end once more.
-        var kept: Set<String> = []
+        /// Books heard to their end on this device since they came.
+        var finishedHere: Set<String> = []
     }
 
     /// `room` is the space the system would make for something the person wants, in bytes.
@@ -113,9 +115,7 @@ public final class AheadDownloads {
         usesMobileData = defaults.bool(forKey: Self.mobileKey)
         removesFinished = defaults.object(forKey: Self.removeKey) as? Bool ?? true
         file = store.root.appending(path: "ahead.json", directoryHint: .notDirectory)
-        let known = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) }
-        saved = known ?? Saved()
-        if known == nil { leaveFinished() }
+        saved = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Saved.self, from: $0) } ?? Saved()
         downloads.network = { [weak self] in self?.network(for: $0) ?? .any }
         downloads.onAsked = { [weak self] in self?.asked($0) }
         downloads.onTakenBack = { [weak self] in self?.takenBack($0) }
@@ -137,8 +137,13 @@ public final class AheadDownloads {
         }
     }
 
-    /// Call it with each place heard: it looks once, when the book has begun to count.
-    public func heard() {
+    /// Call it with each place heard. It notes a book that ends here, and looks once, when the book has
+    /// begun to count.
+    public func heard(_ place: MediaProgress) {
+        if let id = place.libraryItemId, place.isFinished != saved.finishedHere.contains(id) {
+            if place.isFinished { saved.finishedHere.insert(id) } else { saved.finishedHere.remove(id) }
+            save()
+        }
         guard let id = upNext.current, id != countedFor, isBegun else { return }
         countedFor = id
         check()
@@ -178,7 +183,14 @@ public final class AheadDownloads {
 
     // MARK: What comes
 
-    private var wanted: [UpNextBook] { Array(upNext.books.prefix(ahead.rawValue)) }
+    /// The book being heard, unless it is over, and as many after it as asked for.
+    private var wanted: [UpNextBook] {
+        guard ahead != .off else { return [] }
+        let now = upNext.currentBook.flatMap { isOver($0.id) ? nil : $0 }
+        return (now.map { [$0] } ?? []) + upNext.books.filter { $0.id != now?.id }.prefix(ahead.rawValue)
+    }
+
+    private func isOver(_ id: String) -> Bool { (library.progress[id] ?? library.placeHere?(id))?.isFinished == true }
 
     private func isComing(_ id: String) -> Bool {
         if case .downloading = downloads.state(of: id) { true } else { false }
@@ -192,16 +204,17 @@ public final class AheadDownloads {
         return place.isFinished || place.currentTime >= min(Self.begun, length / 2)
     }
 
-    /// Stops what came down by itself and is no longer up next, or lies beyond the number asked for
-    /// and has not begun to arrive.
+    /// Stops what came down by itself and is over or no longer up next, or lies beyond the number asked
+    /// for and has not begun to arrive.
     private func letGo() async {
         let listed = Set(upNext.books.map(\.id)), wanted = Set(wanted.map(\.id))
-        for id in saved.mine where !wanted.contains(id) && id != upNext.current {
+        for id in saved.mine where !wanted.contains(id) {
+            let mayGo = ahead == .off || (isBegun && id != upNext.current)
             switch downloads.state(of: id) {
             case .downloading(let part):
-                if ahead == .off || (listed.contains(id) ? part == 0 : isBegun) { await drop(id) }
+                if listed.contains(id) ? ahead == .off || part == 0 : mayGo || isOver(id) { await drop(id) }
             case .failed:
-                if ahead == .off || isBegun { await drop(id) }
+                if mayGo { await drop(id) }
             case .none, .downloaded:
                 saved.mine.remove(id)
             }
@@ -237,7 +250,7 @@ public final class AheadDownloads {
                 guard !isStopped, store.owner == owner, isBegun, wanted.contains(where: { $0.id == book.id }),
                       downloads.state(of: book.id) == .none, !saved.refused.contains(book.id) else { continue }
                 saved.mine.insert(book.id)
-                if full.progress?.isFinished == true { saved.kept.insert(book.id) }
+                saved.finishedHere.remove(book.id)
                 save()
                 await downloads.begin(full, client: client)
             } catch ABSError.server {
@@ -262,7 +275,7 @@ public final class AheadDownloads {
     private func asked(_ id: String) {
         saved.mine.remove(id)
         saved.refused.remove(id)
-        if (library.progress[id] ?? library.placeHere?(id))?.isFinished == true { saved.kept.insert(id) }
+        saved.finishedHere.remove(id)
         save()
     }
 
@@ -278,27 +291,17 @@ public final class AheadDownloads {
 
     // MARK: What goes
 
-    /// The finished books here now stay: nobody asked for them to go when they were finished.
-    private func leaveFinished() {
-        let places = store.listening.serverPlaces()
-        saved.kept.formUnion(downloads.downloaded.map(\.id).filter { places[$0]?.isFinished == true || library.progress[$0]?.isFinished == true })
-        save()
-    }
-
-    /// Takes off what is finished on the server too, so nothing heard depends on this device. Not the
-    /// book in the player, nor one that is up next.
+    /// Takes off what was finished here, once the server has that too, so nothing heard depends on this
+    /// device. Not the book in the player, nor one that is up next.
     private func removeFinished() {
-        guard !downloads.downloaded.isEmpty else { return }
+        let done = downloads.downloaded.map(\.id).filter(saved.finishedHere.contains)
+        guard !done.isEmpty else { return }
         let places = store.listening.serverPlaces()
         let unsent = Set(store.listening.records().filter(\.hasNews).map(\.bookID))
         let listed = Set(upNext.books.map(\.id))
-        for id in downloads.downloaded.map(\.id) {
-            guard places[id]?.isFinished == true else {
-                saved.kept.remove(id)
-                continue
-            }
-            guard !saved.kept.contains(id), !unsent.contains(id), !listed.contains(id), id != upNext.loaded else { continue }
+        for id in done where places[id]?.isFinished == true && !unsent.contains(id) && !listed.contains(id) && id != upNext.loaded {
             saved.mine.remove(id)
+            saved.finishedHere.remove(id)
             downloads.takeOff(id)
         }
     }
