@@ -94,6 +94,12 @@ public final class Player {
     @ObservationIgnored public var onPlace: ((MediaProgress) -> Void)?
     /// Told each time listening got through to the server.
     @ObservationIgnored public var onSent: (() -> Void)?
+    /// Told each book once it is loaded.
+    @ObservationIgnored public var onOpen: ((String) -> Void)?
+    /// Asked at the end of a book which one plays next, if any, with the sleep timer as it stands.
+    @ObservationIgnored public var nextBook: ((SleepTimer) -> String?)?
+    /// A book ended and the next one is being opened. The lock screen and the car hold on meanwhile.
+    public private(set) var isMovingOn = false
 
     public var duration: Double { timeline.duration }
     public var chapters: [Chapter] { session?.chapters ?? [] }
@@ -319,6 +325,8 @@ public final class Player {
     }
 
     public func pause() async {
+        // Between two books there is no sound to stop, only a next one to call off.
+        if isMovingOn, session == nil { turn += 1 }
         await halt()
         await settled()
     }
@@ -468,10 +476,11 @@ public final class Player {
             if index < timeline.tracks.count - 1 {
                 elapsed = timeline.bookTime(of: TrackPosition(track: index + 1, offset: 0))
             } else if isNearTheEnd {
-                sleep = .off
+                let next = nextBook?(sleep)
+                if next == nil { sleep = .off }
                 elapsed = timeline.duration
                 moved = true
-                await end(reachedEnd: true)
+                if let next { await moveOn(to: next) } else { await end(reachedEnd: true) }
                 await api.closed()
             } else {
                 // The place stays, and playing again opens the file anew.
@@ -507,6 +516,16 @@ public final class Player {
         case .mayResume:
             await resume()
         }
+    }
+
+    /// Ends a book heard out and plays the next, unless the listener did something in between.
+    private func moveOn(to next: String) async {
+        isMovingOn = true
+        let ending = turn + 1
+        await end(reachedEnd: true)
+        if turn == ending { await play(next) }
+        isMovingOn = false
+        if session == nil { sleep = .off }
     }
 
     /// The audio ran out about where the book does. A file cut short ends sooner, and at once when the
@@ -558,6 +577,7 @@ public final class Player {
         stopAsking()
         speed = speeds.speed(for: opened.libraryItemId)
         loadAudio()
+        onOpen?(opened.libraryItemId)
     }
 
     private func loadAudio() {

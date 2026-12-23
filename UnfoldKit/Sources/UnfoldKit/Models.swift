@@ -91,13 +91,16 @@ public struct BookSummary: Sendable, Identifiable, Hashable {
     public let duration: Double
     /// When the book reached the server, in milliseconds since 1970 (Audiobookshelf's unit).
     public let addedAt: Double
+    /// The series it is in, as the server writes them in one line. Empty for none.
+    public let seriesName: String
 
-    public init(id: String, title: String, author: String, duration: Double, addedAt: Double = 0) {
+    public init(id: String, title: String, author: String, duration: Double, addedAt: Double = 0, seriesName: String = "") {
         self.id = id
         self.title = title
         self.author = author
         self.duration = duration
         self.addedAt = addedAt
+        self.seriesName = seriesName
     }
 }
 
@@ -109,6 +112,7 @@ struct RawItem: Decodable {
             let authorName: String?
             let narratorName: String?
             let description: String?
+            let seriesName: String?
         }
         let metadata: Metadata
         let duration: Double?
@@ -122,7 +126,8 @@ struct RawItem: Decodable {
 
     var summary: BookSummary {
         BookSummary(id: id, title: media.metadata.title ?? "Untitled",
-                    author: media.metadata.authorName ?? "", duration: media.duration ?? 0, addedAt: addedAt ?? 0)
+                    author: media.metadata.authorName ?? "", duration: media.duration ?? 0, addedAt: addedAt ?? 0,
+                    seriesName: media.metadata.seriesName ?? "")
     }
 }
 

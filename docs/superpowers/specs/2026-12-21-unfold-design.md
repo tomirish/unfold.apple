@@ -11,8 +11,8 @@ their own server. iPhone first, with a two-pane layout for foldable iPhones unfo
 2. **The two-pane layout and listening controls:** full-width library with the book on the right;
    full-width Now Playing; Details, Chapters and Bookmarks open in the right pane; a toggle to a
    sidebar player. Chapters, speed per book, sleep timer, bookmarks, filters and sort, collections
-   and playlists. Planned and waiting on a yes: equalizer, smart rewind after a pause, upcoming
-   books in a series, playing the next book in a series.
+   and playlists. Planned and waiting on a yes: equalizer, smart rewind after a pause.
+   **Up Next** (rules below): the listener's picks, then the rest of the series.
 3. **Downloads and offline**, with progress synced on reconnect.
 4. **CarPlay and HomeView.** Widgets for the Home Screen and Lock Screen.
 5. **Stats and Audiobookshelf's admin tools:** users (list, add, edit type, libraries and
@@ -45,3 +45,21 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
   that did reach the server is taken for another device's.
 - A place chosen on a book whose audio failed is written down on the phone and goes to the server
   with the next Play, Pause or opening of Unfold, not at once.
+
+## Up Next
+
+- **What plays:** the listener's picks in their order, then the later books of the series, by number.
+  At the end of a book the first of them starts, unless the sleep timer was set to the end of a
+  chapter; a timer with minutes left goes on in the next book. The rule is
+  `UpNextModel.next(whenSleepIs:)`. A file cut short never moves on.
+- **Where it is kept:** the picks are an Audiobookshelf playlist, private to the person, one for each
+  library. Unfold knows it by its description, since a name can be changed or be taken already; of
+  two, the oldest counts. The series is worked out on each device and is in no playlist. The server
+  deletes a playlist with its last book, so the next pick makes a new one.
+- **Series:** left out are finished books, books whose files are gone, books without a number (the
+  order would be a guess) and a second edition of the same number. Of several series, the one that
+  goes on and was heard most. A book in no series leads back to the series heard in the last 30 days.
+- **Picks:** a pick leaves the list when it begins to play. A finished book can be picked and plays
+  from its start.
+- **No connection:** the last list is kept on the device. The next book plays if it is downloaded;
+  if not, playing stops there rather than skip a book. Adding and reordering need the server.
