@@ -240,12 +240,22 @@ public actor OfflinePlayback {
         }
     }
 
+    /// Whether this device knows of any place in a book. Opening a play asked the server.
+    nonisolated func hasBeenStarted(_ bookID: String) -> Bool {
+        listening.lastPlace(of: bookID).map { $0.time > 0 || $0.isFinished } ?? false
+    }
+
+    /// Where this device last heard a book, whenever that was.
+    nonisolated func lastStop(in bookID: String) -> HeardStop? { listening.stops()[bookID] }
+
     // MARK: Listening
 
     /// Writes down where a play is and the seconds heard since the last time. Never waits for the
     /// network. This is the only count of seconds the server is missing.
-    public func record(_ session: PlaybackSession, at time: Double, heard: Double, reachedEnd: Bool = false) {
+    public func record(_ session: PlaybackSession, at time: Double, heard: Double, reachedEnd: Bool = false, wentBackTo: Double? = nil) {
         guard let id = id(of: session) else { return }
+        // A place only chosen is where to go on, not where the sound stopped.
+        if heard > 0 { listening.noteStop(HeardStop(place: time, at: now(), wentBackTo: wentBackTo), in: session.libraryItemId) }
         change(id) {
             $0.session.currentTime = time
             $0.session.timeListening += heard

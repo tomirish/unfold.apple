@@ -300,24 +300,28 @@ final class Phone {
     private var playback: OfflinePlayback
     private var user: String
     private let device: DeviceInfo
+    let settings: PlaybackSettings
+    private let speeds = BookSpeeds(defaults: UserDefaults(suiteName: "unfold-timeline-\(UUID().uuidString)")!)
 
-    init(_ server: FakeServer, _ clock: TestClock, user: String = "u1", name: String = "phone") {
+    init(_ server: FakeServer, _ clock: TestClock, user: String = "u1", name: String = "phone", rewinds: Bool = false) {
+        settings = noRewind()
+        settings.rewinds = rewinds
         self.server = server
         self.clock = clock
         self.user = user
         device = DeviceInfo(deviceId: name, clientVersion: "0.1.0", model: "iPhone")
         store.claim(for: user)
-        (engine, playback, player) = Self.open(server, clock, store, user, device)
+        (engine, playback, player) = Self.open(server, clock, store, user, device, settings, speeds)
     }
 
     private static func open(_ server: FakeServer, _ clock: TestClock, _ store: DownloadStore, _ user: String,
-                             _ device: DeviceInfo) -> (FakeAudioEngine, OfflinePlayback, Player) {
+                             _ device: DeviceInfo, _ settings: PlaybackSettings,
+                             _ speeds: BookSpeeds) -> (FakeAudioEngine, OfflinePlayback, Player) {
         let api = FakeConnection(server: server, user: user)
         let engine = FakeAudioEngine()
         let playback = OfflinePlayback(remote: api, local: api, store: store, patience: StoryPatience(), now: { clock.date })
         let player = Player(api: playback, engine: engine, device: device,
-                            speeds: BookSpeeds(defaults: UserDefaults(suiteName: "unfold-timeline-\(UUID().uuidString)")!),
-                            uptime: { clock.seconds }, now: { clock.date })
+                            speeds: speeds, settings: settings, uptime: { clock.seconds }, now: { clock.date })
         return (engine, playback, player)
     }
 
@@ -327,7 +331,7 @@ final class Phone {
             self.user = user
             store.claim(for: user)
         }
-        (engine, playback, player) = Self.open(server, clock, store, self.user, device)
+        (engine, playback, player) = Self.open(server, clock, store, self.user, device, settings, speeds)
         await playback.sendPending()
     }
 

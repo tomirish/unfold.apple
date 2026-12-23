@@ -22,6 +22,20 @@ enum PlayerPanel: String, CaseIterable, Identifiable {
     }
 }
 
+/// The skip buttons, with the length from Settings in the symbol and in the name.
+struct SkipButton: View {
+    let player: Player
+    let isForward: Bool
+
+    private var seconds: Int { isForward ? player.settings.skipForward : player.settings.skipBack }
+
+    var body: some View {
+        Button("\(isForward ? "Forward" : "Back") \(seconds) Seconds", systemImage: "go\(isForward ? "forward" : "backward").\(seconds)") {
+            if isForward { player.skipForward() } else { player.skipBack() }
+        }
+    }
+}
+
 /// Says that playing moved to where another device had got to, with the way back.
 struct MovedNotice: View {
     let player: Player

@@ -46,7 +46,7 @@ struct MiniPlayerBar: View {
             .accessibilityValue("\(book.title), \(detail)")
             HStack(spacing: 0) {
                 if isLoaded {
-                    Button("Back 15 Seconds", systemImage: "gobackward.15") { player.skip(by: -15) }
+                    SkipButton(player: player, isForward: false)
                         .frame(width: 40, height: 44)
                 }
                 Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.fill" : "play.fill") {

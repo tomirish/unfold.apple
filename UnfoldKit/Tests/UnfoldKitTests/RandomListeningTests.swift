@@ -45,13 +45,14 @@ struct RandomListeningTests {
         var slack = 2.0
     }
 
-    @Test(arguments: seeds) func theLastToListenKeepsTheirPlace(seed: Int) async throws {
+    /// With going back a little after a stop, and without.
+    @Test(arguments: seeds, [false, true]) func theLastToListenKeepsTheirPlace(seed: Int, rewinds: Bool) async throws {
         var dice = Dice(seed)
         let clock = TestClock()
         let server = FakeServer(clock, lag: .milliseconds(60))
         server.addBook("book", tracks: [100_000, 100_000])
         server.clockAhead = [-7200.0, -90, 0, 90, 7200][dice.roll(5)]
-        let devices = [Phone(server, clock, name: "phone"), Phone(server, clock, name: "tablet")]
+        let devices = [Phone(server, clock, name: "phone", rewinds: rewinds), Phone(server, clock, name: "tablet", rewinds: rewinds)]
         try devices[0].download("book")
         var story: [String] = ["clock \(server.clockAhead)"]
         var stretches: [Stretch] = []
@@ -154,7 +155,7 @@ struct RandomListeningTests {
         }
         let place = try #require(server.time(in: "book"))
         #expect(allowed.contains { abs($0.place - place) <= $0.slack },
-                "seed \(seed): the server has \(place), not one of \(allowed.map(\.place))\n\(story.joined(separator: "\n"))")
+                "seed \(seed), rewinds \(rewinds): the server has \(place), not one of \(allowed.map(\.place))\n\(story.joined(separator: "\n"))")
         for device in devices { #expect(device.store.listening.records().isEmpty) }
     }
 }

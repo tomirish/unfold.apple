@@ -49,13 +49,14 @@ public struct BookSpeeds: @unchecked Sendable {
         self.defaults = defaults
     }
 
-    public func speed(for bookID: String) -> Double {
-        (defaults.dictionary(forKey: key)?[bookID] as? Double) ?? 1
-    }
+    public func speed(for bookID: String) -> Double { remembered(for: bookID) ?? 1 }
+
+    /// Nil for a book whose speed was never set.
+    func remembered(for bookID: String) -> Double? { defaults.dictionary(forKey: key)?[bookID] as? Double }
 
     public func set(_ speed: Double, for bookID: String) {
         var all = defaults.dictionary(forKey: key) ?? [:]
-        all[bookID] = speed == 1 ? nil : speed
+        all[bookID] = speed
         defaults.set(all, forKey: key)
     }
 }
@@ -70,9 +71,6 @@ public struct BookSpeeds: @unchecked Sendable {
 @MainActor
 @Observable
 public final class Player {
-    /// How far the skip buttons go, in seconds.
-    public static let skipBack = 15, skipForward = 30
-
     public private(set) var session: PlaybackSession?
     /// Playing, or about to once the audio arrives: whether the button offers Pause.
     public private(set) var isPlaying = false
@@ -114,6 +112,7 @@ public final class Player {
     private let device: DeviceInfo
     private let syncEvery: Double
     private let speeds: BookSpeeds
+    public let settings: PlaybackSettings
     private let uptime: @MainActor () -> Double
     private let now: @MainActor () -> Date
     private var timeline = BookTimeline(tracks: [])
@@ -149,6 +148,10 @@ public final class Player {
     /// The listener chose a place outright since this device lost track of the server's.
     private var choseHere = false
     private var pausedAt: Date?
+    /// Where and when the sound stopped, for going back a little with the next Play. Gone once it plays.
+    private var stop: HeardStop?
+    /// Where the last Play went back to: the next one goes back no further.
+    private var wentBackTo: Double?
     private var silentSince: Date?
     private var wasSilentLong = false
     private var syncing: Task<Void, Never>?
@@ -156,7 +159,7 @@ public final class Player {
 
     /// `uptime` is a clock, in seconds, that stands still while the device is asleep.
     public init(api: OfflinePlayback, engine: any AudioEngine, device: DeviceInfo, syncEvery: Double = 15,
-                speeds: BookSpeeds = BookSpeeds(),
+                speeds: BookSpeeds = BookSpeeds(), settings: PlaybackSettings = PlaybackSettings(),
                 uptime: @escaping @MainActor () -> Double = { ProcessInfo.processInfo.systemUptime },
                 now: @escaping @MainActor () -> Date = { Date() }) {
         self.api = api
@@ -164,6 +167,7 @@ public final class Player {
         self.device = device
         self.syncEvery = syncEvery
         self.speeds = speeds
+        self.settings = settings
         self.uptime = uptime
         self.now = now
         engine.onEvent = { [weak self] event in
@@ -181,12 +185,15 @@ public final class Player {
         await end()
         failure = nil
         reopened = false
-        await open(bookID)
+        await open(bookID, isPressed: true)
     }
 
     /// Goes on with the book. After more than `longPause` the server is asked first, in case another
     /// device has moved the book on; with no answer it plays from here.
-    public func resume() async {
+    public func resume() async { await goOn(isPressed: true) }
+
+    /// `isPressed` when the listener asked for it, and not the system after a call.
+    private func goOn(isPressed: Bool) async {
         guard let current = session, !isPlaying else { return }
         failure = nil
         isPlaying = true
@@ -195,7 +202,7 @@ public final class Player {
             // Moves made long ago are written down already. Another device may have gone on since, and
             // they are not to be made again on top of that.
             if hasBeenAWhile { steps = [] }
-            await open(current.libraryItemId, replacing: current)
+            await open(current.libraryItemId, replacing: current, isPressed: isPressed)
             return
         }
         if hasBeenAWhile {
@@ -205,7 +212,28 @@ public final class Player {
             await asking?.value
             guard mine == turn else { return }
         }
+        if isPressed {
+            let back = goingBack(from: elapsed, since: stop)
+            if back < elapsed {
+                elapsed = back
+                moved = true
+                engine.seek(to: timeline.locate(back))
+            }
+        }
         beginPlaying()
+    }
+
+    /// Where to play on from after a stop: a little earlier, to find the thread. Not when the place has
+    /// changed since, by the listener's hand or by another device. The server hears of it with the
+    /// next place written down.
+    private func goingBack(from place: Double, since stop: HeardStop?) -> Double {
+        guard settings.rewinds, let stop, abs(stop.place - place) < 1 else { return place }
+        let seconds = PlaybackSettings.rewind(after: now().timeIntervalSince(stop.at))
+        guard seconds > 0 else { return place }
+        let earliest = wentBackTo.flatMap { $0 <= place ? $0 : nil } ?? 0
+        let back = max(earliest, place - seconds)
+        wentBackTo = back
+        return back
     }
 
     private static let longPause: TimeInterval = 60
@@ -252,7 +280,7 @@ public final class Player {
         steps = []
         stepsWait = false
         // Heard before the move, so written down before it: it is no claim to the new place.
-        if heardHere > 0 { await api.record(session, at: here, heard: heardHere) }
+        if heardHere > 0 { await api.record(session, at: here, heard: heardHere, wentBackTo: wentBackTo) }
         await api.land(session, move)
         let there = move.server
         onPlace?(MediaProgress(libraryItemId: session.libraryItemId, currentTime: there.time, duration: session.duration,
@@ -266,7 +294,7 @@ public final class Player {
 
     /// Opens a play and starts it, unless the listener has asked for something else meanwhile.
     /// `old` is a play of the same book whose audio failed: its place is kept until this works.
-    private func open(_ bookID: String, replacing old: PlaybackSession? = nil) async {
+    private func open(_ bookID: String, replacing old: PlaybackSession? = nil, isPressed: Bool) async {
         isWaiting = old != nil
         turn += 1
         let mine = turn
@@ -279,7 +307,7 @@ public final class Player {
                 // Paused meanwhile: ready for the next Play. With another one on its way the steps are
                 // for that one, and the server has closed this.
                 if let old, session?.id == old.id, opening == mine {
-                    load(opened)
+                    load(opened, isPressed: false)
                     await api.release(old)
                 } else {
                     await api.discard(opened)
@@ -293,13 +321,13 @@ public final class Player {
                 failure = "This book has no audio."
                 return
             }
-            load(opened)
+            load(opened, isPressed: isPressed)
             beginPlaying()
             if let old { await api.release(old) }
             send()
         } catch {
             guard mine == turn else { return }
-            pausedAt = pausedAt ?? now()
+            noteStop()
             isPlaying = false
             isWaiting = false
             if error is CancellationError { return }
@@ -310,6 +338,7 @@ public final class Player {
     private func beginPlaying() {
         engine.play()
         pausedAt = nil
+        stop = nil
         silentSince = nil
         if !isAsking { steps = [] }
         stepsWait = false
@@ -337,6 +366,10 @@ public final class Player {
         step { $0 + seconds }
     }
 
+    /// The skip buttons, everywhere: as far as the settings say.
+    public func skipBack() { skip(by: -Double(settings.skipBack)) }
+    public func skipForward() { skip(by: Double(settings.skipForward)) }
+
     public func seek(to bookTime: Double) {
         choseHere = true
         step(isChoice: true) { _ in bookTime }
@@ -344,8 +377,9 @@ public final class Player {
 
     /// Goes to where the slider was let go. Over a chapter it stays in that chapter: its very end is
     /// already the next one, and close to the book's end the book would count as finished. A slider
-    /// flicked to its end tells of it twice: less than a second away is no move.
+    /// flicked to its end tells of it twice: less than a second away is no move. A locked bar stays.
     public func slide(to place: Double, in chapter: ClosedRange<Double>?) {
+        guard !settings.isBarLocked else { return }
         var target = place
         if let chapter {
             let gap = chapter.upperBound >= duration ? KnownPlace.nearEnd + 1 : 1
@@ -478,7 +512,7 @@ public final class Player {
                 engine.pause()
                 steps = []
                 isBroken = true
-                pausedAt = pausedAt ?? now()
+                noteStop()
                 isPlaying = false
                 isWaiting = false
                 failure = "The audio file ends early: part of this book is missing. Your place is kept."
@@ -492,7 +526,7 @@ public final class Player {
             await save()
             guard isPlaying else { return }
             guard !reopened, !isFormat(event) else {
-                pausedAt = pausedAt ?? now()
+                noteStop()
                 isPlaying = false
                 isWaiting = false
                 failure = reason(for: event)
@@ -500,12 +534,12 @@ public final class Player {
             }
             reopened = true
             sinceReopened = 0
-            await self.open(open.libraryItemId, replacing: open)
+            await self.open(open.libraryItemId, replacing: open, isPressed: false)
         case .stopped:
             guard isPlaying, !isBroken else { return }
             await halt(silent: true)
         case .mayResume:
-            await resume()
+            await goOn(isPressed: false)
         }
     }
 
@@ -541,7 +575,11 @@ public final class Player {
     }
     #endif
 
-    private func load(_ opened: PlaybackSession) {
+    private func load(_ opened: PlaybackSession, isPressed: Bool) {
+        if session == nil {
+            stop = api.lastStop(in: opened.libraryItemId)
+            wentBackTo = stop?.wentBackTo
+        }
         session = opened
         finished = nil
         isBroken = false
@@ -555,7 +593,17 @@ public final class Player {
         elapsed = clamped(steps.reduce(opened.currentTime) { $1.change($0) })
         moved = !steps.isEmpty
         choseHere = steps.contains(where: \.isChoice)
+        if isPressed {
+            let back = goingBack(from: elapsed, since: stop)
+            moved = moved || back < elapsed
+            elapsed = back
+        }
         stopAsking()
+        // A book with a place was heard at 1 if nothing else is written down for it.
+        if speeds.remembered(for: opened.libraryItemId) == nil, settings.newBookSpeed != 1, opened.currentTime == 0,
+           !api.hasBeenStarted(opened.libraryItemId) {
+            speeds.set(settings.newBookSpeed, for: opened.libraryItemId)
+        }
         speed = speeds.speed(for: opened.libraryItemId)
         loadAudio()
     }
@@ -589,13 +637,18 @@ public final class Player {
         return seconds
     }
 
+    private func noteStop() {
+        pausedAt = pausedAt ?? now()
+        if session != nil { stop = stop ?? HeardStop(place: elapsed, at: now(), wentBackTo: wentBackTo) }
+    }
+
     /// Stops the sound, unless it already went silent, and writes the place down. Sending it goes
     /// on by itself.
     private func halt(silent: Bool = false) async {
         guard session != nil else { return }
         turn += 1
-        pausedAt = pausedAt ?? now()
         listen()
+        noteStop()
         if !silent { engine.pause() }
         isPlaying = false
         isWaiting = false
@@ -614,6 +667,8 @@ public final class Player {
         let isUnasked = isAsking || (moved && hasBeenAWhile)
         stopAsking()
         session = nil
+        stop = nil
+        wentBackTo = nil
         if isUnasked { await api.doubt(open) }
         if reachedEnd { finished = open }
         if let news {
@@ -629,7 +684,7 @@ public final class Player {
         sinceSave = 0
         if !isAsking, !isBroken, !stepsWait { steps = [] }
         guard !isAsking, let open = session, let news = takeNews() else { return }
-        await api.record(open, at: news.place, heard: news.heard)
+        await api.record(open, at: news.place, heard: news.heard, wentBackTo: wentBackTo)
         tell(news.place, in: open)
         if sending { send() }
     }

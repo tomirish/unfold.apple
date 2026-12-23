@@ -43,9 +43,9 @@ struct PlaybackCommands: Commands {
             Button(player?.isPlaying == true ? "Pause" : "Play") { Task { await player?.toggle() } }
                 .keyboardShortcut(space)
             Divider()
-            Button("Back 15 Seconds") { player?.skip(by: -15) }
+            Button("Back \(player?.settings.skipBack ?? 15) Seconds") { player?.skipBack() }
                 .keyboardShortcut(.leftArrow, modifiers: .command)
-            Button("Forward 30 Seconds") { player?.skip(by: 30) }
+            Button("Forward \(player?.settings.skipForward ?? 30) Seconds") { player?.skipForward() }
                 .keyboardShortcut(.rightArrow, modifiers: .command)
             Divider()
             Button("Previous Chapter") { player?.previousChapter() }

@@ -263,12 +263,12 @@ struct MacPlayerBar: View {
         HStack(spacing: 14) {
             Button("Previous Chapter", systemImage: "backward.end.fill") { player.previousChapter() }
                 .disabled(player.chapters.isEmpty)
-            Button("Back 15 Seconds", systemImage: "gobackward.15") { player.skip(by: -15) }
+            SkipButton(player: player, isForward: false)
             Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.circle.fill" : "play.circle.fill") {
                 Task { await player.toggle() }
             }
             .font(.system(size: 30))
-            Button("Forward 30 Seconds", systemImage: "goforward.30") { player.skip(by: 30) }
+            SkipButton(player: player, isForward: true)
             Button("Next Chapter", systemImage: "forward.end.fill") { player.nextChapter() }
                 .disabled(player.chapters.isEmpty)
         }

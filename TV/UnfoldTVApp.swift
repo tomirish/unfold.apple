@@ -196,11 +196,11 @@ struct TVNowPlayingView: View {
                 MovedNotice(player: player)
                 HStack(spacing: 30) {
                     Button("Previous Chapter", systemImage: "backward.end.fill") { player.previousChapter() }
-                    Button("Back 15 Seconds", systemImage: "gobackward.15") { player.skip(by: -15) }
+                    SkipButton(player: player, isForward: false)
                     Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.fill" : "play.fill") {
                         Task { await player.toggle() }
                     }
-                    Button("Forward 30 Seconds", systemImage: "goforward.30") { player.skip(by: 30) }
+                    SkipButton(player: player, isForward: true)
                     Button("Next Chapter", systemImage: "forward.end.fill") { player.nextChapter() }
                 }
                 .labelStyle(.iconOnly)

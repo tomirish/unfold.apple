@@ -85,6 +85,14 @@ struct KnownPlace: Codable, Sendable, Equatable {
     static let nearEnd = 10.0
 }
 
+/// Where the sound of a book last stopped on this device, by its own clock.
+struct HeardStop: Codable, Sendable, Equatable {
+    var place: Double
+    var at: Date
+    /// Where the Play before went back to, if it did: the next one goes back no further.
+    var wentBackTo: Double?
+}
+
 /// One person's listening on this device: the records the server is still missing, and the last
 /// place known for each book. Kept apart per person, so signing in as someone else never costs
 /// or mixes up anyone's listening.
@@ -94,7 +102,7 @@ struct ListeningStore: Sendable {
     /// What the server is missing, newest first.
     func records() -> [ListeningRecord] {
         let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        return files.filter { $0.lastPathComponent != placesURL.lastPathComponent }
+        return files.filter { ![placesURL, stopsURL].map(\.lastPathComponent).contains($0.lastPathComponent) }
             .compactMap { read(ListeningRecord.self, at: $0) }
             .sorted { $0.session.updatedAt > $1.session.updatedAt }
     }
@@ -143,6 +151,17 @@ struct ListeningStore: Sendable {
             try? write(all, to: placesURL)
         }
     }
+
+    func stops() -> [String: HeardStop] { read([String: HeardStop].self, at: stopsURL) ?? [:] }
+
+    func noteStop(_ stop: HeardStop, in bookID: String) {
+        Self.lock.withLock {
+            var all = stops()
+            all[bookID] = stop
+            try? write(all, to: stopsURL)
+        }
+    }
+    private var stopsURL: URL { folder.appending(path: "stops.json", directoryHint: .notDirectory) }
 
     /// The library, the downloads and the player all write the places down.
     private static let lock = NSLock()

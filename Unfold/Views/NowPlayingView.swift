@@ -409,9 +409,12 @@ struct PlayerControls: View {
             }
             // After a flick the slider glides on, and it doesn't always tell when that is over; at its
             // end it tells many times. So the player moves once the finger is off and the slider rests.
+            // A locked bar only shows: no thumb to take hold of.
             Slider(value: Binding(get: { here }, set: {
                 scrub = Scrub(span: span, isChapter: isChapter, place: $0, report: (scrub?.report ?? 0) + 1)
             }), in: span)
+                .sliderThumbVisibility(player.settings.isBarLocked ? .hidden : .automatic)
+                .allowsHitTesting(!player.settings.isBarLocked)
                 .simultaneousGesture(DragGesture(minimumDistance: 0).updating($isHeld) { _, held, _ in held = true })
                 .task(id: Movement(report: scrub?.report, isHeld: isHeld)) {
                     guard scrub != nil, !isHeld else { return }
@@ -423,10 +426,12 @@ struct PlayerControls: View {
             .accessibilityLabel(isChapter ? "Position in chapter" : "Position")
             .accessibilityValue(spoken(here - span.lowerBound, of: span.upperBound - span.lowerBound))
             .accessibilityAdjustableAction { direction in
-                player.skip(by: Double(direction == .increment ? Player.skipForward : -Player.skipBack))
+                if direction == .increment { player.skipForward() } else { player.skipBack() }
             }
             HStack {
                 Text(DurationText.clock(here - span.lowerBound))
+                Spacer()
+                if player.settings.isBarLocked { Image(systemName: "lock.fill").accessibilityLabel("Progress bar locked") }
                 Spacer()
                 Text("-" + DurationText.clock(player.timeLeft(from: here, to: span.upperBound)))
             }
@@ -449,7 +454,7 @@ struct PlayerControls: View {
                 .disabled(player.chapters.isEmpty)
                 .frame(minWidth: 44, minHeight: 44)
             Spacer()
-            Button("Back \(Player.skipBack) Seconds", systemImage: "gobackward.\(Player.skipBack)") { player.skip(by: -Double(Player.skipBack)) }
+            SkipButton(player: player, isForward: false)
                 .font(.title)
             Spacer()
             Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.circle.fill" : "play.circle.fill") {
@@ -458,7 +463,7 @@ struct PlayerControls: View {
             .font(.system(size: min(playSize, 84) * (compact ? 0.8 : 1)))
             .sensoryFeedback(.impact(weight: .medium), trigger: player.isPlaying)
             Spacer()
-            Button("Forward \(Player.skipForward) Seconds", systemImage: "goforward.\(Player.skipForward)") { player.skip(by: Double(Player.skipForward)) }
+            SkipButton(player: player, isForward: true)
                 .font(.title)
             Spacer()
             Button("Next Chapter", systemImage: "forward.end.fill") { player.nextChapter() }

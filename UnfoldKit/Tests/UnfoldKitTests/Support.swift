@@ -132,3 +132,12 @@ final class StubbornStore: SecretStore, @unchecked Sendable {
     }
     func delete() throws { lock.withLock { stored = nil } }
 }
+
+/// Settings of a test's own. Rewinding is off: most tests are about places that must not move by
+/// themselves, and `RewindTests` turns it on.
+@MainActor
+func noRewind() -> PlaybackSettings {
+    let settings = PlaybackSettings(defaults: UserDefaults(suiteName: "unfold-settings-\(UUID().uuidString)")!)
+    settings.rewinds = false
+    return settings
+}
