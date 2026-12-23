@@ -83,6 +83,8 @@ public struct ListeningSummary: Sendable, Equatable {
         recentDays.max { $0.seconds < $1.seconds }.flatMap { $0.seconds > 0 ? $0 : nil }
     }
 
+    public func total(of month: CalendarMonth) -> MonthTotal { MonthTotal(month, days: days ?? [:]) }
+
     /// The listener's day when they finished a book. The server sends the moment, not a day.
     public func day(of book: CompletedBook) -> CalendarDay { CalendarDay(book.at, in: timeZone) }
 

@@ -50,7 +50,7 @@ struct StatsView: View {
         }
         .navigationTitle("Listening")
         .inlineTitle()
-        // Not again on the way back from a page: the server works hard for each answer.
+        // Not again on the way back from a month: the server works hard for each answer.
         .task { if model.summary == nil { await model.load() } }
         .refreshable { await model.load() }
     }
@@ -103,11 +103,15 @@ struct StatsView: View {
     @ViewBuilder private func year(_ summary: ListeningSummary) -> some View {
         if summary.showsYear {
             if type.isAccessibilitySize {
-                YearByMonth(summary: summary)
+                YearByMonth(summary: summary, page: monthPage(summary))
             } else {
-                YearByDay(summary: summary)
+                YearByDay(summary: summary, page: monthPage(summary))
             }
         }
+    }
+
+    private func monthPage(_ summary: ListeningSummary) -> (CalendarMonth) -> MonthView {
+        { MonthView(month: $0, summary: summary, covers: model.covers, client: client) }
     }
 }
 
@@ -272,6 +276,7 @@ struct TileRow: View {
 /// A row for each month and a square for each day: the stronger the colour, the longer the listening.
 private struct YearByDay: View {
     let summary: ListeningSummary
+    let page: (CalendarMonth) -> MonthView
     @ScaledMetric(relativeTo: .caption) private var nameWidth: CGFloat = 30
     @ScaledMetric(relativeTo: .caption) private var rowHeight: CGFloat = 22
 
@@ -297,9 +302,11 @@ private struct YearByDay: View {
         }
     }
 
+    /// Opens the month. Rows are taller than their squares, to give a finger something to hit.
     private func row(_ month: MonthTotal) -> some View {
-        squares(month)
-            .accessibilityElement(children: .ignore)
+        NavigationLink { page(month.month) } label: { squares(month) }
+            .buttonStyle(.plain)
+            .disabled(month.month > summary.today.month)
             .accessibilityLabel(month.spoken)
             .accessibilityHidden(month.month > summary.today.month)
     }
@@ -393,6 +400,7 @@ struct DaySquares: View {
 /// The year for the largest text: a bar for each month, newest first.
 private struct YearByMonth: View {
     let summary: ListeningSummary
+    let page: (CalendarMonth) -> MonthView
 
     var body: some View {
         let months = summary.year.months.filter { $0.month <= summary.today.month }
@@ -401,8 +409,8 @@ private struct YearByMonth: View {
         Card {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(months.reversed()) { month in
-                    row(month, most: most)
-                        .accessibilityElement(children: .ignore)
+                    NavigationLink { page(month.month) } label: { row(month, most: most) }
+                        .buttonStyle(.plain)
                         .accessibilityLabel(month.spoken)
                 }
             }
