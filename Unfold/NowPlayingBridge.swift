@@ -9,19 +9,22 @@ final class NowPlayingBridge {
     private let client: ABSClient
     private var artwork: MPMediaItemArtwork?
     private var artworkFor: String?
+    /// What the system was told last.
+    private var card: NowPlayingCard?
+    private var applied: Applied?
+    let feed: NowPlayingFeed
 
     init(player: Player, client: ABSClient) {
+        feed = NowPlayingFeed(player: player)
         self.player = player
         self.client = client
         let center = MPRemoteCommandCenter.shared()
-        center.skipBackwardCommand.preferredIntervals = [15]
-        center.skipForwardCommand.preferredIntervals = [30]
         center.changePlaybackRateCommand.supportedPlaybackRates = BookSpeeds.choices.map { NSNumber(value: $0) }
         on(center.playCommand) { await $0.resume() }
         on(center.pauseCommand) { await $0.pause() }
         on(center.togglePlayPauseCommand) { await $0.toggle() }
-        on(center.skipBackwardCommand) { $0.skip(by: -15) }
-        on(center.skipForwardCommand) { $0.skip(by: 30) }
+        on(center.skipBackwardCommand) { $0.skipBack() }
+        on(center.skipForwardCommand) { $0.skipForward() }
         on(center.nextTrackCommand) { $0.nextChapter() }
         on(center.previousTrackCommand) { $0.previousChapter() }
         center.changePlaybackRateCommand.addTarget { @Sendable [weak self] event in
@@ -33,9 +36,10 @@ final class NowPlayingBridge {
         center.changePlaybackPositionCommand.addTarget { @Sendable [weak self] event in
             guard let change = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
             let time = change.positionTime
-            Task { @MainActor in self?.player.seek(to: time) }
+            Task { @MainActor in self?.feed.slide(to: time) }
             return .success
         }
+        applySettings()
     }
 
     /// MediaPlayer doesn't promise which queue it calls on, so nothing here assumes the main one.
@@ -52,6 +56,7 @@ final class NowPlayingBridge {
     func clear() {
         artwork = nil
         artworkFor = nil
+        card = nil
         for command in Self.commands { command.removeTarget(nil) }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
@@ -63,27 +68,55 @@ final class NowPlayingBridge {
                 center.previousTrackCommand, center.changePlaybackRateCommand, center.changePlaybackPositionCommand]
     }
 
-    /// Called once a second by the app.
+    /// Called once a second by the app. The system hears of it only when there is news.
     func refresh() {
-        guard let session = player.session else {
-            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        applySettings()
+        switch feed.update() {
+        case .same:
             return
+        case .empty:
+            card = nil
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+        case .card(let new):
+            card = new
+            if artworkFor != new.bookID { loadArtwork(for: new.bookID) }
+            write()
         }
-        if artworkFor != session.libraryItemId { loadArtwork(for: session.libraryItemId) }
+    }
+
+    /// The skip lengths and the lock, on the buttons and the bar outside Unfold. Only when they change.
+    private func applySettings() {
+        let now = Applied(back: player.settings.skipBack, forward: player.settings.skipForward, isBarLocked: player.settings.isBarLocked)
+        guard now != applied else { return }
+        applied = now
+        let center = MPRemoteCommandCenter.shared()
+        center.skipBackwardCommand.preferredIntervals = [NSNumber(value: now.back)]
+        center.skipForwardCommand.preferredIntervals = [NSNumber(value: now.forward)]
+        center.changePlaybackPositionCommand.isEnabled = !now.isBarLocked
+    }
+
+    private struct Applied: Equatable {
+        let back: Int, forward: Int, isBarLocked: Bool
+    }
+
+    /// The two lines are the title and the artist. What the Lock Screen leaves out goes in the album,
+    /// which the car can show.
+    private func write() {
+        guard let card else { return }
         var info: [String: Any] = [
-            MPMediaItemPropertyTitle: session.displayTitle ?? "",
-            MPMediaItemPropertyArtist: session.displayAuthor ?? "",
-            MPMediaItemPropertyPlaybackDuration: player.duration,
-            MPNowPlayingInfoPropertyElapsedPlaybackTime: player.elapsed,
-            MPNowPlayingInfoPropertyPlaybackRate: player.isPlaying && !player.isWaiting ? player.speed : 0.0,
-            MPNowPlayingInfoPropertyDefaultPlaybackRate: player.speed,
+            MPMediaItemPropertyTitle: card.title,
+            MPMediaItemPropertyArtist: card.line,
+            MPMediaItemPropertyAlbumTitle: card.author,
+            MPMediaItemPropertyPlaybackDuration: card.length,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: min(max(0, player.elapsed - card.start), card.length),
+            MPNowPlayingInfoPropertyPlaybackRate: card.isMoving ? card.speed : 0.0,
+            MPNowPlayingInfoPropertyDefaultPlaybackRate: card.speed,
             MPNowPlayingInfoPropertyMediaType: MPNowPlayingInfoMediaType.audio.rawValue,
         ]
         if let artwork { info[MPMediaItemPropertyArtwork] = artwork }
-        if let chapter = player.chapter, let index = player.chapterIndex {
-            info[MPMediaItemPropertyAlbumTitle] = chapter.title
-            info[MPNowPlayingInfoPropertyChapterNumber] = index
-            info[MPNowPlayingInfoPropertyChapterCount] = player.chapters.count
+        if let chapter = card.chapter {
+            info[MPNowPlayingInfoPropertyChapterNumber] = chapter
+            info[MPNowPlayingInfoPropertyChapterCount] = card.chapterCount
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
@@ -96,6 +129,8 @@ final class NowPlayingBridge {
             guard let data = try? await client.cover(of: id, width: 600), let image = PlatformImage(data: data) else { return }
             guard let self, self.artworkFor == id else { return }
             self.artwork = Self.artwork(image)
+            // The place has moved on since the last card, which is what the time below is for.
+            self.write()
         }
     }
 

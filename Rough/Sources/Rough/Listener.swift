@@ -15,6 +15,8 @@ enum Limits {
     /// The place may be this far off after a pause, and after Unfold was closed by the system. The
     /// look is once a second, and a second at the highest speed is 3 seconds of book.
     static let place = 4.0, placeAfterClosing = 17.0
+    /// The furthest Play goes back after a stop.
+    static let rewind = 30.0
     /// The main actor kept for this long in one go, in seconds of this Mac's processor time.
     static let mainBlock = 0.1
     /// Calls to the server in an hour of listening: one place every 15 seconds makes 240.
@@ -301,13 +303,16 @@ final class Listener {
         case 8: pause()
         case 9...12:
             moves += 1
-            let by = tapping.pick([-15.0, 30])
-            act("skip \(Int(by))") { $0.player.skip(by: by) }
+            if tapping.chance(50) { act("skip back") { $0.player.skipBack() } } else { act("skip forward") { $0.player.skipForward() } }
         case 13, 14:
             moves += 1
             // Not the last minutes: a book that ends is a different story.
             let to = tapping.between(0, max(0, player.duration - 7200))
-            act("scrub to \(Int(to))") { $0.player.seek(to: to) }
+            if tapping.chance(30) {
+                act("drags the Lock Screen's bar") { [length = player.duration] in $0.feed.slide(to: to.truncatingRemainder(dividingBy: max(1, length / 20))) }
+            } else {
+                act("scrub to \(Int(to))") { $0.player.seek(to: to) }
+            }
         case 15, 16:
             moves += 1
             act("next chapter") { $0.player.nextChapter() }
@@ -348,6 +353,14 @@ final class Listener {
                 $0.library.filter = filter
                 $0.library.sort = sort
                 _ = $0.library.shown.count
+            }
+        case 25 where tapping.chance(40):
+            let length = tapping.pick(PlaybackSettings.skips), speed = tapping.pick(BookSpeeds.choices), isOn = tapping.chance(50)
+            act("other settings") {
+                $0.player.settings.skipBack = length
+                $0.player.settings.skipForward = length
+                $0.player.settings.newBookSpeed = speed
+                $0.player.settings.isBarLocked = isOn
             }
         case 25: act("pulls to refresh") { await $0.library.load() }
         case 26:
@@ -413,7 +426,8 @@ final class Listener {
         if session.id != seenSession, let left = left[book], left.moves == moves, !movedElsewhere.contains(book),
            server.book(book).duration - left.place > 15 {
             let slack = left.wasClosed ? Limits.placeAfterClosing * 3 : Limits.place + 3
-            if abs(player.elapsed - left.place) > slack {
+            // Play goes back a little after a stop, and forward never.
+            if player.elapsed - left.place > slack || left.place - player.elapsed > slack + Limits.rewind {
                 fault("a place lost", "\(book): left at \(Int(left.place)), opened at \(Int(player.elapsed))")
             }
         } else if session.id == seenSession, isCalm, !movedElsewhere.contains(book) {

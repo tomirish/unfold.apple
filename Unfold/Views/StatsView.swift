@@ -50,8 +50,7 @@ struct StatsView: View {
         }
         .navigationTitle("Listening")
         .inlineTitle()
-        // Not again on the way back from a month: the server works hard for each answer.
-        .task { if model.summary == nil { await model.load() } }
+        .task { await model.open() }
         .refreshable { await model.load() }
     }
 

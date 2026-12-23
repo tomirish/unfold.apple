@@ -1,8 +1,8 @@
 import SwiftUI
 import UnfoldKit
 
-/// The account and its server, what is on this device, the server's users for
-/// admins, and what Unfold is.
+/// One page: the account, how playing works, what is on this device, the server's users for admins,
+/// and the versions.
 struct SettingsView: View {
     @Environment(AppModel.self) private var app
     @State private var refused: [String] = []
@@ -12,17 +12,12 @@ struct SettingsView: View {
         NavigationStack {
             List {
                 Section("Account") {
-                    LabeledContent("Signed In As", value: app.credentials?.username ?? "")
+                    LabeledContent("Name", value: app.credentials?.username ?? "")
                     LabeledContent("Server", value: app.credentials?.server.host ?? "")
-                    if let version = app.serverVersion {
-                        LabeledContent("Audiobookshelf", value: version)
-                    }
                     if app.signInNeeded {
                         Button("Sign In Again") { app.isAskingToSignIn = true }
                     }
-                    if app.credentials?.isAdmin == true, let client = app.client, let me = app.credentials?.userID {
-                        NavigationLink("Users") { UsersView(model: UsersModel(api: client, myID: me)) }
-                    }
+                    Button("Sign Out", role: .destructive) { Task { await app.signOut() } }
                 }
                 if !refused.isEmpty {
                     Section {
@@ -33,22 +28,28 @@ struct SettingsView: View {
                         Text("Your server won't take the listening for these books. They may have been deleted there, or this account can't open them now. It is safe on this device, and Unfold tries again once a day.")
                     }
                 }
-                Section("On This Device") {
+                PlaybackSection(settings: app.playback)
+                Section("Downloads") {
                     NavigationLink {
                         DownloadsView()
                     } label: {
-                        LabeledContent("Downloads", value: downloads)
+                        LabeledContent("On This Device", value: downloads)
+                    }
+                }
+                if app.credentials?.isAdmin == true, let client = app.client, let me = app.credentials?.userID {
+                    Section("Your Server") {
+                        NavigationLink("Users") { UsersView(model: UsersModel(api: client, myID: me)) }
                     }
                 }
                 Section {
                     LabeledContent("Unfold", value: Self.version)
+                    if let version = app.serverVersion {
+                        LabeledContent("Audiobookshelf", value: version)
+                    }
                 } header: {
-                    Text("About")
+                    Text("Help")
                 } footer: {
                     Text("Unfold is an independent app for Audiobookshelf. It is not made by the Audiobookshelf project.")
-                }
-                Section {
-                    Button("Sign Out", role: .destructive) { Task { await app.signOut() } }
                 }
             }
             .onAppear { refused = app.downloadStore.refusedBooks }
@@ -65,6 +66,32 @@ struct SettingsView: View {
     private static var version: String {
         let info = Bundle.main.infoDictionary
         return "\(info?["CFBundleShortVersionString"] as? String ?? "") (\(info?["CFBundleVersion"] as? String ?? ""))"
+    }
+}
+
+private struct PlaybackSection: View {
+    @Bindable var settings: PlaybackSettings
+
+    var body: some View {
+        Section {
+            skips("Skip Back", $settings.skipBack)
+            skips("Skip Forward", $settings.skipForward)
+            Picker("Speed for New Books", selection: $settings.newBookSpeed) {
+                ForEach(BookSpeeds.choices, id: \.self) { Text(SpeedMenu.label($0)).tag($0) }
+            }
+            Toggle("Rewind When You Come Back", isOn: $settings.rewinds)
+            Toggle("Lock the Progress Bar", isOn: $settings.isBarLocked)
+        } header: {
+            Text("Playback")
+        } footer: {
+            Text("After a break, Play starts 5 to 30 seconds earlier: the longer you were away, the more. With the progress bar locked, here, on the Lock Screen and in the car, the skip buttons still work.")
+        }
+    }
+
+    private func skips(_ title: String, _ length: Binding<Int>) -> some View {
+        Picker(title, selection: length) {
+            ForEach(PlaybackSettings.skips, id: \.self) { Text("\($0) Seconds").tag($0) }
+        }
     }
 }
 

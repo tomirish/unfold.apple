@@ -352,6 +352,26 @@ struct StatsModelTests {
         #expect(model.error == nil)
     }
 
+    /// The server reads all the listening there is for each answer.
+    @Test func isAskedForOnceAVisit() async {
+        let calls = Counter(), clock = TestClock()
+        let net = FakeTransport { request in
+            if request.path == "/api/me" { return HTTPResponse(status: 200, body: try Fixture.data("me")) }
+            _ = calls.next()
+            return HTTPResponse(status: 200, body: try Fixture.data("listening-stats"))
+        }
+        let model = StatsModel(api: client(net), timeZone: TimeZone(identifier: "UTC")!, firstWeekday: 1) { clock.date }
+        await model.open()
+        // Back from a month, and from another tab.
+        clock.advance(60)
+        await model.open()
+        #expect(calls.next() == 2)
+        // The tab stays there for days.
+        clock.advance(3600)
+        await model.open()
+        #expect(calls.next() == 4)
+    }
+
     /// Without the finished books the rest still shows.
     @Test func theYearInReviewIsAllThatIsLostWithoutProgress() async {
         let model = model(.routes(["/api/me/listening-stats": (200, "listening-stats")]))

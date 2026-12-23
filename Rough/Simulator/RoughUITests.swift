@@ -27,7 +27,7 @@ final class RoughUITests: XCTestCase {
         mark("launch")
         app.launch()
         signInIfAsked()
-        XCTAssert(app.searchFields.firstMatch.waitForExistence(timeout: 30), "the library never came")
+        XCTAssert(app.buttons["Library"].firstMatch.waitForExistence(timeout: 30), "the library never came")
         library()
         var lap = 1
         // Another lap takes a minute and a half, and the quiet part at the end two and a half.
@@ -65,6 +65,8 @@ final class RoughUITests: XCTestCase {
     /// Six hundred books, thrown up and down while the covers come in.
     private func library() {
         mark("library")
+        press("Library")
+        sleep(2)
         let list = app.collectionViews.firstMatch
         for _ in 0..<6 { list.swipeUp(velocity: .fast) }
         for _ in 0..<7 { list.swipeDown(velocity: .fast) }
@@ -110,6 +112,7 @@ final class RoughUITests: XCTestCase {
             case 10, 11: press(roll(2) == 0 ? "Pause" : "Play")
             case 12: press(["Chapters", "Bookmarks", "Details"][roll(3)])
             case 13: press("Done")
+            case 14 where roll(2) == 0: press(["Home", "Library", "Stats", "Settings"][roll(4)])
             case 14:
                 XCUIDevice.shared.press(.home)
                 app.activate()
@@ -168,7 +171,11 @@ final class RoughUITests: XCTestCase {
     /// Finds a book by its name, opens it and plays it. The player is up afterwards.
     private func play(_ title: String) -> Bool {
         guard isAlive() else { return false }
-        for _ in 0..<3 where !app.searchFields.firstMatch.isHittable { back() }
+        let search = app.buttons.matching(NSPredicate(format: "label == 'Search'"))
+        for _ in 0..<3 where !search.allElementsBoundByIndex.contains(where: { $0.isHittable }) { back() }
+        press("Search")
+        sleep(1)
+        for _ in 0..<2 where !app.searchFields.firstMatch.isHittable { back() }
         let field = app.searchFields.firstMatch
         guard field.waitForExistence(timeout: 5) else {
             return miss("search")
@@ -212,7 +219,7 @@ final class RoughUITests: XCTestCase {
     }
 
     private func back() {
-        for label in ["Done", "Close", "Cancel", "BackButton", "Back", "Audiobooks"] {
+        for label in ["Done", "Close", "Cancel", "BackButton", "Back", "Search"] {
             let found = app.buttons.matching(NSPredicate(format: "label == %@ OR identifier == %@", label, label)).firstMatch
             if found.exists, found.isHittable {
                 found.tap()

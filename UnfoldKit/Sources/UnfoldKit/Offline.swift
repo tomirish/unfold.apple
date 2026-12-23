@@ -172,10 +172,12 @@ public actor OfflinePlayback {
         var start = opened.currentTime
         var base = progress.map(KnownPlace.init) ?? KnownPlace(time: start, updatedAt: 0, isFinished: false)
         // Still here only if it could not be sent. It is the newer place if nobody has moved the
-        // book since, or if the server's stamp says so; with no stamp read, it is not.
+        // book since, or if the server's stamp says so; with no stamp read, it is not. A server that
+        // opens the book at its beginning has no other place to lose, so far as it said.
         let held = listening.held(of: bookID)
         var unchecked = held == nil ? nil : 0.0
-        if let held, !held.isBehind(MediaProgress(base)) || (progress != nil && heardAt(held) > base.updatedAt) {
+        let hasNoOther = progress == nil && opened.currentTime == 0
+        if let held, hasNoOther || !held.isBehind(MediaProgress(base)) || (progress != nil && heardAt(held) > base.updatedAt) {
             start = held.place.start(in: opened.duration)
             base = KnownPlace(time: start, updatedAt: 0, isFinished: false)
             unchecked = heardUnchecked(before: held)

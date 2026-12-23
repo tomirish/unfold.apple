@@ -187,6 +187,7 @@ final class App {
     let offline: OfflinePlayback
     let engine: MadeUpEngine
     let player: Player
+    let feed: NowPlayingFeed
     let library: LibraryModel
     let downloads: DownloadsModel
     private let fetcher: MadeUpFetcher
@@ -207,7 +208,8 @@ final class App {
         offline = OfflinePlayback(remote: client, local: client, store: store, now: { time.date })
         engine = MadeUpEngine(server: server, seed: seed)
         player = Player(api: offline, engine: engine, device: DeviceInfo(deviceId: "phone", clientVersion: "0.1.0", model: "iPhone"),
-                        speeds: BookSpeeds(defaults: defaults), uptime: { time.seconds }, now: { time.date })
+                        speeds: BookSpeeds(defaults: defaults), settings: PlaybackSettings(defaults: defaults), uptime: { time.seconds }, now: { time.date })
+        feed = NowPlayingFeed(player: player, uptime: { time.seconds })
         library = LibraryModel(api: client, defaults: defaults)
         fetcher = MadeUpFetcher(line: line, store: store)
         downloads = DownloadsModel(store: store, fetcher: fetcher)
@@ -228,6 +230,7 @@ final class App {
                 try? await Task.sleep(for: .seconds(1))
                 guard self.isOpen else { return }
                 await self.player.tick()
+                if self.feed.update() != .same { self.redraws["Lock Screen", default: 0] += 1 }
                 self.onSecond?()
             }
         }

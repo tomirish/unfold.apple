@@ -14,6 +14,7 @@ public final class StatsModel {
     private let timeZone: TimeZone
     private let firstWeekday: Int
     private let now: @Sendable () -> Date
+    private var loadedAt: Date?
 
     public init(api: any StatsAPI & SessionsAPI, timeZone: TimeZone = .current, firstWeekday: Int = Calendar.current.firstWeekday,
                 now: @escaping @Sendable () -> Date = { Date() }) {
@@ -24,6 +25,14 @@ public final class StatsModel {
         self.now = now
     }
 
+    /// For the page coming on screen, from another tab or from a month it opened: the server reads all
+    /// the listening there is for each answer, so a recent one is kept.
+    public func open() async {
+        if let loadedAt, now().timeIntervalSince(loadedAt) < Self.oldAfter { return }
+        await load()
+    }
+    private static let oldAfter: TimeInterval = 600
+
     public func load() async {
         do {
             let api = self.api
@@ -31,6 +40,7 @@ public final class StatsModel {
             let stats = try await api.listeningStats()
             summary = ListeningSummary(stats: stats, finished: await books ?? nil, now: now(), timeZone: timeZone, firstWeekday: firstWeekday)
             covers = MonthCovers(api: api)
+            loadedAt = now()
             error = nil
         } catch is CancellationError {
             // The screen went away: nothing to say.

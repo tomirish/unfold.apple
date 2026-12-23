@@ -1,8 +1,9 @@
 import SwiftUI
 import UnfoldKit
 
-/// Every book, with filter, sort and the library switcher. Folded, one column that pushes the book;
-/// unfolded on the Duo, the library and the book side by side.
+/// Every book, with filter, sort and the library switcher. In a narrow window the list pushes the
+/// book; in a wide one, lying or upright, the two are side by side. The system's split view hides the
+/// list upright. The list is the same one in both, so folding keeps how far it was scrolled.
 struct LibraryView: View {
     @Environment(AppModel.self) private var app
     @Bindable var library: LibraryModel
@@ -10,59 +11,80 @@ struct LibraryView: View {
     let client: ABSClient
     @Binding var selection: String?
     let openPlayer: () -> Void
-    /// The list shows at once, upright too, where the system would begin with the book's side alone.
-    @State private var columns = NavigationSplitViewVisibility.doubleColumn
+    @Environment(\.horizontalSizeClass) private var width
+
+    private var isWide: Bool { width == .regular }
+    /// The pushed book, in a narrow window.
+    private var path: Binding<[String]> {
+        Binding(get: { isWide ? [] : selection.map { [$0] } ?? [] }, set: { if !isWide { selection = $0.last } })
+    }
 
     var body: some View {
         let _ = Redraws.count("LibraryView")
-        NavigationSplitView(columnVisibility: $columns) {
-            List(selection: $selection) {
-                if let notice = LibraryNotice(app: app, library: library) { NoticeSection(notice: notice) }
-                Section(showsDownloads ? "Downloaded" : "All Books") {
-                    ForEach(rows) { book in
-                        BookRow(book: book, detail: "\(book.author) · \(DurationText.length(book.duration))", client: client,
-                                downloaded: library.downloadedIDs.contains(book.id))
-                            .tag(book.id)
-                    }
+        GeometryReader { space in
+            HStack(spacing: 0) {
+                NavigationStack(path: path) {
+                    list.navigationDestination(for: String.self) { page($0) }
                 }
-            }
-            .navigationTitle(library.current?.name ?? "Library")
-            .toolbarTitleMenu {
-                ForEach(library.libraries) { choice in
-                    Button(choice.name) { Task { await library.choose(choice) } }
-                }
-            }
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Menu("Filter and Sort", systemImage: library.filter == .all ? "line.3.horizontal.decrease.circle"
-                                                                                : "line.3.horizontal.decrease.circle.fill") {
-                        Picker("Show", selection: $library.filter) {
-                            ForEach(ProgressFilter.allCases, id: \.self) { Text($0.title).tag($0) }
-                        }
-                        Picker("Sort By", selection: $library.sort) {
-                            ForEach(BookSort.allCases, id: \.self) { Text($0.title).tag($0) }
+                .frame(width: isWide ? min(400, space.size.width * 0.45) : space.size.width)
+                if isWide {
+                    Divider().ignoresSafeArea()
+                    NavigationStack {
+                        if let selection {
+                            page(selection)
+                        } else if !library.continueListening.isEmpty {
+                            ContinueShelf(library: library, player: player, client: client) { id in selection = id }
+                        } else {
+                            ContentUnavailableView("Choose a Book", systemImage: "book")
                         }
                     }
                 }
-            }
-            .overlay {
-                if library.shown.isEmpty, !library.books.isEmpty {
-                    ContentUnavailableView("No \(library.filter.title) Books", systemImage: "line.3.horizontal.decrease.circle")
-                } else {
-                    LibraryEmpty(library: library)
-                }
-            }
-            .refreshable { await library.load() }
-        } detail: {
-            if let selection {
-                BookView(bookID: selection, player: player, client: client, openPlayer: openPlayer).id(selection)
-            } else if !library.continueListening.isEmpty {
-                ContinueShelf(library: library, player: player, client: client) { id in selection = id }
-            } else {
-                ContentUnavailableView("Choose a Book", systemImage: "book")
             }
         }
-        .navigationSplitViewStyle(.balanced)
+    }
+
+    private func page(_ bookID: String) -> some View {
+        BookView(bookID: bookID, player: player, client: client, openPlayer: openPlayer).id(bookID)
+    }
+
+    private var list: some View {
+        List(selection: $selection) {
+            if let notice = LibraryNotice(app: app, library: library) { NoticeSection(notice: notice) }
+            Section(showsDownloads ? "Downloaded" : "All Books") {
+                ForEach(rows) { book in
+                    BookRow(book: book, detail: "\(book.author) · \(DurationText.length(book.duration))", client: client,
+                            downloaded: library.downloadedIDs.contains(book.id))
+                        .tag(book.id)
+                }
+            }
+        }
+        .navigationTitle(library.current?.name ?? "Library")
+        .toolbarTitleMenu {
+            ForEach(library.libraries) { choice in
+                Button(choice.name) { Task { await library.choose(choice) } }
+            }
+        }
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Menu("Filter and Sort", systemImage: library.filter == .all ? "line.3.horizontal.decrease.circle"
+                                                                            : "line.3.horizontal.decrease.circle.fill") {
+                    Picker("Show", selection: $library.filter) {
+                        ForEach(ProgressFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    Picker("Sort By", selection: $library.sort) {
+                        ForEach(BookSort.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                }
+            }
+        }
+        .overlay {
+            if library.shown.isEmpty, !library.books.isEmpty {
+                ContentUnavailableView("No \(library.filter.title) Books", systemImage: "line.3.horizontal.decrease.circle")
+            } else {
+                LibraryEmpty(library: library)
+            }
+        }
+        .refreshable { await library.load() }
     }
 
     /// When the library can't load, the books on the phone stand in for it.

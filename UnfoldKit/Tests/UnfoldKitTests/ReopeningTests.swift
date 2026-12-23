@@ -61,6 +61,31 @@ struct ReopeningTests {
         #expect(phone.store.listening.records().isEmpty)
     }
 
+    /// Seed 18 of the rough run: a book the server had no place in, heard here with no connection, its
+    /// download removed, and opened again while the server was too slow to say anything. It began anew.
+    @Test func aPlaceTheServerNeverHeardOfIsWhereTheBookOpens() async throws {
+        let clock = TestClock()
+        let server = FakeServer(clock)
+        server.addBook("book", tracks: [72000])
+        let phone = Phone(server, clock)
+        try phone.download("book")
+        server.signal = false
+        await phone.player.play("book")
+        phone.player.seek(to: 9899)
+        await phone.hear(20)
+        await phone.player.stop()
+        try phone.store.delete("book")
+        server.signal = true
+        server.slow = [.local, .place]
+        await phone.player.play("book")
+        #expect(phone.player.isPlaying && phone.player.elapsed == 9919)
+        server.slow = []
+        await phone.hear(30)
+        await phone.player.stop()
+        await phone.comesToTheFront()
+        #expect(server.time(in: "book") == 9949)
+    }
+
     /// A book at 11400 whose audio failed twice, so that it waits for Play.
     private func brokenBook() async -> (TestClock, FakeServer, Phone) {
         let clock = TestClock()

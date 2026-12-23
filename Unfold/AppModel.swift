@@ -30,6 +30,8 @@ final class AppModel {
     let signIn: SignInModel
     let downloadStore: DownloadStore
     let downloads: DownloadsModel
+    /// Of this device, whoever is signed in.
+    let playback: PlaybackSettings
 
     private let transport: any HTTPTransport
     private let keeper: TokenKeeper
@@ -40,9 +42,11 @@ final class AppModel {
     private var starting: Task<Void, Never>?
 
     init(store: any SecretStore = KeychainSecretStore(), transport: any HTTPTransport = URLSessionTransport(),
-         downloadStore: DownloadStore? = nil, engine: @escaping @MainActor () -> any AudioEngine = { AVQueueAudioEngine() }) {
+         downloadStore: DownloadStore? = nil, playback: PlaybackSettings = PlaybackSettings(),
+         engine: @escaping @MainActor () -> any AudioEngine = { AVQueueAudioEngine() }) {
         self.transport = transport
         self.makeEngine = engine
+        self.playback = playback
         let keeper = TokenKeeper(store: store, transport: transport)
         self.keeper = keeper
         self.signIn = SignInModel(transport: transport)
@@ -172,7 +176,7 @@ final class AppModel {
         downloadStore.claim(for: saved.userID)
         downloads.reload()
         let offline = OfflinePlayback(remote: client, local: client, store: downloadStore)
-        let player = Player(api: offline, engine: makeEngine(), device: Self.device())
+        let player = Player(api: offline, engine: makeEngine(), device: Self.device(), settings: playback)
         let library = LibraryModel(api: client)
         let places = downloadStore
         library.onProgress = { places.noteServerPlaces($0, for: saved.userID) }
