@@ -53,8 +53,8 @@ CarPlay Audio on.
 - **Minimum iOS 26.0, not 27.1, for now.** GitHub's newest runner image has Xcode 26.6 (2026-12).
   When the runners have Xcode 27, move to iOS 27.1: `project.yml`, `UnfoldKit/Package.swift`
   (macOS 27 too), `test.yml`'s `DEVELOPER_DIR`, and drop this line (decided 2026-12-21).
-- **The main screen's title is the library's name, not a greeting.** Apple's library apps title
-  the screen with what it shows, and the title doubles as the library switcher.
+- **Home is titled Home and the Library tab with the library's name, not a greeting.** Apple's
+  library apps title a screen with what it shows, and the name doubles as the library switcher.
 - **The accent has two appearances:** plum `#6E2C7B` in light mode, coral `#FF8A5C` in dark, with
   `OnAccent` (white, or deep plum `#1B0A23` on coral) for text on a filled button, because white on
   coral fails contrast (decided 2026-12-21; the iOS style guide has it too).

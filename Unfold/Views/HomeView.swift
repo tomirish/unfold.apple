@@ -1,0 +1,104 @@
+import SwiftUI
+import UnfoldKit
+
+/// What to listen to now: the books in progress, then what is new. With no connection, what is on
+/// this device.
+struct HomeView: View {
+    @Environment(AppModel.self) private var app
+    let library: LibraryModel
+    let player: Player
+    let client: ABSClient
+    @Binding var path: [String]
+    let openPlayer: () -> Void
+    @ScaledMetric(relativeTo: .body) private var large: CGFloat = 170
+    @ScaledMetric(relativeTo: .body) private var small: CGFloat = 120
+
+    var body: some View {
+        NavigationStack(path: $path) {
+            ScrollView {
+                VStack(alignment: .leading, spacing: 28) {
+                    if let notice = LibraryNotice(app: app, library: library) {
+                        NoticeBox(notice: notice).padding(.horizontal)
+                    }
+                    if library.standsIn(for: app.downloads.downloaded) {
+                        shelf("Downloaded", app.downloads.downloaded.map(\.summary), size: large) { $0.author }
+                    } else {
+                        shelf("Continue Listening", library.continueListening, size: large) { library.leftText(for: $0) }
+                        shelf("Recently Added", library.recentlyAdded, size: small) { $0.author }
+                    }
+                }
+                .padding(.vertical)
+            }
+            .overlay { LibraryEmpty(library: library) }
+            .navigationTitle("Home")
+            .navigationDestination(for: String.self) { id in
+                BookView(bookID: id, player: player, client: client, openPlayer: openPlayer).id(id)
+            }
+            .refreshable { await library.load() }
+        }
+    }
+
+    @ViewBuilder private func shelf(_ title: String, _ books: [BookSummary], size: CGFloat,
+                                    detail: @escaping (BookSummary) -> String) -> some View {
+        if !books.isEmpty {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title).font(.title2.bold()).padding(.horizontal).accessibilityAddTraits(.isHeader)
+                ScrollView(.horizontal) {
+                    LazyHStack(alignment: .top, spacing: 16) {
+                        ForEach(books) { book in
+                            BookCard(book: book, detail: detail(book), size: size, client: client) { path.append(book.id) } play: {
+                                Task {
+                                    await player.play(book.id)
+                                    if player.session?.libraryItemId == book.id { openPlayer() }
+                                }
+                            }
+                        }
+                    }
+                    .scrollTargetLayout()
+                    // Room for the covers' shadows.
+                    .padding(.vertical, 8)
+                }
+                .contentMargins(.horizontal, 16, for: .scrollContent)
+                .scrollIndicators(.hidden)
+                .scrollTargetBehavior(.viewAligned)
+                // It would go on into the margin where the system puts the tabs at the side.
+                .clipped()
+            }
+        }
+    }
+}
+
+/// A cover with its title, a line about it and, on the larger ones, a play button.
+struct BookCard: View {
+    let book: BookSummary
+    let detail: String
+    let size: CGFloat
+    let client: ABSClient
+    let open: () -> Void
+    let play: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Button(action: open) {
+                CoverView(bookID: book.id, client: client, size: size).shadow(radius: 6, y: 3)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(book.title)
+            .accessibilityHint("Shows the book")
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(book.title).font(.subheadline.weight(.semibold)).lineLimit(2)
+                    Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                }
+                .accessibilityElement(children: .combine)
+                if size >= 150 {
+                    Spacer(minLength: 4)
+                    Button("Play \(book.title)", systemImage: "play.circle.fill", action: play)
+                        .labelStyle(.iconOnly)
+                        .font(.title)
+                }
+            }
+        }
+        .frame(width: size, alignment: .leading)
+    }
+}
