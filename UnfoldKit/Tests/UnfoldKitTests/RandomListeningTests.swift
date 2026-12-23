@@ -17,7 +17,7 @@ struct RandomListeningTests {
     }()
 
     /// Seeds past the first 60 that found something.
-    nonisolated private static let found = [2885, 3623, 4137, 5361, 5520, 5584, 6034, 6527, 6532]
+    nonisolated private static let found = [525, 1111, 2885, 3623, 4137, 5361, 5520, 5584, 6034, 6527, 6532]
 
     /// Where a device had got to, and for how long it had listened to get there.
     private struct Stretch {

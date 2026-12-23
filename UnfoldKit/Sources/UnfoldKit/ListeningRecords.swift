@@ -25,17 +25,19 @@ struct ListeningRecord: Codable, Sendable, Equatable, Identifiable {
 
     /// The places this play has sent and got no answer for, the last one last. An answer can get lost
     /// on the way back, and then the server has one of these with nobody here knowing.
-    private(set) var sentPlaces: [Double]?
+    private(set) var sentPlaces: [SentPlace]?
 
-    mutating func noteSent(_ place: Double) {
-        guard sentPlaces?.last != place else { return }
+    /// `stamp` is what the server would write to the place if it took it now.
+    mutating func noteSent(_ place: Double, stamp: Double?) {
+        let new = SentPlace(place: place, stamp: stamp)
+        guard sentPlaces?.last != new else { return }
         // Two hours of tries, one every 15 seconds.
-        sentPlaces = Array(((sentPlaces ?? []) + [place]).suffix(500))
+        sentPlaces = Array(((sentPlaces ?? []) + [new]).suffix(500))
     }
 
     /// The answer for this place came. From here on the server having it says nothing about whose it is:
     /// another device may have gone back there. The others stay, as they may still reach the server.
-    mutating func noteAnswered(_ place: Double) { sentPlaces?.removeAll { $0 == place } }
+    mutating func noteAnswered(_ place: Double) { sentPlaces?.removeAll { $0.place == place } }
 
     /// This play goes on from `last`, whose places may still turn up on the server.
     mutating func follow(_ last: ListeningRecord?) { sentPlaces = last?.sentPlaces }
@@ -48,10 +50,12 @@ struct ListeningRecord: Codable, Sendable, Equatable, Identifiable {
     func isBehind(_ server: MediaProgress) -> Bool {
         if abs(server.currentTime - session.currentTime) <= 1 { return false }
         // Somebody may have called the book finished there: that is not this play's doing.
-        if !server.isFinished, sentPlaces?.contains(where: { abs($0 - server.currentTime) <= 0.01 }) == true { return false }
+        if !server.isFinished, sentPlaces?.contains(where: { $0.isWhat(server) }) == true { return false }
         guard let base else { return !server.isFinished }
         // A finished book being played again, when its place could not be read as it opened.
         if server.isFinished, base.updatedAt == 0, base.time == 0 { return false }
+        // The very number this device sent last may be another one's by now: the time tells.
+        if let sent = base.sent, abs(server.currentTime - sent.place) <= 0.01, !sent.isWhat(server) { return true }
         // The server gives back the very place it was sent, so any other place is another device's.
         return server.lastUpdate != base.updatedAt && abs(server.currentTime - base.time) > 0.01
     }
@@ -77,6 +81,8 @@ struct KnownPlace: Codable, Sendable, Equatable {
     var time: Double
     var updatedAt: Double
     var isFinished: Bool
+    /// Set for a place this device sent, and the server took.
+    var sent: SentPlace?
 
     /// Where to start: here, or at the beginning when the book was finished or all but finished.
     func start(in duration: Double) -> Double { isAtEnd(of: duration) ? 0 : time }
@@ -85,6 +91,40 @@ struct KnownPlace: Codable, Sendable, Equatable {
 
     /// Audiobookshelf calls a book finished this close to its end, in seconds.
     static let nearEnd = 10.0
+}
+
+/// A place that went out to the server.
+struct SentPlace: Codable, Sendable, Equatable {
+    var place: Double
+    /// When the server would have taken it, by its own clock, in milliseconds since 1970. Nil when that
+    /// clock wasn't known yet.
+    var stamp: Double?
+
+    init(place: Double, stamp: Double?) {
+        self.place = place
+        self.stamp = stamp
+    }
+
+    /// Records written before the stamps were kept hold bare numbers.
+    init(from decoder: any Decoder) throws {
+        if let place = try? decoder.singleValueContainer().decode(Double.self) {
+            self.init(place: place, stamp: nil)
+        } else {
+            let values = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(place: try values.decode(Double.self, forKey: .place), stamp: try values.decodeIfPresent(Double.self, forKey: .stamp))
+        }
+    }
+
+    /// Whether what the server has is this very sending. The number alone doesn't say so: somebody else
+    /// may have stopped at the same one, at another time.
+    func isWhat(_ server: MediaProgress) -> Bool {
+        guard abs(place - server.currentTime) <= 0.01 else { return false }
+        guard let stamp, let taken = server.lastUpdate, taken > 0 else { return true }
+        return abs(taken - stamp) <= Self.leeway
+    }
+
+    /// A call gives up after 15 seconds, and the server's clock is known to about as much.
+    private static let leeway = 60_000.0
 }
 
 /// Where the sound of a book last stopped on this device, by its own clock.
@@ -190,6 +230,7 @@ struct ListeningStore: Sendable {
     /// How far the server's clock is ahead of this device's, in milliseconds, as last seen.
     var clockAhead: Double { read(Double.self, at: clockURL) ?? 0 }
     func noteClock(ahead: Double) { try? write(ahead, to: clockURL) }
+    var knowsClock: Bool { read(Double.self, at: clockURL) != nil }
     func onServersClock(_ time: Double) -> Double { time + clockAhead }
     private var clockURL: URL { folder.appending(path: "clock.json", directoryHint: .notDirectory) }
 
