@@ -105,6 +105,8 @@ public final class Player {
     @ObservationIgnored public var onEnded: (() -> Void)?
     /// A book ended and the next one is being opened. The lock screen and the car hold on meanwhile.
     public private(set) var isMovingOn = false
+    /// Where the time to change books on a locked phone comes from.
+    @ObservationIgnored public var background: (any BackgroundTime)?
 
     public var duration: Double { timeline.duration }
     public var chapters: [Chapter] { session?.chapters ?? [] }
@@ -164,6 +166,12 @@ public final class Player {
     private var wasSilentLong = false
     private var syncing: Task<Void, Never>?
     private var syncAgain = false
+    /// Time in the background was asked for, and not given back yet.
+    private var holdsTime = false
+    /// The ends of books being worked through.
+    private var endings = 0
+    /// The changes of book so far. One whose time ran out has nothing more to say.
+    private var changes = 0
 
     /// `uptime` is a clock, in seconds, that stands still while the device is asleep.
     public init(api: OfflinePlayback, engine: any AudioEngine, device: DeviceInfo, syncEvery: Double = 15,
@@ -445,6 +453,7 @@ public final class Player {
     /// still counts what was played.
     public func tick() async {
         let seconds = listen()
+        giveTimeBack()
         if wasSilentLong, let session {
             // As good as a long pause, but the sound is back already.
             wasSilentLong = false
@@ -481,6 +490,7 @@ public final class Player {
             if index < timeline.tracks.count - 1 {
                 elapsed = timeline.bookTime(of: TrackPosition(track: index + 1, offset: 0))
             } else if isNearTheEnd {
+                askForTime()
                 let next = nextBook?(sleep)
                 if next == nil { sleep = .off }
                 elapsed = timeline.duration
@@ -488,6 +498,8 @@ public final class Player {
                 if let next { await moveOn(to: next) } else { await end(reachedEnd: true) }
                 await api.closed()
                 onEnded?()
+                endings -= 1
+                giveTimeBack()
             } else {
                 // The place stays, and playing again opens the file anew.
                 engine.pause()
@@ -527,9 +539,12 @@ public final class Player {
     /// Ends a book heard out and plays the next, unless the listener did something in between.
     private func moveOn(to next: String) async {
         isMovingOn = true
+        changes += 1
+        let mine = changes
         let ending = turn + 1
         await end(reachedEnd: true)
         if turn == ending { await play(next) }
+        guard mine == changes else { return }
         isMovingOn = false
         if session == nil { sleep = .off }
     }
@@ -715,5 +730,36 @@ public final class Player {
         listen()
         loadAudio()
         if isPlaying { engine.play() }
+    }
+}
+
+// MARK: - Changing books on a locked phone
+
+extension Player {
+    /// The sound is over with the book. The time covers opening the next one up to its first sound,
+    /// and telling the server of the finish.
+    private func askForTime() {
+        endings += 1
+        holdsTime = true
+        background?.begin { [weak self] in self?.timeRanOut() }
+    }
+
+    private func giveTimeBack() {
+        guard holdsTime, endings == 0, !isPlaying || engine.state == .playing else { return }
+        holdsTime = false
+        background?.end()
+    }
+
+    /// Unfold is about to be stopped, for hours perhaps. A book still being opened must not begin by
+    /// itself when it runs again.
+    private func timeRanOut() {
+        holdsTime = false
+        background?.end()
+        guard isMovingOn, session == nil else { return }
+        turn += 1
+        changes += 1
+        isMovingOn = false
+        sleep = .off
+        failure = "The next book took too long to open."
     }
 }

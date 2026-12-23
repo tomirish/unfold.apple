@@ -128,6 +128,8 @@ final class FakeServer: @unchecked Sendable {
     }
     /// How `/play` answers for one book.
     func answerPlay(of book: String, _ answer: Answer) { lock.withLock { answers[book] = answer } }
+    /// Whether a play of this book gets as far as being opened.
+    func answers(_ book: String) -> Bool { if case .never = answer(for: book) { false } else { true } }
     /// How `/api/session/local` answers for one book: a deleted one is a 500, one out of reach a 403.
     func refuseLocal(_ book: String, with status: Int?) { lock.withLock { refusals[book] = status } }
     /// The books of the local sessions it would not take.
