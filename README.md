@@ -108,6 +108,16 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   the longer of the two rewinds counts, never both.
 - Lock the Progress Bar: it only shows, in the player, on the Lock Screen and in the car.
 
+## Up Next and Downloads
+
+- Up Next, a button in the player and a row on Home: your own picks, to drag and to swipe off, then the
+  rest of the series. At the end of a book the first of them starts, unless the sleep timer is set to the
+  end of a chapter. Add to Up Next is on a book's page; or hold a cover or a row.
+- Its settings, there and in Settings: Continue the Series, Download Ahead (off, 1, 2, 3, 5 or all; 2 at
+  first), Use Mobile Data (off at first) and Remove When Finished (on at first).
+- Downloads, from Settings: by series in its order, with what is coming, paused, failed or waiting, why it
+  waits, and the room taken and left. Remove one by a swipe, or a whole series at its name.
+
 ## More, in the player
 
 - Playback History: each jump in this book, each sleep, and each time another device's place was taken,
