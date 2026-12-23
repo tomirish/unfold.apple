@@ -158,7 +158,9 @@ struct LibraryWall<Thing: Identifiable, Chips: View, Row: View, Cell: View>: Vie
     @ViewBuilder let cell: (Thing) -> Cell
     @Environment(AppModel.self) private var app
     @ScaledMetric(relativeTo: .footnote) private var scaled: CGFloat = 104
-    private var cover: CGFloat { min(scaled, 160) }
+    @Environment(\.dynamicTypeSize) private var type
+    /// Very large text gets one column on a phone: in two its words are cut.
+    private var cover: CGFloat { type.isAccessibilitySize ? 240 : min(scaled, 160) }
 
     var body: some View {
         ScrollView {
