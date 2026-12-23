@@ -240,6 +240,15 @@ public actor OfflinePlayback {
         }
     }
 
+    /// Whether every track of a play is a file on this device. A book replaced on the server since the
+    /// play began, or since the download, has other tracks, and a place in one is not one in the other.
+    nonisolated func hasFiles(of session: PlaybackSession) -> Bool {
+        guard let book = store.book(session.libraryItemId), book.files.count == session.audioTracks.count else { return false }
+        return session.audioTracks.allSatisfy { track in
+            book.files.contains { $0.track.index == track.index && abs($0.track.duration - track.duration) < 0.1 }
+        }
+    }
+
     // MARK: Listening
 
     /// Writes down where a play is and the seconds heard since the last time. Never waits for the

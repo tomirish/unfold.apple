@@ -172,6 +172,8 @@ public final class Player {
     private var endings = 0
     /// The changes of book so far. One whose time ran out has nothing more to say.
     private var changes = 0
+    /// What the engine was given for each track: the server's streams, or the files on this device.
+    private var audio: [URL] = []
 
     /// `uptime` is a clock, in seconds, that stands still while the device is asleep.
     public init(api: OfflinePlayback, engine: any AudioEngine, device: DeviceInfo, syncEvery: Double = 15,
@@ -327,6 +329,7 @@ public final class Player {
     }
 
     private func beginPlaying() {
+        takeFiles()
         engine.play()
         pausedAt = nil
         silentSince = nil
@@ -489,6 +492,7 @@ public final class Player {
         case .trackEnded(let index):
             if index < timeline.tracks.count - 1 {
                 elapsed = timeline.bookTime(of: TrackPosition(track: index + 1, offset: 0))
+                if takeFiles(), isPlaying { engine.play() }
             } else if isNearTheEnd {
                 askForTime()
                 let next = nextBook?(sleep)
@@ -607,7 +611,8 @@ public final class Player {
 
     private func loadAudio() {
         guard let session else { return }
-        engine.load(api.trackURLs(of: session), at: timeline.locate(elapsed))
+        audio = api.trackURLs(of: session)
+        engine.load(audio, at: timeline.locate(elapsed))
         engine.setRate(speed)
     }
 
@@ -726,7 +731,7 @@ public final class Player {
     private func adopt(_ new: PlaybackSession, for old: PlaybackSession) {
         guard session?.id == old.id else { return }
         session = new
-        guard api.trackURLs(of: new).contains(where: { !$0.isFileURL }) else { return }
+        guard isStreaming else { return }
         listen()
         loadAudio()
         if isPlaying { engine.play() }
@@ -761,5 +766,22 @@ extension Player {
         isMovingOn = false
         sleep = .off
         failure = "The next book took too long to open."
+    }
+}
+
+// MARK: - From the stream to the file
+
+extension Player {
+    private var isStreaming: Bool { audio.contains { !$0.isFileURL } }
+
+    /// The book playing as a stream has come to this device: its files take over at the place the
+    /// stream had got to. Asked only where a new sound begins anyway, at Play and at a new track. True
+    /// when the engine has them and is to be told to play.
+    @discardableResult
+    private func takeFiles() -> Bool {
+        guard let session, isStreaming, api.hasFiles(of: session) else { return false }
+        listen()
+        loadAudio()
+        return true
     }
 }

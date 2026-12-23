@@ -76,7 +76,8 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
 ## Downloads that keep up with Up Next
 
 - **The book being heard** comes too, before the others and by the same settings: a connection that
-  drops then costs nothing.
+  drops then costs nothing. Once it is here its files take over from the stream, at the same place, with
+  the next Play or the next file of the book, never in mid-sentence.
 - **Settings:** how many books ahead come by themselves (Off, 1, 2, 3, 5, All; 2 at first), whether
   they may use mobile data (no at first), and whether finished books leave the device (yes at first).
   Low Data Mode always holds these downloads back. A download someone asks for uses any connection.
