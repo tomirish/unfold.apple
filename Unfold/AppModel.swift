@@ -30,6 +30,8 @@ final class AppModel {
     private(set) var signInNeeded = false
     /// Whether the sign-in screen is up over the library. Not Now closes it.
     var isAskingToSignIn = false
+    /// Something asked for in the player that did not work, told over the tabs.
+    var problem: String?
     /// Signing out has begun: nothing of the account is shown outside the app from here on.
     private(set) var isSigningOut = false
     let signIn: SignInModel
@@ -183,6 +185,7 @@ final class AppModel {
         upNext = nil
         ahead = nil
         browse = nil
+        problem = nil
         offline = nil
         library = nil
         client = nil

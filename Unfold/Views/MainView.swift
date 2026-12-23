@@ -102,7 +102,9 @@ struct MainView: View {
                     Divider().ignoresSafeArea()
                 }
                 // Always here, so opening the player beside it loses nobody's place in a list.
-                page()
+                page().safeAreaInset(edge: .bottom, spacing: 0) {
+                    if navigation.tab == tab { PlayerNotice() }
+                }
             }
         }
     }

@@ -1,9 +1,9 @@
 import SwiftUI
 import UnfoldKit
 
-/// What opens beside the player: the book, its chapters, or its bookmarks.
+/// What opens beside the player, or over it as a sheet.
 enum PlayerPanel: String, CaseIterable, Identifiable {
-    case details, chapters, bookmarks
+    case details, chapters, bookmarks, history, sleep
 
     var id: String { rawValue }
     var title: String {
@@ -11,6 +11,8 @@ enum PlayerPanel: String, CaseIterable, Identifiable {
         case .details: "Details"
         case .chapters: "Chapters"
         case .bookmarks: "Bookmarks"
+        case .history: "Playback History"
+        case .sleep: "Sleep Timer"
         }
     }
     var symbol: String {
@@ -18,6 +20,8 @@ enum PlayerPanel: String, CaseIterable, Identifiable {
         case .details: "info.circle"
         case .chapters: "list.bullet"
         case .bookmarks: "bookmark"
+        case .history: "clock.arrow.circlepath"
+        case .sleep: "moon"
         }
     }
 }

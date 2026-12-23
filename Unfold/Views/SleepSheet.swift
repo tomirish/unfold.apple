@@ -1,49 +1,42 @@
 import SwiftUI
 import UnfoldKit
 
-/// The sleep timer. A tap on a choice starts it and closes the sheet.
-struct SleepSheet: View {
+/// The sleep timer. A tap on a choice starts it and closes the panel.
+struct SleepPanel: View {
     let player: Player
+    let close: () -> Void
     @AppStorage(SleepSettings.ownMinutesKey) private var ownMinutes = 20
-    @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        NavigationStack {
-            List {
-                if let left = player.secondsToSleep { running(left) }
-                Section {
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: size.isAccessibilitySize ? 1 : 3)) {
-                        ForEach(SleepRules.minutes, id: \.self) { minutes in
-                            Button("\(minutes) min") { start { player.sleep(inMinutes: minutes) } }
-                                .buttonStyle(.bordered)
-                                .buttonSizing(.flexible)
-                                .controlSize(.large)
-                                .accessibilityLabel("\(minutes) Minutes")
-                        }
+        List {
+            if let left = player.secondsToSleep { running(left) }
+            Section {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: size.isAccessibilitySize ? 1 : 3)) {
+                    ForEach(SleepRules.minutes, id: \.self) { minutes in
+                        Button("\(minutes) min") { start { player.sleep(inMinutes: minutes) } }
+                            .buttonStyle(.bordered)
+                            .buttonSizing(.flexible)
+                            .controlSize(.large)
+                            .accessibilityLabel("\(minutes) Minutes")
                     }
-                    Stepper(value: $ownMinutes, in: 5...SleepRules.ownMinutes.upperBound, step: 5) {
-                        Button { start { player.sleep(inMinutes: ownMinutes) } } label: {
-                            VStack(alignment: .leading) {
-                                Text(DurationText.length(Double(ownMinutes * 60)))
-                                Text("Your Own").font(.subheadline).foregroundStyle(Color.secondary)
-                            }
-                        }
-                        .buttonStyle(.borderless)
-                        .accessibilityHint("Starts the sleep timer")
-                    }
-                } header: {
-                    Text("Time")
-                } footer: {
-                    Text("Counts only while the book plays.")
                 }
-                if !player.chapterEnds().isEmpty { chapters }
+                Stepper(value: $ownMinutes, in: 5...SleepRules.ownMinutes.upperBound, step: 5) {
+                    Button { start { player.sleep(inMinutes: ownMinutes) } } label: {
+                        VStack(alignment: .leading) {
+                            Text(DurationText.length(Double(ownMinutes * 60)))
+                            Text("Your Own").font(.subheadline).foregroundStyle(Color.secondary)
+                        }
+                    }
+                    .buttonStyle(.borderless)
+                    .accessibilityHint("Starts the sleep timer")
+                }
+            } header: {
+                Text("Time")
+            } footer: {
+                Text("Counts only while the book plays.")
             }
-            .navigationTitle("Sleep Timer")
-            .inlineTitle()
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done", systemImage: "checkmark") { dismiss() } }
-            }
+            if !player.chapterEnds().isEmpty { chapters }
         }
     }
 
@@ -87,7 +80,21 @@ struct SleepSheet: View {
 
     private func start(_ choose: () -> Void) {
         choose()
-        dismiss()
+        close()
+    }
+}
+
+/// The large button that opens it: with the time left while the timer runs.
+struct SleepButton: View {
+    let player: Player
+    let open: () -> Void
+
+    var body: some View {
+        let left = player.secondsToSleep.map(DurationText.clock)
+        Button(left ?? "Sleep", systemImage: left == nil ? "moon" : "moon.fill", action: open)
+            .monospacedDigit()
+            .accessibilityLabel("Sleep Timer")
+            .accessibilityValue(left.map { "\($0) left" } ?? "Off")
     }
 }
 

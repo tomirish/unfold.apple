@@ -45,23 +45,3 @@ struct HistoryPanel: View {
         }
     }
 }
-
-/// Says that a book was marked as finished, with Undo, for a few seconds.
-struct FinishedNotice: View {
-    let finish: FinishModel
-
-    var body: some View {
-        if let marked = finish.marked {
-            HStack {
-                Text("\(marked.title) is marked as finished").lineLimit(2)
-                Spacer()
-                Button("Undo") { Task { await finish.undo() } }.bold()
-            }
-            .font(.footnote)
-            .task(id: marked) {
-                try? await Task.sleep(for: .seconds(8))
-                if !Task.isCancelled { finish.forget() }
-            }
-        }
-    }
-}

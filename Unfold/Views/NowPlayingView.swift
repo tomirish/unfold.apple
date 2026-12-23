@@ -48,7 +48,7 @@ struct NowPlayingView: View {
                             PlayerColumn(player: player, client: client, bookmarks: bookmarks, panel: $panel, largestCover: 240, fold: fold)
                                 .frame(maxWidth: .infinity)
                             Divider()
-                            PanelView(panel: panel, player: player, client: client, bookmarks: bookmarks)
+                            PanelView(panel: panel, player: player, client: client, bookmarks: bookmarks) { self.panel = nil }
                                 .frame(maxWidth: .infinity)
                                 .transition(.move(edge: .trailing).combined(with: .opacity))
                         } else {
@@ -66,7 +66,7 @@ struct NowPlayingView: View {
                     }
                     .sheet(item: $panel) { shown in
                         NavigationStack {
-                            PanelView(panel: shown, player: player, client: client, bookmarks: bookmarks)
+                            PanelView(panel: shown, player: player, client: client, bookmarks: bookmarks) { self.panel = nil }
                                 .navigationTitle(shown.title)
                                 .navigationBarTitleDisplayMode(.inline)
                                 .toolbar {
@@ -91,6 +91,7 @@ struct NowPlayingView: View {
                     .ignoresSafeArea()
             }
             .environment(\.colorScheme, .dark)
+            .environment(\.closePlayer) { dismiss() }
             .onChange(of: player.finished != nil) { panel = nil }
             .task(id: player.session?.libraryItemId) {
                 guard let id = player.session?.libraryItemId else { return }
@@ -298,7 +299,7 @@ struct PlayerControls: View {
         }
     }
 
-    /// What is playing, with the bookmark and the book's details a tap away.
+    /// What is playing, with the bookmark a tap away and the rest under More.
     private var header: some View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 4))
@@ -326,7 +327,7 @@ struct PlayerControls: View {
                 }
                 .disabled(bookmarks == nil)
                 .frame(minWidth: 44, minHeight: 44)
-                Button("Details", systemImage: "info.circle") { toggle(.details) }
+                MoreMenu(player: player, client: client) { toggle($0) }
                     .frame(minWidth: 44, minHeight: 44)
             }
             .labelStyle(.iconOnly)
@@ -354,14 +355,14 @@ struct PlayerControls: View {
     private func option(_ index: Int, width: CGFloat, isStacked: Bool = false) -> some View {
         let isOn = switch index {
         case 0: player.speed != 1
-        case 1: player.sleep != .off
+        case 1: player.sleep != .off || panel == .sleep
         case 2: panel == .chapters
         default: panel == .bookmarks
         }
         return Group {
             switch index {
             case 0: SpeedMenu(player: player, isLarge: true)
-            case 1: SleepMenu(player: player)
+            case 1: SleepButton(player: player) { toggle(.sleep) }
             case 2: Button("Chapters", systemImage: PlayerPanel.chapters.symbol) { toggle(.chapters) }
             default: Button("Bookmarks", systemImage: PlayerPanel.bookmarks.symbol) { toggle(.bookmarks) }
             }

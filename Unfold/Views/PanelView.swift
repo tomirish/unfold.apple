@@ -1,12 +1,13 @@
 import SwiftUI
 import UnfoldKit
 
-/// The right pane beside the player (or a sheet, folded): Details, Chapters or Bookmarks.
+/// The right pane beside the player (or a sheet, folded).
 struct PanelView: View {
     let panel: PlayerPanel
     let player: Player
     let client: ABSClient
     let bookmarks: BookmarksModel?
+    let close: () -> Void
 
     var body: some View {
         switch panel {
@@ -16,6 +17,10 @@ struct PanelView: View {
             ChaptersPanel(player: player)
         case .bookmarks:
             if let bookmarks { BookmarksPanel(player: player, bookmarks: bookmarks) }
+        case .history:
+            if let history = player.history { HistoryPanel(player: player, history: history) }
+        case .sleep:
+            SleepPanel(player: player, close: close)
         }
     }
 }

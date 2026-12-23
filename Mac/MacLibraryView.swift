@@ -302,11 +302,11 @@ struct MacPlayerBar: View {
             SpeedMenu(player: player).fixedSize()
             SleepMenu(player: player).fixedSize()
             HStack(spacing: 6) {
-                ForEach(PlayerPanel.allCases) { kind in
+                ForEach(PlayerPanel.allCases.filter { $0 != .sleep }) { kind in
                     Button(kind.title, systemImage: kind.symbol) { panel = kind }
                         .labelStyle(.iconOnly)
                         .popover(item: Binding(get: { panel == kind ? kind : nil }, set: { panel = $0 })) { shown in
-                            PanelView(panel: shown, player: player, client: client, bookmarks: bookmarks)
+                            PanelView(panel: shown, player: player, client: client, bookmarks: bookmarks) { panel = nil }
                                 .frame(width: 360, height: 420)
                         }
                 }

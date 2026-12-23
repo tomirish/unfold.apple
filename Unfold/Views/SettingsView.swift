@@ -80,11 +80,12 @@ private struct PlaybackSection: View {
                 ForEach(BookSpeeds.choices, id: \.self) { Text(SpeedMenu.label($0)).tag($0) }
             }
             Toggle("Rewind When You Come Back", isOn: $settings.rewinds)
+            SleepSettingsRows()
             Toggle("Lock the Progress Bar", isOn: $settings.isBarLocked)
         } header: {
             Text("Playback")
         } footer: {
-            Text("After a break, Play starts 5 to 30 seconds earlier: the longer you were away, the more. With the progress bar locked, here, on the Lock Screen and in the car, the skip buttons still work.")
+            Text("After a break, Play starts 5 to 30 seconds earlier: the longer you were away, the more. After sleep the longer of the two counts. With the progress bar locked, here, on the Lock Screen and in the car, the skip buttons still work.")
         }
     }
 
