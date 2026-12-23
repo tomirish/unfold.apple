@@ -1,12 +1,14 @@
 name: test
-# Builds and tests on every pull request and on main: UnfoldKit, the iPhone and iPad app tests,
-# and builds of the Mac and Apple TV apps. The repo is public, so GitHub's Mac runners
-# cost nothing. Xcode 26.6 is the newest the runner image has (2026-12), which is why the app
-# targets iOS 26 for now.
+# Builds and tests on every pull request, and when started by hand: UnfoldKit, the iPhone and
+# iPad app tests, and builds of the Mac and Apple TV apps. The repo is public, so GitHub's Mac
+# runners cost nothing. Xcode 26.6 is the newest the runner image has (2026-12), which is why the
+# app targets iOS 26 for now.
+# Not on a push to main while the app changes daily: the tests on the Mac decide
+# (scripts/testflight.sh runs them), and GitHub is so short of Macs that most of those runs failed
+# without starting (2026-12-23).
 on:
-  push:
-    branches: [main]
   pull_request:
+  workflow_dispatch:
 permissions: {}
 concurrency:
   group: test-${{ github.ref }}
