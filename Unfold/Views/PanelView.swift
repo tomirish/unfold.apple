@@ -58,6 +58,7 @@ struct TimedRow<Title: View>: View {
             title.frame(maxWidth: .infinity, alignment: .leading)
             Text(DurationText.clock(seconds)).monospacedDigit().foregroundStyle(.secondary).fixedSize()
         }
+        .contentShape(Rectangle())
     }
 }
 
@@ -81,15 +82,23 @@ struct ChaptersPanel: View {
                         }
                     }
                 }
+                .rowButton()
                 .id(chapter.id)
             }
             .overlay {
                 if player.chapters.isEmpty { ContentUnavailableView("No Chapters", systemImage: "list.bullet") }
             }
-            .onAppear {
-                if let i = player.chapterIndex { proxy.scrollTo(player.chapters[i].id, anchor: .center) }
+            .onAppear { show(player.chapterIndex, in: proxy) }
+            // Again a moment later: in a sheet that is just coming up the list doesn't move yet.
+            .task {
+                try? await Task.sleep(for: .milliseconds(100))
+                show(player.chapterIndex, in: proxy)
             }
         }
+    }
+
+    private func show(_ index: Int?, in list: ScrollViewProxy) {
+        if let index { list.scrollTo(player.chapters[index].id, anchor: .center) }
     }
 }
 
@@ -118,6 +127,7 @@ struct BookmarksPanel: View {
                     } label: {
                         TimedRow(seconds: mark.time) { Text(mark.title) }
                     }
+                    .rowButton()
                     .swipeActions {
                         Button("Delete", role: .destructive) { Task { await bookmarks.delete(mark) } }
                         Button("Rename") {

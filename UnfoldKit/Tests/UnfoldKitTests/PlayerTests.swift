@@ -65,11 +65,12 @@ final class FakePlaybackAPI: PlaybackAPI, LocalSessionAPI, @unchecked Sendable {
     static let tracks = [AudioTrack(index: 1, duration: 50), AudioTrack(index: 2, duration: 60), AudioTrack(index: 3, duration: 70)]
     static let chapters = [Chapter(id: 0, start: 0, end: 50, title: "Part 1"), Chapter(id: 1, start: 50, end: 110, title: "Part 2"),
                            Chapter(id: 2, start: 110, end: 180, title: "Part 3")]
+    var bookChapters = chapters
 
     func openSession(for bookID: String, device: DeviceInfo) async throws -> PlaybackSession {
         let n = lock.withLock { opened += 1; return opened }
         return PlaybackSession(id: "s\(n)", libraryItemId: bookID, displayTitle: "Three Parts", displayAuthor: "Ben Example",
-                               currentTime: startAt, duration: 180, audioTracks: bookTracks, chapters: Self.chapters)
+                               currentTime: startAt, duration: 180, audioTracks: bookTracks, chapters: bookChapters)
     }
 
     func sync(_ session: PlaybackSession, currentTime: Double, timeListened: Double) async throws {
@@ -294,14 +295,77 @@ struct PlayerTests {
         #expect(engine.seeks.isEmpty)
     }
 
-    @Test func theScrubberCoversTheBookOrTheChapter() async {
+    @Test func theSliderCoversTheChapterPlaying() async {
         let player = player()
         await player.play("book")
+        #expect(player.chapterSpan == 0...50)
         player.seek(to: 70)
-        #expect(player.span(.book) == 0...180)
-        #expect(player.span(.chapter) == 50...110)
+        #expect(player.chapterSpan == 50...110)
         player.seek(to: 150)
-        #expect(player.span(.chapter) == 110...180)
+        #expect(player.chapterSpan == 110...180)
+        player.seek(to: 180)
+        #expect(player.chapterSpan == 110...180)
+    }
+
+    /// The chapters lie over the files as they like: a move within one can land in another file.
+    @Test func aMoveWithinAChapterCrossesAFile() async {
+        api.bookChapters = [Chapter(id: 0, start: 0, end: 100, title: "One"), Chapter(id: 1, start: 100, end: 180, title: "Two")]
+        api.startAt = 10
+        let player = player()
+        await player.play("book")
+        #expect(player.chapterSpan == 0...100)
+        player.seek(to: 90)
+        #expect(engine.seeks == [TrackPosition(track: 1, offset: 40)])
+        #expect(player.elapsed == 90 && player.chapterSpan == 0...100)
+        await player.pause()
+        #expect(api.reports.last?.currentTime == 90 && api.reports.last?.timeListened == 0)
+    }
+
+    /// Letting go at the end of the chapter jumped into the next, and in the last one finished the book.
+    @Test func theSliderStaysInItsChapter() async {
+        let player = player()
+        await player.play("book")
+        player.slide(to: 50, in: player.chapterSpan)
+        #expect(player.elapsed == 49 && player.chapterIndex == 0)
+        player.slide(to: 50, in: player.chapterSpan)
+        #expect(engine.seeks.count == 1)
+        // The sound has gone on into the second chapter under the finger, which is still on the first.
+        player.seek(to: 60)
+        player.slide(to: 20, in: 0...50)
+        #expect(player.elapsed == 20)
+        player.seek(to: 120)
+        player.slide(to: 180, in: player.chapterSpan)
+        #expect(player.elapsed == 169 && player.finished == nil && player.session != nil)
+        #expect(!KnownPlace(time: player.elapsed, updatedAt: 0, isFinished: false).isAtEnd(of: player.duration))
+        player.slide(to: 110, in: player.chapterSpan)
+        #expect(player.elapsed == 110)
+        player.slide(to: 180, in: nil)
+        #expect(player.elapsed == 180)
+    }
+
+    /// Chapter marks can lie closer together than the slider holds back from a chapter's end.
+    @Test func theSliderStaysInATinyChapter() async {
+        api.bookChapters = [Chapter(id: 0, start: 0, end: 90, title: "One"), Chapter(id: 1, start: 90, end: 90.4, title: "Two"),
+                            Chapter(id: 2, start: 90.4, end: 179.6, title: "Three"), Chapter(id: 3, start: 179.6, end: 180, title: "End")]
+        let player = player()
+        await player.play("book")
+        player.seek(to: 90.2)
+        player.slide(to: 90.4, in: player.chapterSpan)
+        #expect(player.chapterIndex == 1)
+        // The sound went on while the finger was still on the tiny chapter.
+        player.seek(to: 95)
+        player.slide(to: 90.4, in: 90...90.4)
+        #expect(player.elapsed == 90 && player.chapterIndex == 1)
+        player.seek(to: 179.8)
+        player.slide(to: 180, in: player.chapterSpan)
+        #expect(player.elapsed == 179.8 && player.chapterIndex == 3)
+    }
+
+    @Test func aBookWithOneChapterHasNoChapterToShow() async {
+        api.bookChapters = [Chapter(id: 0, start: 0, end: 180, title: "All of It")]
+        let player = player()
+        await player.play("book")
+        #expect(player.chapterSpan == nil)
     }
 
     @Test func aFailedTrackReopensTheSessionOnce() async {
@@ -386,6 +450,8 @@ struct ListeningControlsTests {
         let player = await playing(at: 60)
         player.setSpeed(2)
         #expect(player.remainingAtSpeed == 60)
+        #expect(player.chapterSpan.map { player.timeLeft(from: player.elapsed, to: $0.upperBound) } == 25)
+        #expect(player.timeLeft(from: 120, to: 110) == 0)
     }
 
     @Test func speedStaysInRange() async {

@@ -12,8 +12,14 @@ struct SignInView: View {
     @State private var showPassword = false
     @FocusState private var focus: Field?
 
+    @State private var isShort = false
+
     private enum Field { case address, username, password }
     private static let button = "Sign In"
+
+    /// The logo and the name don't fit above the keyboard together with the fields and the button.
+    /// They make way, rather than being cut off by the top of the screen.
+    private var needsRoom: Bool { isShort && (focus == .username || focus == .password) }
 
     /// The last try's failure.
     private var failure: String? {
@@ -24,20 +30,24 @@ struct SignInView: View {
         NavigationStack {
             ScrollViewReader { page in
                 Form {
-                    Section {
-                        VStack(spacing: 8) {
-                            Image("Logo")
-                                .resizable()
-                                .frame(width: 88, height: 88)
-                                .clipShape(RoundedRectangle(cornerRadius: 20))
-                                .accessibilityHidden(true)
-                            Text("Unfold").font(.largeTitle.bold())
-                            Text(isAgain ? ABSError.signedOut.message : "Sign in to your Audiobookshelf account")
-                                .foregroundStyle(.secondary)
-                                .multilineTextAlignment(.center)
+                    if isAgain || !needsRoom {
+                        Section {
+                            VStack(spacing: 8) {
+                                if !needsRoom {
+                                    Image("Logo")
+                                        .resizable()
+                                        .frame(width: 88, height: 88)
+                                        .clipShape(RoundedRectangle(cornerRadius: 20))
+                                        .accessibilityHidden(true)
+                                    Text("Unfold").font(.largeTitle.bold())
+                                }
+                                Text(isAgain ? ABSError.signedOut.message : "Sign in to your Audiobookshelf account")
+                                    .foregroundStyle(.secondary)
+                                    .multilineTextAlignment(.center)
+                            }
+                            .frame(maxWidth: .infinity)
+                            .listRowBackground(Color.clear)
                         }
-                        .frame(maxWidth: .infinity)
-                        .listRowBackground(Color.clear)
                     }
                     Section {
                         HStack(spacing: 2) {
@@ -125,14 +135,18 @@ struct SignInView: View {
                     }
                 }
                 .scrollDismissesKeyboard(.interactively)
+                .animation(.default, value: needsRoom)
                 // The system puts the field right against the keyboard, or partly under it. Once the
-                // keyboard is up, the button shows below the password.
+                // keyboard is up, the button shows below the password. The page moves no further
+                // than that: on a tall screen, not at all.
                 .onChange(of: focus) { show(focus, on: page) }
                 .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
                     show(focus, on: page)
                 }
                 .onChange(of: failure) { if failure != nil { withAnimation { page.scrollTo(Self.button) } } }
             }
+            // Without the keyboard, which takes its room from the safe area.
+            .onGeometryChange(for: Bool.self) { $0.size.height + $0.safeAreaInsets.top + $0.safeAreaInsets.bottom < 900 } action: { isShort = $0 }
             .task(id: model.address) {
                 try? await Task.sleep(for: .milliseconds(600))
                 guard !Task.isCancelled else { return }
@@ -141,6 +155,7 @@ struct SignInView: View {
             .onAppear {
                 if model.address.isEmpty { focus = .address } else if isAgain { focus = .password }
             }
+            .onDisappear { model.forgetPassword() }
             .toolbar {
                 if isAgain {
                     ToolbarItem(placement: .cancellationAction) { Button("Not Now") { dismiss() } }
@@ -180,8 +195,8 @@ struct SignInView: View {
     private func show(_ field: Field?, on page: ScrollViewProxy) {
         withAnimation {
             switch field {
-            case .username: page.scrollTo(Field.username, anchor: .center)
-            case .password: page.scrollTo(Self.button, anchor: .center)
+            case .username: page.scrollTo(Field.username)
+            case .password: page.scrollTo(Self.button)
             default: break
             }
         }

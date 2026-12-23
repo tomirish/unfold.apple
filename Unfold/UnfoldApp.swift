@@ -10,11 +10,16 @@ struct UnfoldApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                // Before the environment: what it opens over the app reads that too.
+                .opensBookFromWidget(app)
                 .environment(app)
                 .environment(\.downloadStore, app.downloadStore)
         }
         .onChange(of: phase) { _, now in
-            if now == .active { Task { await app.cameToFront() } }
+            if now == .active { Task {
+                await app.cameToFront()
+                WidgetBridge.shared?.update(always: true)
+            } }
         }
         .commands { PlaybackCommands(player: app.player) }
     }

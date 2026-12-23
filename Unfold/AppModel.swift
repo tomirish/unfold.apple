@@ -25,6 +25,8 @@ final class AppModel {
     private(set) var signInNeeded = false
     /// Whether the sign-in screen is up over the library. Not Now closes it.
     var isAskingToSignIn = false
+    /// Signing out has begun: nothing of the account is shown outside the app from here on.
+    private(set) var isSigningOut = false
     let signIn: SignInModel
     let downloadStore: DownloadStore
     let downloads: DownloadsModel
@@ -36,7 +38,6 @@ final class AppModel {
     private var ticker: Task<Void, Never>?
     private var offline: OfflinePlayback?
     private var starting: Task<Void, Never>?
-    private var isSigningOut = false
 
     init(store: any SecretStore = KeychainSecretStore(), transport: any HTTPTransport = URLSessionTransport(),
          downloadStore: DownloadStore? = nil, engine: @escaping @MainActor () -> any AudioEngine = { AVQueueAudioEngine() }) {

@@ -284,6 +284,9 @@ struct SignInModelTests {
         model.password = "pw"
         let credentials = await model.signIn()
         #expect(credentials?.accessToken == "test-access-token")
+        // Still there for the system's offer to save it, until the form is gone.
+        #expect(model.password == "pw")
+        model.forgetPassword()
         #expect(model.password.isEmpty)
     }
 

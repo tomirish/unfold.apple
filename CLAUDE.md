@@ -19,6 +19,8 @@ CarPlay Audio on.
   name or UDID) picks one; `scripts/local.env` (gitignored) may set it on the Mac.
 - `scripts/testflight.sh`: the TestFlight upload, from main's newest commit only. Needs
   `ASC_KEY_ITEM` in `scripts/local.env`.
+- `scripts/check_profiles.sh`: whether the App Store profiles for the app and its widgets are on this
+  Mac and allow what the entitlements ask for; the upload runs it first.
 - `xcodegen generate`: `Unfold.xcodeproj` and `Unfold/Info.plist` are generated from
   `project.yml` and gitignored. Change `project.yml`, never the project.
 - Fixtures: `scripts/make_test_audio.sh` and `scripts/record_fixtures.py` (README). The recorder
@@ -40,7 +42,16 @@ CarPlay Audio on.
 - Redirects are followed only for a GET on the same scheme, host and port (`URLSessionTransport`).
 - App Store Connect refuses an upload that calls a "required reason" API missing from
   `Unfold/PrivacyInfo.xcprivacy` (UserDefaults and `systemUptime` are declared): add a new one there.
+- The widgets' buttons are `AudioPlaybackIntent`s, which the system runs in the app, launched with no
+  window if need be. `PlaybackIntents.swift` is in both targets; `WidgetActions` is each target's own.
+  `WidgetBridge` writes the file they read. A field added there leaves the app: a test lists them.
 - Time listened is wall time spent playing, not distance moved: a skip adds nothing.
+- The player's slider covers the chapter, and the thin line above it the whole book
+  (`Player.chapterSpan`, `Player.slide`). Far moves go through the chapter list.
+- iOS leaves the keyboard out of screenshots while a password field has the focus: a Sign In picture
+  without a keyboard may still have one up.
+- The system offers to save a password that is still in its field when the form goes away. Forget it
+  after that (`SignInModel.forgetPassword`), not before.
 - Simulators are named "Unfold Dark" (the Duo) and "Unfold Light" (iPhone 16 Pro) by default; any
   other names live in `scripts/local.env`, never in the tree.
 

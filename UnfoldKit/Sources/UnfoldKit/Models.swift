@@ -281,6 +281,17 @@ extension Array where Element == Chapter {
         guard !isEmpty else { return nil }
         return lastIndex { $0.start <= time + 0.001 } ?? 0
     }
+
+    /// Where the chapter playing at `time` starts and ends. It goes on to where the next one starts,
+    /// the last one to the end of the book and the first one from its beginning: a chapter's own end
+    /// may leave a gap or run into the next. Nil when chapters say no more than the book does: there
+    /// are none, or one, or this one has no length.
+    public func span(at time: Double, in duration: Double) -> ClosedRange<Double>? {
+        guard count > 1, let index = index(at: time) else { return nil }
+        let start = index == 0 ? 0 : self[index].start
+        let end = Swift.min(self[(index + 1)...].first { $0.start > start }?.start ?? duration, duration)
+        return end > start ? start...end : nil
+    }
 }
 
 /// An open listening session: the server's record of this play, and the tracks to stream.

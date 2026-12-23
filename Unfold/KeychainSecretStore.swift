@@ -65,12 +65,17 @@ struct KeychainSecretStore: SecretStore {
     }
 
     /// The saved item's accessibility class, for the test that pins it.
-    func accessibility() -> String? {
+    func accessibility() -> String? { attribute(kSecAttrAccessible) }
+
+    /// Who can read the saved item, for the test that keeps the widgets out.
+    func accessGroup() -> String? { attribute(kSecAttrAccessGroup) }
+
+    private func attribute(_ name: CFString) -> String? {
         var search = query
         search[kSecReturnAttributes as String] = true
         var found: CFTypeRef?
         guard SecItemCopyMatching(search as CFDictionary, &found) == errSecSuccess,
               let attributes = found as? [String: Any] else { return nil }
-        return attributes[kSecAttrAccessible as String] as? String
+        return attributes[name as String] as? String
     }
 }

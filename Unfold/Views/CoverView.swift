@@ -22,8 +22,17 @@ struct CoverView: View {
         .frame(width: size, height: size)
         .clipShape(RoundedRectangle(cornerRadius: size > 100 ? 12 : 6))
         .accessibilityHidden(true)
-        .task(id: bookID) {
-            image = await CoverStore.shared.image(for: bookID, pixels: Int(size * scale), client: client, saved: store)
+        .onChange(of: bookID) { image = nil }
+        // Again when it grows past the picture it has, which stays until the sharper one is there.
+        .task(id: Wanted(bookID: bookID, pixels: CoverStore.bucket(Int(size * scale)))) {
+            if let found = await CoverStore.shared.image(for: bookID, pixels: Int(size * scale), client: client, saved: store) {
+                image = found
+            }
         }
+    }
+
+    private struct Wanted: Equatable {
+        let bookID: String
+        let pixels: Int
     }
 }

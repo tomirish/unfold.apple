@@ -5,7 +5,7 @@ import Testing
 @testable import UnfoldKit
 
 /// A small server: one book, one session, the place it was last told, and sign-in answers a test can change.
-private final class SmallServer: HTTPTransport, @unchecked Sendable {
+final class SmallServer: HTTPTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var log: [URLRequest] = []
     private var place = 5000.0
@@ -53,7 +53,8 @@ private final class SmallServer: HTTPTransport, @unchecked Sendable {
         }
         if fails { return HTTPResponse(status: 502, body: Data()) }
         if path.hasSuffix("/play") {
-            return ok(#"{"id":"s1","libraryItemId":"b1","displayTitle":"Three Parts","currentTime":\#(savedPlace),"duration":36000,"audioTracks":[{"index":1,"duration":36000}]}"#)
+            let id = path.split(separator: "/").dropLast().last ?? ""
+            return ok(#"{"id":"s-\#(id)","libraryItemId":"\#(id)","displayTitle":"\#(id == "b1" ? "Three Parts" : "Another Book")","currentTime":\#(savedPlace),"duration":36000,"audioTracks":[{"index":1,"duration":36000}]}"#)
         }
         if path.hasSuffix("/sync") || path.hasSuffix("/close") {
             let body = request.httpBody.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
@@ -73,7 +74,7 @@ private final class SmallServer: HTTPTransport, @unchecked Sendable {
 }
 
 @MainActor
-private final class SilentEngine: AudioEngine {
+final class SilentEngine: AudioEngine {
     var onEvent: ((AudioEngineEvent) -> Void)?
     private var place = TrackPosition(track: 0, offset: 0)
     var position: TrackPosition? { place }
@@ -99,7 +100,7 @@ private final class PickyStore: SecretStore, @unchecked Sendable {
 }
 
 /// A Keychain before the first unlock.
-private final class LockedStore: SecretStore, @unchecked Sendable {
+final class LockedStore: SecretStore, @unchecked Sendable {
     private let lock = NSLock()
     private var locked = true
     func unlock() { lock.withLock { locked = false } }
@@ -111,7 +112,7 @@ private final class LockedStore: SecretStore, @unchecked Sendable {
     func delete() throws {}
 }
 
-private func person(_ id: String = "u1", access: String = "access-1") -> Credentials {
+func person(_ id: String = "u1", access: String = "access-1") -> Credentials {
     Credentials(server: try! ServerAddress(parsing: "books.example.com"), userID: id, username: id == "u1" ? "demo" : "second",
                 isAdmin: false, accessToken: access, refreshToken: "refresh-\(id)")
 }

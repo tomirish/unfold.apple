@@ -25,6 +25,10 @@ if [[ "$commit" != "$(git rev-parse FETCH_HEAD)" ]]; then
   echo "testflight: this is not the newest commit on GitHub's main; merge or pull first" >&2
   exit 1
 fi
+if ! scripts/check_profiles.sh; then
+  echo "testflight: a signing profile is missing or out of date, so there is no build" >&2
+  exit 1
+fi
 # shellcheck source=/dev/null
 [[ -f scripts/local.env ]] && source scripts/local.env
 if [[ -z "${ASC_KEY_ITEM:-}" ]]; then

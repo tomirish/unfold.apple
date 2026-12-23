@@ -296,7 +296,9 @@ public final class SignInModel {
         if address == typed { serverCheck = result }
     }
 
-    /// Checks the server, signs in, and returns the credentials to keep. Nil when it failed.
+    /// Checks the server, signs in, and returns the credentials to keep. Nil when it failed. The
+    /// password stays in its field: the system offers to save what is in there when the form goes
+    /// away. The form calls `forgetPassword` then.
     public func signIn() async -> Credentials? {
         guard canSignIn else { return nil }
         state = .working
@@ -306,7 +308,6 @@ public final class SignInModel {
             let credentials = try await ABSClient.signIn(
                 to: server, username: username.trimmingCharacters(in: .whitespaces),
                 password: password, transport: transport)
-            password = ""
             state = .editing
             return credentials
         } catch is CancellationError {
@@ -317,6 +318,8 @@ public final class SignInModel {
             return nil
         }
     }
+
+    public func forgetPassword() { password = "" }
 
     /// The address and username of an account the server wants signed in again.
     public func fill(from known: Credentials) {

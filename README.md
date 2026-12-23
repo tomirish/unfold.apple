@@ -50,6 +50,14 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - The CarPlay audio entitlement is in `Unfold/Unfold.entitlements`; a signed build needs it on the
   App ID's provisioning profile.
 
+## Widgets
+
+- Home Screen, small and medium: the book you're on, time left at its speed, and Play or
+  Pause without opening Unfold. The card takes the cover's colour.
+- Lock Screen: how much of the book was heard, and the title with time left. StandBy too.
+- The app leaves the widgets one small file and the cover in an App Group. They never sign in or
+  use the network, and Sign Out empties the file.
+
 ## Slice 5: listening stats and the admin tools
 
 - Listening Stats in Account: today, days in a row, all time, the last seven days as bars, the

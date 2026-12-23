@@ -16,6 +16,8 @@
 	<dict>
 		<key>net.tomirish.unfold</key>
 		<string>Unfold App Store</string>
+		<key>net.tomirish.unfold.widgets</key>
+		<string>Unfold Widgets App Store</string>
 	</dict>
 	<key>manageAppVersionAndBuildNumber</key>
 	<false/>

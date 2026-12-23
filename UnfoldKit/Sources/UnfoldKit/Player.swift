@@ -32,11 +32,6 @@ public protocol AudioEngine: AnyObject {
     var onEvent: ((AudioEngineEvent) -> Void)? { get set }
 }
 
-/// Whether the scrubber shows the whole book or the chapter playing.
-public enum ProgressScope: String, CaseIterable, Sendable {
-    case book, chapter
-}
-
 /// The sleep timer: off, a number of seconds of playing left, or the end of a chapter.
 public enum SleepTimer: Equatable, Sendable {
     case off
@@ -75,6 +70,9 @@ public struct BookSpeeds: @unchecked Sendable {
 @MainActor
 @Observable
 public final class Player {
+    /// How far the skip buttons go, in seconds.
+    public static let skipBack = 15, skipForward = 30
+
     public private(set) var session: PlaybackSession?
     /// Playing, or about to once the audio arrives: whether the button offers Pause.
     public private(set) var isPlaying = false
@@ -102,15 +100,14 @@ public final class Player {
     public var chapterIndex: Int? { chapters.index(at: elapsed) }
     public var chapter: Chapter? { chapterIndex.map { chapters[$0] } }
 
-    /// The stretch the scrubber covers: the whole book, or the chapter playing (the whole book
-    /// when there are no chapters).
-    public func span(_ scope: ProgressScope) -> ClosedRange<Double> {
-        if scope == .chapter, let chapter, chapter.end > chapter.start { return chapter.start...chapter.end }
-        return 0...max(duration, 1)
-    }
+    /// The stretch of the chapter playing, or nil when the slider covers the whole book.
+    public var chapterSpan: ClosedRange<Double>? { chapters.span(at: elapsed, in: duration) }
 
     /// Time left in the book at the current speed, as the screens show it.
-    public var remainingAtSpeed: Double { max(0, duration - elapsed) / speed }
+    public var remainingAtSpeed: Double { timeLeft(from: elapsed, to: duration) }
+
+    /// How long the listener takes from one place to another, at the current speed.
+    public func timeLeft(from place: Double, to end: Double) -> Double { max(0, end - place) / speed }
 
     private let api: OfflinePlayback
     private let engine: any AudioEngine
@@ -326,6 +323,18 @@ public final class Player {
     public func seek(to bookTime: Double) {
         choseHere = true
         step(isChoice: true) { _ in bookTime }
+    }
+
+    /// Goes to where the slider was let go. Over a chapter it stays in that chapter: its very end is
+    /// already the next one, and close to the book's end the book would count as finished. A slider
+    /// flicked to its end tells of it twice: less than a second away is no move.
+    public func slide(to place: Double, in chapter: ClosedRange<Double>?) {
+        var target = place
+        if let chapter {
+            let gap = chapter.upperBound >= duration ? KnownPlace.nearEnd + 1 : 1
+            target = max(chapter.lowerBound, min(place, chapter.upperBound - gap))
+        }
+        if abs(target - elapsed) >= 1 { seek(to: target) }
     }
 
     /// Moves the place, here at once. After a long pause the server is asked first where the book

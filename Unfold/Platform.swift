@@ -35,6 +35,18 @@ extension View {
         #endif
     }
 
+    /// A row to tap in a list. The Mac would draw a button there with a border.
+    @ViewBuilder func rowButton() -> some View {
+        #if os(macOS)
+        buttonStyle(.plain)
+        #else
+        self
+        #endif
+    }
+
+    /// The text on a prominent button, dark or light by what reads on the accent.
+    func onAccent() -> some View { modifier(OnAccent()) }
+
     /// A small title in the bar where the platform has one.
     @ViewBuilder func inlineTitle() -> some View {
         #if os(iOS)
@@ -42,5 +54,21 @@ extension View {
         #else
         self
         #endif
+    }
+}
+
+/// The Mac takes the accent off a button that can't be pressed, and off all buttons of a window that
+/// isn't in front. The text goes back to the usual colour with it.
+private struct OnAccent: ViewModifier {
+    #if os(macOS)
+    @Environment(\.appearsActive) private var isInFront
+    @Environment(\.isEnabled) private var isEnabled
+    private var hasAccent: Bool { isInFront && isEnabled }
+    #else
+    private let hasAccent = true
+    #endif
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(hasAccent ? Color("OnAccent") : .primary)
     }
 }

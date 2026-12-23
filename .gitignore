@@ -9,6 +9,7 @@ Unfold.xcodeproj/
 Unfold/Info.plist
 Mac/Info.plist
 TV/Info.plist
+UnfoldWidgets/Info.plist
 .swiftpm/
 UnfoldKit/.build/
 # Machine-local settings (simulator names, the 1Password item): never committed

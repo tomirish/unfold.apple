@@ -47,8 +47,27 @@ struct MovedNotice: View {
     }
 }
 
+/// The four large buttons of the player are the same size: the icon beside the word, or above it
+/// where the screen is short.
+struct PlayerButtonLabel: LabelStyle {
+    let isStacked: Bool
+
+    func makeBody(configuration: Configuration) -> some View {
+        let layout = isStacked ? AnyLayout(VStackLayout(spacing: 3)) : AnyLayout(HStackLayout(spacing: 7))
+        layout {
+            configuration.icon
+            configuration.title.font(isStacked ? .caption : .subheadline)
+        }
+        .lineLimit(1)
+        .minimumScaleFactor(0.6)
+        .frame(maxWidth: .infinity, minHeight: 36)
+    }
+}
+
 struct SpeedMenu: View {
     let player: Player
+    /// With a symbol, for a large button.
+    var isLarge = false
 
     var body: some View {
         Menu {
@@ -58,7 +77,11 @@ struct SpeedMenu: View {
                 }
             }
         } label: {
-            Text(Self.label(player.speed)).font(.subheadline.weight(.semibold)).monospacedDigit()
+            if isLarge {
+                Label(Self.label(player.speed), systemImage: "gauge.with.dots.needle.67percent").monospacedDigit()
+            } else {
+                Text(Self.label(player.speed)).font(.subheadline.weight(.semibold)).monospacedDigit()
+            }
         }
         .accessibilityLabel("Speed")
         .accessibilityValue(Self.label(player.speed))

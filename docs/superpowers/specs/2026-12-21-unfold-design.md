@@ -14,7 +14,7 @@ their own server. iPhone first, with a two-pane layout for foldable iPhones unfo
    and playlists. Planned and waiting on a yes: equalizer, smart rewind after a pause, upcoming
    books in a series, playing the next book in a series.
 3. **Downloads and offline**, with progress synced on reconnect.
-4. **CarPlay and HomeView.** Planned and waiting on a yes: home screen widgets.
+4. **CarPlay and HomeView.** Widgets for the Home Screen and Lock Screen.
 5. **Stats and Audiobookshelf's admin tools:** users (list, add, edit type, libraries and
    permissions, reset a password, turn off, delete) and who is listening now; admin only. Planned
    and waiting on a yes: server backups.
@@ -33,4 +33,8 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
 - Audio streams from the token-free public session route; no token in any URL or log.
 - Time listened is time played. Progress syncs every 15 s of listening, on pause and on stop; a
   failed sync carries its time into the next.
+- The widgets are told by the app and ask nobody: the file in the App Group holds the book, its
+  place, length and speed. No token, address, username or history; the Keychain
+  item stays the app's own. A playing book is renewed every 30 minutes and offers Play an hour after
+  it was last written, so a crash never leaves it playing.
 - No analytics or third-party SDKs.

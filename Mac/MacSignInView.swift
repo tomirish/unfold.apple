@@ -24,6 +24,7 @@ struct MacSignInView: View {
                         Text("https://").foregroundStyle(.tint)
                         TextField("Server Address", text: $model.address, prompt: Text("books.example.com"))
                             .labelsHidden()
+                            .textContentType(.URL)
                         check
                     }
                 }
@@ -41,7 +42,7 @@ struct MacSignInView: View {
                 Task { if let credentials = await model.signIn() { await app.finishSignIn(credentials) } }
             } label: {
                 Group {
-                    if model.state == .working { ProgressView().controlSize(.small) } else { Text("Sign In") }
+                    if model.state == .working { ProgressView().controlSize(.small) } else { Text("Sign In").onAccent() }
                 }
                 .frame(width: 200)
             }
@@ -60,6 +61,7 @@ struct MacSignInView: View {
             guard !Task.isCancelled else { return }
             await model.checkServer()
         }
+        .onDisappear { model.forgetPassword() }
     }
 
     @ViewBuilder private var check: some View {

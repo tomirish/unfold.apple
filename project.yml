@@ -24,6 +24,7 @@ targets:
       - Unfold
     dependencies:
       - package: UnfoldKit
+      - target: UnfoldWidgets
     info:
       path: Unfold/Info.plist
       properties:
@@ -59,6 +60,31 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
         CODE_SIGN_ENTITLEMENTS: Unfold/Unfold.entitlements
+  # The widgets read what the app leaves in the App Group; the sign-in stays with the app.
+  UnfoldWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - UnfoldWidgets
+      - Unfold/PlaybackIntents.swift
+      - Unfold/PrivacyInfo.xcprivacy
+    dependencies:
+      - package: UnfoldKit
+    info:
+      path: UnfoldWidgets/Info.plist
+      properties:
+        CFBundleDisplayName: Unfold
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.tomirish.unfold.widgets
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SKIP_INSTALL: YES
+        CODE_SIGN_STYLE: Automatic
+        CODE_SIGN_ENTITLEMENTS: UnfoldWidgets/UnfoldWidgets.entitlements
   UnfoldMac:
     type: application
     platform: macOS
@@ -131,8 +157,12 @@ targets:
   UnfoldTests:
     type: bundle.unit-test
     platform: iOS
+    # The widgets' views and provider too: a widget has no test host of its own.
     sources:
       - UnfoldTests
+      - path: UnfoldWidgets
+        excludes: [UnfoldWidgets.swift, "*.entitlements", Info.plist]
+      - Unfold/PlaybackIntents.swift
     dependencies:
       - target: Unfold
     settings:

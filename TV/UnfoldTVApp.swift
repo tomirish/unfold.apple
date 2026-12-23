@@ -57,10 +57,11 @@ struct TVSignInView: View {
             VStack(alignment: .leading, spacing: 24) {
                 TextField("Server address, like books.example.com", text: $model.address)
                     .plainEntry()
+                    .textContentType(.URL)
                     .onSubmit { Task { await model.checkServer() } }
                 Text(note).font(.callout).foregroundStyle(.secondary)
-                TextField("Username", text: $model.username).plainEntry()
-                SecureField("Password", text: $model.password)
+                TextField("Username", text: $model.username).plainEntry().textContentType(.username)
+                SecureField("Password", text: $model.password).textContentType(.password)
                 if case .failed(let message) = model.state { Text(message).foregroundStyle(.red) }
                 Button {
                     Task { if let credentials = await model.signIn() { await app.finishSignIn(credentials) } }
@@ -74,6 +75,7 @@ struct TVSignInView: View {
             .frame(width: 900)
         }
         .padding(80)
+        .onDisappear { model.forgetPassword() }
     }
 
     private var note: String {

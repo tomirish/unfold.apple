@@ -16,6 +16,27 @@ struct MacLibraryView: View {
     @State private var path: [String] = []
 
     var body: some View {
+        // Below the whole split view: a page opened in one of its columns takes that column over.
+        VStack(spacing: 0) {
+            columns
+            if player.session != nil {
+                Divider()
+                if player.movedFrom != nil {
+                    MovedNotice(player: player).padding(6).frame(maxWidth: .infinity).background(.bar)
+                }
+                MacPlayerBar(player: player, client: client)
+            }
+        }
+        .onChange(of: section) { path = [] }
+        .task {
+            library.downloadedIDs = Set(app.downloads.downloaded.map(\.id))
+            await library.load()
+            await app.sendOfflineListening()
+        }
+        .onChange(of: app.downloads.downloaded) { _, now in library.downloadedIDs = Set(now.map(\.id)) }
+    }
+
+    private var columns: some View {
         NavigationSplitView {
             List(selection: $section) {
                 Section("Library") {
@@ -34,24 +55,7 @@ struct MacLibraryView: View {
             .safeAreaInset(edge: .bottom) { account }
         } detail: {
             content
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    if player.session != nil {
-                        VStack(spacing: 0) {
-                            if player.movedFrom != nil {
-                                MovedNotice(player: player).padding(6).frame(maxWidth: .infinity).background(.bar)
-                            }
-                            MacPlayerBar(player: player, client: client)
-                        }
-                    }
-                }
         }
-        .onChange(of: section) { path = [] }
-        .task {
-            library.downloadedIDs = Set(app.downloads.downloaded.map(\.id))
-            await library.load()
-            await app.sendOfflineListening()
-        }
-        .onChange(of: app.downloads.downloaded) { _, now in library.downloadedIDs = Set(now.map(\.id)) }
     }
 
     @ViewBuilder private var content: some View {
@@ -63,9 +67,11 @@ struct MacLibraryView: View {
         case .continueListening, .all, .downloaded:
             NavigationStack(path: $path) {
                 MacBookGrid(books: books, library: library, client: client) { path.append($0) }
+                    .safeAreaInset(edge: .top, spacing: 0) { notice }
                     .navigationTitle(title)
                     .navigationDestination(for: String.self) { id in
                         BookView(bookID: id, player: player, client: client) {}
+                            .navigationTitle(bookTitle(id))
                     }
                     .searchable(text: $library.search)
                     .toolbar {
@@ -92,6 +98,24 @@ struct MacLibraryView: View {
         }
     }
 
+    private func bookTitle(_ id: String) -> String {
+        library.books.first { $0.id == id }?.title ?? app.downloads.downloaded.first { $0.id == id }?.title ?? title
+    }
+
+    /// Why the books below are not the whole story, in the words the phone uses.
+    @ViewBuilder private var notice: some View {
+        if !library.books.isEmpty || !app.downloads.downloaded.isEmpty {
+            if app.signInNeeded {
+                MacNotice(message: ABSError.signedOut.message, symbol: "person.crop.circle.badge.exclamationmark",
+                          action: "Sign In") { app.isAskingToSignIn = true }
+            } else if let error = library.error {
+                MacNotice(message: error.message, symbol: "wifi.exclamationmark", action: "Try Again") {
+                    Task { await library.load() }
+                }
+            }
+        }
+    }
+
     private var books: [BookSummary] {
         switch section ?? .all {
         case .continueListening: library.continueListening
@@ -115,6 +139,28 @@ struct MacLibraryView: View {
         }
         .font(.callout)
         .padding(12)
+    }
+}
+
+/// A line above the books, with what to do about it.
+struct MacNotice: View {
+    let message: String
+    let symbol: String
+    let action: String
+    let run: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Label(message, systemImage: symbol)
+                Spacer()
+                Button(action, action: run)
+            }
+            .padding(.horizontal, 24)
+            .padding(.vertical, 8)
+            Divider()
+        }
+        .background(.bar)
     }
 }
 
@@ -160,7 +206,8 @@ struct MacBookGrid: View {
 }
 
 /// The player along the bottom of the window: cover, title and chapter, transport, scrubber,
-/// speed, sleep timer, and Details, Chapters and Bookmarks in popovers.
+/// speed, sleep timer, and Details, Chapters and Bookmarks in popovers. In a narrow window the
+/// scrubber and what follows it get a line of their own.
 struct MacPlayerBar: View {
     let player: Player
     let client: ABSClient
@@ -169,47 +216,89 @@ struct MacPlayerBar: View {
     @State private var bookmarks: BookmarksModel?
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 16) {
+                cover
+                title.frame(width: 200, alignment: .leading)
+                transport
+                scrubber.frame(minWidth: 160, idealWidth: 160)
+                options
+            }
+            VStack(spacing: 8) {
+                HStack(spacing: 16) {
+                    cover
+                    title.frame(maxWidth: .infinity, alignment: .leading)
+                    transport
+                }
+                HStack(spacing: 16) {
+                    scrubber
+                    options
+                }
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.bar)
+        .task(id: player.session?.libraryItemId) {
+            guard let id = player.session?.libraryItemId else { return }
+            let model = BookmarksModel(bookID: id, api: client)
+            bookmarks = model
+            await model.load()
+        }
+    }
+
+    @ViewBuilder private var cover: some View {
+        if let id = player.session?.libraryItemId { CoverView(bookID: id, client: client, size: 52) }
+    }
+
+    private var title: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(player.session?.displayTitle ?? "").font(.headline).lineLimit(1)
+            Text(player.chapter?.title ?? player.session?.displayAuthor ?? "")
+                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+        }
+    }
+
+    private var transport: some View {
+        HStack(spacing: 14) {
+            Button("Previous Chapter", systemImage: "backward.end.fill") { player.previousChapter() }
+                .disabled(player.chapters.isEmpty)
+            Button("Back 15 Seconds", systemImage: "gobackward.15") { player.skip(by: -15) }
+            Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.circle.fill" : "play.circle.fill") {
+                Task { await player.toggle() }
+            }
+            .font(.system(size: 30))
+            Button("Forward 30 Seconds", systemImage: "goforward.30") { player.skip(by: 30) }
+            Button("Next Chapter", systemImage: "forward.end.fill") { player.nextChapter() }
+                .disabled(player.chapters.isEmpty)
+        }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.borderless)
+        .font(.title3)
+    }
+
+    private var scrubber: some View {
+        VStack(spacing: 2) {
+            Slider(value: Binding(get: { scrubbing ?? player.elapsed }, set: { scrubbing = $0 }),
+                   in: 0...max(player.duration, 1)) { editing in
+                if !editing, let target = scrubbing {
+                    player.seek(to: target)
+                    scrubbing = nil
+                }
+            }
+            .accessibilityLabel("Position")
+            HStack {
+                Text(DurationText.clock(scrubbing ?? player.elapsed))
+                Spacer()
+                Text(DurationText.length(player.remainingAtSpeed) + " left")
+            }
+            .font(.caption.monospacedDigit())
+            .foregroundStyle(.secondary)
+        }
+    }
+
+    private var options: some View {
         HStack(spacing: 16) {
-            if let id = player.session?.libraryItemId { CoverView(bookID: id, client: client, size: 52) }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(player.session?.displayTitle ?? "").font(.headline).lineLimit(1)
-                Text(player.chapter?.title ?? player.session?.displayAuthor ?? "")
-                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
-            }
-            .frame(width: 200, alignment: .leading)
-            HStack(spacing: 14) {
-                Button("Previous Chapter", systemImage: "backward.end.fill") { player.previousChapter() }
-                    .disabled(player.chapters.isEmpty)
-                Button("Back 15 Seconds", systemImage: "gobackward.15") { player.skip(by: -15) }
-                Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.circle.fill" : "play.circle.fill") {
-                    Task { await player.toggle() }
-                }
-                .font(.system(size: 30))
-                Button("Forward 30 Seconds", systemImage: "goforward.30") { player.skip(by: 30) }
-                Button("Next Chapter", systemImage: "forward.end.fill") { player.nextChapter() }
-                    .disabled(player.chapters.isEmpty)
-            }
-            .labelStyle(.iconOnly)
-            .buttonStyle(.borderless)
-            .font(.title3)
-            VStack(spacing: 2) {
-                Slider(value: Binding(get: { scrubbing ?? player.elapsed }, set: { scrubbing = $0 }),
-                       in: 0...max(player.duration, 1)) { editing in
-                    if !editing, let target = scrubbing {
-                        player.seek(to: target)
-                        scrubbing = nil
-                    }
-                }
-                .accessibilityLabel("Position")
-                HStack {
-                    Text(DurationText.clock(scrubbing ?? player.elapsed))
-                    Spacer()
-                    Text(DurationText.length(player.remainingAtSpeed) + " left")
-                }
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.secondary)
-            }
-            .frame(minWidth: 160)
             SpeedMenu(player: player).fixedSize()
             SleepMenu(player: player).fixedSize()
             HStack(spacing: 6) {
@@ -223,15 +312,6 @@ struct MacPlayerBar: View {
                 }
             }
             .buttonStyle(.borderless)
-        }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.bar)
-        .task(id: player.session?.libraryItemId) {
-            guard let id = player.session?.libraryItemId else { return }
-            let model = BookmarksModel(bookID: id, api: client)
-            bookmarks = model
-            await model.load()
         }
     }
 }

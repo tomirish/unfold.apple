@@ -2,11 +2,11 @@ import AVKit
 import SwiftUI
 import UnfoldKit
 
-/// Now Playing, laid out as the Duo Player Mockup: unfolded, the cover fills the left half and the
-/// controls the right; Details, Chapters and Bookmarks open in the right pane with the player
-/// squeezed to the left. Folded, one column, and the panels open as sheets; a phone on its side has
-/// the cover beside the controls too. Folding or unfolding keeps the open panel: a pane becomes a
-/// sheet and back. The background takes the cover's colour, so everything on it is drawn as in dark
+/// Now Playing, laid out by the shape of its window. A wide one that lies on its side has the cover
+/// in the left half and the controls in the right; Details, Chapters and Bookmarks open in the right
+/// pane with the player squeezed to the left. One that stands up, large or small, has a large cover
+/// above the controls, and the panels open as sheets; a phone on its side has the cover beside the
+/// controls too. Turning, folding or unfolding keeps the open panel: a pane becomes a sheet and back. The background takes the cover's colour, so everything on it is drawn as in dark
 /// mode; the sheets lie on the system's own background and keep the system's look. A book heard to
 /// its end offers Listen Again.
 struct NowPlayingView: View {
@@ -42,7 +42,7 @@ struct NowPlayingView: View {
                         ContentUnavailableView("Nothing Playing", systemImage: "headphones",
                                                description: player.failure.map { Text($0) })
                     }
-                } else if width == .regular {
+                } else if width == .regular, space.size.width > space.size.height {
                     HStack(spacing: 0) {
                         if let panel {
                             PlayerColumn(player: player, client: client, bookmarks: bookmarks, panel: $panel, largestCover: 240, fold: fold)
@@ -60,7 +60,8 @@ struct NowPlayingView: View {
                         if height == .compact {
                             HStack(spacing: 0) { sideBySide(in: space.size) }
                         } else {
-                            PlayerColumn(player: player, client: client, bookmarks: bookmarks, panel: $panel, largestCover: 360, fold: fold)
+                            PlayerColumn(player: player, client: client, bookmarks: bookmarks, panel: $panel,
+                                         largestCover: width == .regular ? 800 : 360, fold: fold)
                         }
                     }
                     .sheet(item: $panel) { shown in
@@ -81,6 +82,8 @@ struct NowPlayingView: View {
                     }
                 }
             }
+            // Renaming a bookmark brings the keyboard, and the window would count as lying on its side.
+            .ignoresSafeArea(.keyboard)
             .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.18), value: width)
             .animation(reduceMotion ? nil : .smooth, value: panel)
             .background {
@@ -102,6 +105,10 @@ struct NowPlayingView: View {
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "chevron.down") { dismiss() }
+                }
+                // Beside the player an open panel reaches up to where this would lie on it.
+                if player.session != nil, panel == nil {
+                    ToolbarItem(placement: .topBarTrailing) { RoutePicker(tint: .primary).frame(width: 36, height: 36) }
                 }
                 if width == .regular, let toSidebar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -160,7 +167,7 @@ struct PlayerColumn: View {
                     PlayerControls(player: player, client: client, bookmarks: bookmarks, panel: $panel,
                                    compact: space.size.height < 640)
                         .matchedGeometryEffect(id: "controls", in: fold)
-                        .frame(maxWidth: 520)
+                        .frame(maxWidth: 640)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
                 }
                 .frame(maxWidth: .infinity, minHeight: space.size.height)
@@ -228,33 +235,45 @@ extension View {
     func playerTitle() -> some View { dynamicTypeSize(...DynamicTypeSize.accessibility2) }
 }
 
-/// Title, scrubber, transport, speed, sleep timer, bookmark, and the panel buttons. Rows that don't
-/// fit side by side, on a narrow screen or with large text, are laid out again to fit; no word is
-/// ever broken in two.
+/// Title, the book as a thin line, the slider of the chapter, transport, and the four large buttons.
+/// Rows that don't fit side by side, on a narrow screen or with large text, are laid out again to
+/// fit; no word is ever broken in two.
 struct PlayerControls: View {
     let player: Player
     let client: ABSClient
     let bookmarks: BookmarksModel?
     @Binding var panel: PlayerPanel?
     let compact: Bool
-    @State private var scrubbing: Double?
+    @State private var scrub: Scrub?
+    @GestureState private var isHeld = false
     @State private var bookmarkProblem: String?
     /// The button says so for a moment after a bookmark was added.
     @State private var isBookmarked = false
     @Environment(\.verticalSizeClass) private var height
-    @AppStorage("progressScope") private var scope = ProgressScope.book
+    @Environment(\.dynamicTypeSize) private var textSize
     @ScaledMetric(relativeTo: .largeTitle) private var playSize: CGFloat = 64
+    @ScaledMetric(relativeTo: .subheadline) private var buttonWidth: CGFloat = 128
+    @ScaledMetric(relativeTo: .caption) private var stackedButtonWidth: CGFloat = 86
+
+    /// A finger on the slider: the place under it, and the stretch the slider had when it was put
+    /// there. The sound may run into the next chapter meanwhile; the slider waits for the finger.
+    private struct Scrub {
+        let span: ClosedRange<Double>
+        let isChapter: Bool
+        let place: Double
+        /// Counts the slider's reports, the same place told again too.
+        let report: Int
+    }
+
+    /// The slider rests once this stays the same.
+    private struct Movement: Equatable {
+        let report: Int?
+        let isHeld: Bool
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: height == .compact ? 8 : compact ? 14 : 20) {
-            VStack(alignment: .leading, spacing: 4) {
-                if let chapter = player.chapter {
-                    Text(chapter.title).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                }
-                Text(player.session?.displayTitle ?? "").font(compact ? .title3.bold() : .title2.bold())
-                Text(player.session?.displayAuthor ?? "").foregroundStyle(.secondary)
-            }
-            .playerTitle()
+        VStack(alignment: .leading, spacing: height == .compact ? 8 : compact ? 12 : 20) {
+            header
             // Above the controls, which can fill the rest of the screen.
             if let failure = player.failure { Text(failure).foregroundStyle(.red) }
             if player.isPlaceOnDeviceOnly {
@@ -262,11 +281,12 @@ struct PlayerControls: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
             MovedNotice(player: player)
+            if player.chapterSpan != nil { bookLine }
             scrubber
             transport
             options
-            panelButtons
         }
+        .onChange(of: player.session?.libraryItemId) { scrub = nil }
         .padding()
         // At its full height, or the times shrink to fit a screen that scrolls anyway.
         .fixedSize(horizontal: false, vertical: true)
@@ -278,104 +298,137 @@ struct PlayerControls: View {
         }
     }
 
+    /// What is playing, with the bookmark and the book's details a tap away.
+    private var header: some View {
+        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
+            : AnyLayout(HStackLayout(alignment: .top, spacing: 4))
+        return layout {
+            VStack(alignment: .leading, spacing: 4) {
+                Text(player.session?.displayTitle ?? "").font(compact ? .title3.bold() : .title2.bold())
+                Text(player.session?.displayAuthor ?? "").foregroundStyle(.secondary)
+            }
+            .playerTitle()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 4) {
+                Button { Task { await addBookmark() } } label: {
+                    Label {
+                        Text(isBookmarked ? "Added" : "Add Bookmark")
+                    } icon: {
+                        // The system has no bookmark with a plus.
+                        Image(systemName: isBookmarked ? "checkmark" : "bookmark")
+                            .contentTransition(.symbolEffect(.replace))
+                            .overlay {
+                                if !isBookmarked {
+                                    Image(systemName: "plus").bold().scaleEffect(0.5).padding(.bottom, 3)
+                                }
+                            }
+                    }
+                }
+                .disabled(bookmarks == nil)
+                .frame(minWidth: 44, minHeight: 44)
+                Button("Details", systemImage: "info.circle") { toggle(.details) }
+                    .frame(minWidth: 44, minHeight: 44)
+            }
+            .labelStyle(.iconOnly)
+            .font(.title3)
+            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
+        }
+    }
+
+    /// Speed, sleep timer, chapters and bookmarks, all of one size: in a row where that fits, on a
+    /// short screen with the word under the symbol, otherwise two by two.
     private var options: some View {
         ViewThatFits(in: .horizontal) {
-            HStack {
-                SpeedMenu(player: player)
-                Spacer()
-                SleepMenu(player: player)
-                Spacer()
-                bookmarkButton.labelStyle(.titleAndIcon)
-                Spacer()
-                outputs
+            HStack(spacing: 10) { ForEach(0..<4) { option($0, width: buttonWidth) } }
+            if compact {
+                HStack(spacing: 8) { ForEach(0..<4) { option($0, width: stackedButtonWidth, isStacked: true) } }
             }
-            HStack {
-                SpeedMenu(player: player)
-                Spacer()
-                SleepMenu(player: player)
-                Spacer()
-                bookmarkButton.labelStyle(.iconOnly).frame(minWidth: 44, minHeight: 44)
-                Spacer()
-                outputs
+            VStack(spacing: 10) {
+                HStack(spacing: 10) { ForEach(0..<2) { option($0, width: buttonWidth) } }
+                HStack(spacing: 10) { ForEach(2..<4) { option($0, width: buttonWidth) } }
             }
-            VStack(alignment: .leading, spacing: 14) {
-                HStack {
-                    SpeedMenu(player: player)
-                    Spacer()
-                    outputs
-                }
-                SleepMenu(player: player)
-                bookmarkButton.labelStyle(.titleAndIcon)
-            }
+            VStack(spacing: 10) { ForEach(0..<4) { option($0, width: 0) } }
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.5)
     }
 
-    private var bookmarkButton: some View {
-        Button(isBookmarked ? "Added" : "Add Bookmark", systemImage: isBookmarked ? "checkmark" : "bookmark") {
-            Task { await addBookmark() }
+    private func option(_ index: Int, width: CGFloat, isStacked: Bool = false) -> some View {
+        let isOn = switch index {
+        case 0: player.speed != 1
+        case 1: player.sleep != .off
+        case 2: panel == .chapters
+        default: panel == .bookmarks
         }
-        .contentTransition(.symbolEffect(.replace))
-        .disabled(bookmarks == nil)
-        .font(.subheadline)
-    }
-
-    private var outputs: some View { RoutePicker().frame(width: 44, height: 44) }
-
-    private var panelButtons: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { ForEach(PlayerPanel.allCases) { panelButton($0) } }
-            HStack(spacing: 10) { ForEach(PlayerPanel.allCases) { panelButton($0).labelStyle(.titleOnly) } }
-            VStack(spacing: 10) { ForEach(PlayerPanel.allCases) { panelButton($0, isWide: true) } }
+        return Group {
+            switch index {
+            case 0: SpeedMenu(player: player, isLarge: true)
+            case 1: SleepMenu(player: player)
+            case 2: Button("Chapters", systemImage: PlayerPanel.chapters.symbol) { toggle(.chapters) }
+            default: Button("Bookmarks", systemImage: PlayerPanel.bookmarks.symbol) { toggle(.bookmarks) }
+            }
         }
-        .lineLimit(1)
-        .minimumScaleFactor(0.5)
-        .font(.subheadline)
-        .frame(maxWidth: .infinity)
-    }
-
-    private func panelButton(_ kind: PlayerPanel, isWide: Bool = false) -> some View {
-        Button { panel = panel == kind ? nil : kind } label: {
-            Label(kind.title, systemImage: kind.symbol).frame(maxWidth: isWide ? .infinity : nil)
-        }
+        .labelStyle(PlayerButtonLabel(isStacked: isStacked))
         .buttonStyle(.bordered)
-        .tint(panel == kind ? .accentColor : .secondary)
+        .buttonBorderShape(.roundedRectangle(radius: 14))
+        .tint(isOn ? .accentColor : .primary)
+        .frame(minWidth: width)
     }
 
-    private var scrubber: some View {
-        let span = player.span(scope)
-        let here = min(max(scrubbing ?? player.elapsed, span.lowerBound), span.upperBound)
+    private func toggle(_ kind: PlayerPanel) { panel = panel == kind ? nil : kind }
+
+    /// How far the whole book is. It only shows: the chapter list is the way to go far.
+    private var bookLine: some View {
+        let place = scrub?.place ?? player.elapsed
+        let done = "\(Int(place / max(player.duration, 1) * 100))%"
+        let left = DurationText.length(player.timeLeft(from: place, to: player.duration)) + " left"
         return VStack(spacing: 6) {
-            Slider(value: Binding(get: { here }, set: { scrubbing = $0 }), in: span, step: 1) { editing in
-                if !editing, let target = scrubbing {
-                    player.seek(to: target)
-                    scrubbing = nil
-                }
+            ProgressView(value: min(place, player.duration), total: max(player.duration, 1)).tint(.secondary)
+            HStack {
+                Text(done)
+                Spacer()
+                Text(left)
             }
-            .accessibilityLabel(scope == .chapter ? "Position in chapter" : "Position")
+            .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Book")
+        .accessibilityValue("\(done), \(left)")
+    }
+
+    /// The slider goes over the chapter playing, or over the whole book when it has no chapters.
+    /// What is left is told at the listener's speed.
+    private var scrubber: some View {
+        let isChapter = scrub?.isChapter ?? (player.chapterSpan != nil)
+        let span = scrub?.span ?? player.chapterSpan ?? 0...max(player.duration, 1)
+        let here = min(max(scrub?.place ?? player.elapsed, span.lowerBound), span.upperBound)
+        return VStack(alignment: .leading, spacing: 6) {
+            if isChapter, let chapter = player.chapters.index(at: span.lowerBound) {
+                Text(player.chapters[chapter].title).font(.subheadline.weight(.semibold)).playerTitle()
+            }
+            // After a flick the slider glides on, and it doesn't always tell when that is over; at its
+            // end it tells many times. So the player moves once the finger is off and the slider rests.
+            Slider(value: Binding(get: { here }, set: {
+                scrub = Scrub(span: span, isChapter: isChapter, place: $0, report: (scrub?.report ?? 0) + 1)
+            }), in: span)
+                .simultaneousGesture(DragGesture(minimumDistance: 0).updating($isHeld) { _, held, _ in held = true })
+                .task(id: Movement(report: scrub?.report, isHeld: isHeld)) {
+                    guard scrub != nil, !isHeld else { return }
+                    try? await Task.sleep(for: .milliseconds(300))
+                    guard !Task.isCancelled, let scrub else { return }
+                    self.scrub = nil
+                    player.slide(to: scrub.place, in: scrub.isChapter ? scrub.span : nil)
+                }
+            .accessibilityLabel(isChapter ? "Position in chapter" : "Position")
             .accessibilityValue(spoken(here - span.lowerBound, of: span.upperBound - span.lowerBound))
             .accessibilityAdjustableAction { direction in
-                player.skip(by: direction == .increment ? 30 : -30)
+                player.skip(by: Double(direction == .increment ? Player.skipForward : -Player.skipBack))
             }
-            let done = Text(DurationText.clock(here - span.lowerBound))
-            let toGo = Text("-" + DurationText.clock(span.upperBound - here))
-            ViewThatFits(in: .horizontal) {
-                HStack {
-                    done
-                    Spacer()
-                    leftButton(span.upperBound - here)
-                    Spacer()
-                    toGo
-                }
-                VStack(spacing: 6) {
-                    HStack {
-                        done
-                        Spacer()
-                        toGo
-                    }
-                    leftButton(span.upperBound - here)
-                }
+            HStack {
+                Text(DurationText.clock(here - span.lowerBound))
+                Spacer()
+                Text("-" + DurationText.clock(player.timeLeft(from: here, to: span.upperBound)))
             }
             .lineLimit(1)
             .minimumScaleFactor(0.5)
@@ -384,26 +437,13 @@ struct PlayerControls: View {
         }
     }
 
-    /// Tap it to go between the whole book and the chapter.
-    private func leftButton(_ seconds: Double) -> some View {
-        Button {
-            scope = scope == .book ? .chapter : .book
-        } label: {
-            Text(scope == .chapter && player.chapter != nil
-                 ? "Chapter, " + DurationText.clock(seconds / player.speed) + " left"
-                 : DurationText.length(player.remainingAtSpeed) + " left")
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint(scope == .book ? "Shows the chapter instead" : "Shows the whole book instead")
-    }
-
     private var transport: some View {
         HStack {
             Button("Previous Chapter", systemImage: "backward.end.fill") { player.previousChapter() }
                 .disabled(player.chapters.isEmpty)
                 .frame(minWidth: 44, minHeight: 44)
             Spacer()
-            Button("Back 15 Seconds", systemImage: "gobackward.15") { player.skip(by: -15) }
+            Button("Back \(Player.skipBack) Seconds", systemImage: "gobackward.\(Player.skipBack)") { player.skip(by: -Double(Player.skipBack)) }
                 .font(.title)
             Spacer()
             Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.circle.fill" : "play.circle.fill") {
@@ -412,7 +452,7 @@ struct PlayerControls: View {
             .font(.system(size: min(playSize, 84) * (compact ? 0.8 : 1)))
             .sensoryFeedback(.impact(weight: .medium), trigger: player.isPlaying)
             Spacer()
-            Button("Forward 30 Seconds", systemImage: "goforward.30") { player.skip(by: 30) }
+            Button("Forward \(Player.skipForward) Seconds", systemImage: "goforward.\(Player.skipForward)") { player.skip(by: Double(Player.skipForward)) }
                 .font(.title)
             Spacer()
             Button("Next Chapter", systemImage: "forward.end.fill") { player.nextChapter() }
@@ -444,11 +484,15 @@ struct PlayerControls: View {
     }
 }
 
-/// AirPlay and other outputs.
+/// AirPlay and other outputs, in the colour of the buttons beside it: left alone it is the system's blue.
 struct RoutePicker: UIViewRepresentable {
+    let tint: Color
+
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
         view.prioritizesVideoDevices = false
+        view.tintColor = UIColor(tint)
+        view.activeTintColor = UIColor(Color("AccentColor"))
         return view
     }
 
