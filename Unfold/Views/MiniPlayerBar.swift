@@ -1,8 +1,23 @@
 import SwiftUI
 import UnfoldKit
 
-/// The current book, just above the tabs: how much is left, back 15 seconds, and Play or Pause. Tap
-/// it for Now Playing; a book that isn't loaded yet starts where it was left.
+/// The bar's content, which follows the book each second so that nothing around it has to.
+struct CurrentBookBar: View {
+    let library: LibraryModel
+    let player: Player
+    let client: ABSClient
+    let open: (String) -> Void
+
+    var body: some View {
+        let _ = Redraws.count("CurrentBookBar")
+        if let book = CurrentBook(player: player, library: library) {
+            MiniPlayerBar(book: book, player: player, client: client) { open(book.id) }
+        }
+    }
+}
+
+/// The current book, just above the tabs: how much is left, the skip back, and Play or Pause. Tap it
+/// for Now Playing, or for the page of a book that isn't loaded: only Play starts the sound.
 struct MiniPlayerBar: View {
     let book: CurrentBook
     let player: Player
@@ -14,14 +29,12 @@ struct MiniPlayerBar: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Button {
-                if isLoaded { open() } else { start(andOpen: true) }
-            } label: {
+            Button(action: open) {
                 HStack(spacing: 10) {
                     CoverView(bookID: book.id, client: client, size: 36)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(book.title).font(.footnote.weight(.semibold))
-                        Text(book.left).font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                        Text(detail).font(.caption2).foregroundStyle(.secondary).monospacedDigit()
                         ProgressView(value: book.heard).scaleEffect(y: 0.5)
                     }
                     .lineLimit(1)
@@ -29,15 +42,15 @@ struct MiniPlayerBar: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Open Now Playing")
-            .accessibilityValue("\(book.title), \(book.left)")
+            .accessibilityLabel(isLoaded ? "Open Now Playing" : "Show Book")
+            .accessibilityValue("\(book.title), \(detail)")
             HStack(spacing: 0) {
                 if isLoaded {
                     Button("Back 15 Seconds", systemImage: "gobackward.15") { player.skip(by: -15) }
                         .frame(width: 40, height: 44)
                 }
                 Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.fill" : "play.fill") {
-                    if isLoaded { Task { await player.toggle() } } else { start(andOpen: false) }
+                    if isLoaded { Task { await player.toggle() } } else { start() }
                 }
                 .frame(width: 40, height: 44)
             }
@@ -51,12 +64,14 @@ struct MiniPlayerBar: View {
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 
-    private func start(andOpen opens: Bool) {
+    /// What is left, or why Play did nothing.
+    private var detail: String { player.failure.map(WidgetBook.short) ?? book.left }
+
+    private func start() {
         isOpening = true
         Task {
             await player.play(book.id)
             isOpening = false
-            if opens, isLoaded { open() }
         }
     }
 }

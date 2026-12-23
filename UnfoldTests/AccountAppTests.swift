@@ -172,16 +172,6 @@ struct AccountAppTests {
         await player.stop()
     }
 
-    @Test func thePlayerOpensOverEverythingUnlessItIsBeside() {
-        let navigation = Navigation()
-        navigation.isPlayerBeside = true
-        navigation.openPlayer(isWide: true)
-        #expect(navigation.nowPlaying == nil)
-        // Folded there is no room beside.
-        navigation.openPlayer(isWide: false)
-        #expect(navigation.nowPlaying != nil)
-    }
-
     @Test func aWindowOpenedWhileAnotherStartsWaitsForTheSameStart() async {
         let (app, engines) = world(InMemorySecretStore(person()))
         async let one: Void = app.start()

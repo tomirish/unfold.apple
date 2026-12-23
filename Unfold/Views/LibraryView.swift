@@ -14,6 +14,7 @@ struct LibraryView: View {
     @State private var columns = NavigationSplitViewVisibility.doubleColumn
 
     var body: some View {
+        let _ = Redraws.count("LibraryView")
         NavigationSplitView(columnVisibility: $columns) {
             List(selection: $selection) {
                 if let notice = LibraryNotice(app: app, library: library) { NoticeSection(notice: notice) }
@@ -245,7 +246,7 @@ struct ContinueShelf: View {
                             .accessibilityHint("Shows the book")
                             Text(book.title).font(.headline).lineLimit(2)
                             HStack {
-                                Text(library.leftText(for: book)).font(.subheadline).foregroundStyle(.secondary)
+                                LeftText(library: library, book: book).font(.subheadline).foregroundStyle(.secondary)
                                 Spacer()
                                 Button("Play \(book.title)", systemImage: "play.circle.fill") {
                                     Task { await player.play(book.id) }

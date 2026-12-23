@@ -110,12 +110,12 @@ public final class LibraryModel {
     }
 
     private func passes(_ book: BookSummary) -> Bool {
-        let place = progress[book.id]
+        // Only the filters about places look at them: a list that does is drawn again as a book plays.
         switch filter {
         case .all: return true
-        case .inProgress: return place.map { !$0.isFinished && $0.currentTime > 0 } ?? false
-        case .notStarted: return place.map { !$0.isFinished && $0.currentTime == 0 } ?? true
-        case .finished: return place?.isFinished ?? false
+        case .inProgress: return progress[book.id].map { !$0.isFinished && $0.currentTime > 0 } ?? false
+        case .notStarted: return progress[book.id].map { !$0.isFinished && $0.currentTime == 0 } ?? true
+        case .finished: return progress[book.id]?.isFinished ?? false
         case .downloaded: return downloadedIDs.contains(book.id)
         }
     }

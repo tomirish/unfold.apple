@@ -14,6 +14,7 @@ struct HomeView: View {
     @ScaledMetric(relativeTo: .body) private var small: CGFloat = 120
 
     var body: some View {
+        let _ = Redraws.count("HomeView")
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
@@ -21,10 +22,10 @@ struct HomeView: View {
                         NoticeBox(notice: notice).padding(.horizontal)
                     }
                     if library.standsIn(for: app.downloads.downloaded) {
-                        shelf("Downloaded", app.downloads.downloaded.map(\.summary), size: large) { $0.author }
+                        shelf("Downloaded", app.downloads.downloaded.map(\.summary), size: large) { Text($0.author) }
                     } else {
-                        shelf("Continue Listening", library.continueListening, size: large) { library.leftText(for: $0) }
-                        shelf("Recently Added", library.recentlyAdded, size: small) { $0.author }
+                        shelf("Continue Listening", library.continueListening, size: large) { LeftText(library: library, book: $0) }
+                        shelf("Recently Added", library.recentlyAdded, size: small) { Text($0.author) }
                     }
                 }
                 .padding(.vertical)
@@ -39,14 +40,14 @@ struct HomeView: View {
     }
 
     @ViewBuilder private func shelf(_ title: String, _ books: [BookSummary], size: CGFloat,
-                                    detail: @escaping (BookSummary) -> String) -> some View {
+                                    @ViewBuilder detail: @escaping (BookSummary) -> some View) -> some View {
         if !books.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Text(title).font(.title2.bold()).padding(.horizontal).accessibilityAddTraits(.isHeader)
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 16) {
                         ForEach(books) { book in
-                            BookCard(book: book, detail: detail(book), size: size, client: client) { path.append(book.id) } play: {
+                            BookCard(book: book, size: size, client: client) { detail(book) } open: { path.append(book.id) } play: {
                                 Task {
                                     await player.play(book.id)
                                     if player.session?.libraryItemId == book.id { openPlayer() }
@@ -68,12 +69,20 @@ struct HomeView: View {
     }
 }
 
-/// A cover with its title, a line about it and, on the larger ones, a play button.
-struct BookCard: View {
+/// What is left of a book. A view of its own: it follows the place, which moves while a book plays.
+struct LeftText: View {
+    let library: LibraryModel
     let book: BookSummary
-    let detail: String
+
+    var body: some View { Text(library.leftText(for: book)) }
+}
+
+/// A cover with its title, a line about it and, on the larger ones, a play button.
+struct BookCard<Detail: View>: View {
+    let book: BookSummary
     let size: CGFloat
     let client: ABSClient
+    @ViewBuilder let detail: () -> Detail
     let open: () -> Void
     let play: () -> Void
 
@@ -88,7 +97,7 @@ struct BookCard: View {
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(book.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    Text(detail).font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    detail().font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .accessibilityElement(children: .combine)
                 if size >= 150 {

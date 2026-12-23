@@ -20,6 +20,7 @@ struct SearchView: View {
     private var isBlank: Bool { navigation.query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
+        let _ = Redraws.count("SearchView")
         NavigationStack(path: $navigation.searchPath) {
             List(isBlank ? [] : found) { book in
                 NavigationLink(value: book.id) {

@@ -10,8 +10,6 @@ struct UnfoldApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
-                // Before the environment: what it opens over the app reads that too.
-                .opensBookFromWidget(app)
                 .environment(app)
                 .environment(\.downloadStore, app.downloadStore)
         }

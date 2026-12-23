@@ -18,15 +18,55 @@ final class Navigation {
     var chosenBook: String?
     /// What is typed in Search.
     var query = ""
-    /// Now Playing, over everything.
+    /// Now Playing, over everything. This and `bookPage` are the only two things opened over the tabs,
+    /// for the bar, a book's page and a tap on a widget alike, and never both at once.
     var nowPlaying: NowPlayingRequest?
+    /// A book's own page over the tabs, for a book that isn't loaded.
+    var bookPage: BookPageRequest?
+    /// The player opens once the page over the tabs has gone.
+    private var playerIsNext = false
     /// On a wide screen: the player keeps the left half, with the tabs on the right.
     var isPlayerBeside = false
 
-    /// Opens Now Playing, unless the player is on the screen already.
+    /// Opens Now Playing, unless the player is on the screen already. A page over the tabs goes first.
     func openPlayer(isWide: Bool) {
-        if !(isPlayerBeside && isWide) { nowPlaying = NowPlayingRequest(panel: nil) }
+        if bookPage != nil {
+            playerIsNext = true
+            bookPage = nil
+        } else if !(isPlayerBeside && isWide), nowPlaying == nil {
+            nowPlaying = NowPlayingRequest(panel: nil)
+        }
     }
+
+    /// The page over the tabs has gone.
+    func bookPageClosed(isWide: Bool) {
+        guard playerIsNext else { return }
+        playerIsNext = false
+        openPlayer(isWide: isWide)
+    }
+
+    /// Shows a book over what is open: the player when it is loaded, else its page. Nothing plays by
+    /// this. What is over the tabs already stays.
+    func show(_ bookID: String, isLoaded: Bool, isWide: Bool) {
+        guard nowPlaying == nil, bookPage == nil else { return }
+        if isLoaded { openPlayer(isWide: isWide) } else { bookPage = BookPageRequest(id: bookID) }
+    }
+
+    func closeEverything() {
+        playerIsNext = false
+        nowPlaying = nil
+        bookPage = nil
+    }
+}
+
+/// Opens Now Playing, optionally on one of its panels.
+struct NowPlayingRequest: Identifiable {
+    let id = UUID()
+    let panel: PlayerPanel?
+}
+
+struct BookPageRequest: Identifiable {
+    let id: String
 }
 
 /// The book the small bar above the tabs is about: the one loaded, or else the one heard last. Nil

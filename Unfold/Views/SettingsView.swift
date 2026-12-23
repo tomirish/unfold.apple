@@ -8,6 +8,7 @@ struct SettingsView: View {
     @State private var refused: [String] = []
 
     var body: some View {
+        let _ = Redraws.count("SettingsView")
         NavigationStack {
             List {
                 Section("Account") {
