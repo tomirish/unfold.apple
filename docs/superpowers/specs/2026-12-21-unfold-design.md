@@ -38,3 +38,10 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
   item stays the app's own. A playing book is renewed every 30 minutes and offers Play an hour after
   it was last written, so a crash never leaves it playing.
 - No analytics or third-party SDKs.
+
+## Known limits
+
+- A play remembers the last 500 places it sent without an answer, two hours of tries. An older one
+  that did reach the server is taken for another device's.
+- A place chosen on a book whose audio failed is written down on the phone and goes to the server
+  with the next Play, Pause or opening of Unfold, not at once.

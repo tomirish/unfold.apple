@@ -416,10 +416,10 @@ struct PlayerControls: View {
                 .task(id: Movement(report: scrub?.report, isHeld: isHeld)) {
                     guard scrub != nil, !isHeld else { return }
                     try? await Task.sleep(for: .milliseconds(300))
-                    guard !Task.isCancelled, let scrub else { return }
-                    self.scrub = nil
-                    player.slide(to: scrub.place, in: scrub.isChapter ? scrub.span : nil)
+                    if !Task.isCancelled { letGo() }
                 }
+                // The player was closed before the slider had come to rest.
+                .onDisappear { letGo() }
             .accessibilityLabel(isChapter ? "Position in chapter" : "Position")
             .accessibilityValue(spoken(here - span.lowerBound, of: span.upperBound - span.lowerBound))
             .accessibilityAdjustableAction { direction in
@@ -435,6 +435,12 @@ struct PlayerControls: View {
             .font(.footnote.monospacedDigit())
             .foregroundStyle(.secondary)
         }
+    }
+
+    private func letGo() {
+        guard let scrub else { return }
+        self.scrub = nil
+        player.slide(to: scrub.place, in: scrub.isChapter ? scrub.span : nil)
     }
 
     private var transport: some View {

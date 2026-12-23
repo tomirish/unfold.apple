@@ -25,5 +25,6 @@ echo "Testing on ${DEVICE} simulator ${SIMULATOR}"
 # An app launched while its simulator is still starting fails with "No such process". If this doesn't
 # work out, the tests say why.
 xcrun simctl bootstatus "$SIMULATOR" -b >/dev/null || true
-xcodebuild test -project Unfold.xcodeproj -scheme Unfold -destination "platform=iOS Simulator,arch=arm64,${where}" \
+# Xcode writes its whole environment into its build folder: no 1Password token for it.
+env -u OP_SERVICE_ACCOUNT_TOKEN xcodebuild test -project Unfold.xcodeproj -scheme Unfold -destination "platform=iOS Simulator,arch=arm64,${where}" \
   CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO

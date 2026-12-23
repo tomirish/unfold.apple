@@ -111,29 +111,37 @@ final class AVQueueAudioEngine: AudioEngine {
         goal = nil
         firstTrack = min(max(0, start.track), max(0, urls.count - 1))
         track = firstTrack
-        items = urls.dropFirst(firstTrack).map {
-            let item = AVPlayerItem(asset: Self.asset(for: $0))
-            item.audioTimePitchAlgorithm = .timeDomain
-            return item
-        }
-        for (offset, item) in items.enumerated() {
-            let index = firstTrack + offset, id = ObjectIdentifier(item)
-            statusObservers.append(item.observe(\.status) { @Sendable [weak self] _, _ in
-                Task { @MainActor in self?.statusChanged(index, id) }
-            })
-            itemObservers.append(NotificationCenter.default.addObserver(
-                forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.ended(index, id) }
-            })
-            itemObservers.append(NotificationCenter.default.addObserver(
-                forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.failed(index, id) }
-            })
-            player.insert(item, after: nil)
-        }
+        items = []
+        for _ in 0..<Self.mostQueued { queueNext() }
         if start.offset > 0, let first = items.first { move(first, to: start.offset) }
+    }
+
+    /// How many tracks wait in the queue, the one playing included. Making all 300 items of a book in
+    /// 300 files kept the main thread for a second or more, at every start and every jump to
+    /// another file.
+    private static let mostQueued = 5
+
+    private func queueNext() {
+        let index = firstTrack + items.count
+        guard urls.indices.contains(index) else { return }
+        let item = AVPlayerItem(asset: Self.asset(for: urls[index]))
+        item.audioTimePitchAlgorithm = .timeDomain
+        items.append(item)
+        let id = ObjectIdentifier(item)
+        statusObservers.append(item.observe(\.status) { @Sendable [weak self] _, _ in
+            Task { @MainActor in self?.statusChanged(index, id) }
+        })
+        itemObservers.append(NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.ended(index, id) }
+        })
+        itemObservers.append(NotificationCenter.default.addObserver(
+            forName: AVPlayerItem.failedToPlayToEndTimeNotification, object: item, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.failed(index, id) }
+        })
+        player.insert(item, after: nil)
     }
 
     /// An event of an item that has since been replaced is nobody's.
@@ -153,6 +161,7 @@ final class AVQueueAudioEngine: AudioEngine {
     private func ended(_ index: Int, _ id: ObjectIdentifier) {
         guard isCurrent(index, id), !hasFailed else { return }
         track = index + 1
+        queueNext()
         onEvent?(.trackEnded(index))
         if let next = item(track), next.status == .failed { failed(track, ObjectIdentifier(next)) }
     }

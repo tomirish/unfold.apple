@@ -10,8 +10,11 @@ Unfold/Info.plist
 Mac/Info.plist
 TV/Info.plist
 UnfoldWidgets/Info.plist
+Rough/UnfoldRough.xcodeproj/
+Rough/Simulator/Info.plist
 .swiftpm/
 UnfoldKit/.build/
+Rough/.build/
 # Machine-local settings (simulator names, the 1Password item): never committed
 scripts/local.env
 .superpowers/

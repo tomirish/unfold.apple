@@ -1,0 +1,63 @@
+# The rough run's second layer: Unfold as it is, plus Simulator/Local.swift, under a name and an id
+# of its own. Nothing here is ever archived or uploaded. scripts/rough_run.sh generates it.
+name: UnfoldRough
+options:
+  deploymentTarget:
+    iOS: "26.0"
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    ENABLE_USER_SCRIPT_SANDBOXING: YES
+packages:
+  UnfoldKit:
+    path: ../UnfoldKit
+targets:
+  UnfoldRough:
+    type: application
+    platform: iOS
+    sources:
+      - path: ../Unfold
+        excludes: [Info.plist, Unfold.entitlements]
+      - Simulator/Local.swift
+    dependencies:
+      - package: UnfoldKit
+    info:
+      path: Simulator/Info.plist
+      properties:
+        CFBundleDisplayName: Unfold Rough
+        UILaunchScreen: {}
+        UIBackgroundModes: [audio]
+        UIApplicationSceneManifest: {UIApplicationSupportsMultipleScenes: true}
+        # The stand-in server on this Mac speaks http. Unfold itself never does.
+        NSAppTransportSecurity: {NSAllowsArbitraryLoads: true}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.tomirish.unfold.rough
+        TARGETED_DEVICE_FAMILY: "1,2"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
+  RoughUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources: [Simulator/RoughUITests.swift]
+    dependencies:
+      - target: UnfoldRough
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: net.tomirish.unfold.rough.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: UnfoldRough
+schemes:
+  UnfoldRough:
+    build:
+      targets:
+        UnfoldRough: all
+        RoughUITests: [test]
+    test:
+      # As it ships: a debug build is slower, and keeps other things in memory.
+      config: Release
+      targets: [RoughUITests]

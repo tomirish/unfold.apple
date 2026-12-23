@@ -1,30 +1,60 @@
 import SwiftUI
 import UnfoldKit
 
+/// What a book's page shows: the book, or why it isn't there. With neither, it is loading.
+@MainActor
+@Observable
+final class BookPage {
+    private(set) var book: Book?
+    private(set) var failure: ABSError?
+    private var wasCancelled = false
+
+    func load(_ bookID: String, from client: ABSClient, library: LibraryModel?) async {
+        if wasCancelled {
+            wasCancelled = false
+            failure = nil
+        }
+        library?.recall(bookID)
+        do {
+            let found = try await client.book(bookID)
+            library?.recall(bookID, told: found.progress)
+            book = found
+            failure = nil
+        } catch is CancellationError {
+            // Mostly the page went away, and it loads again when it comes back. If it is still here, it
+            // must not spin for good.
+            guard book == nil else { return }
+            wasCancelled = true
+            failure = .offline
+        } catch {
+            failure = error as? ABSError ?? .server(0)
+        }
+    }
+}
+
 struct BookView: View {
     let bookID: String
     let player: Player
     let client: ABSClient
     let openPlayer: () -> Void
     @Environment(AppModel.self) private var app
-    @State private var book: Book?
-    @State private var failure: ABSError?
+    @State private var page = BookPage()
 
     /// The library hears of every place as it is reached, so the page keeps up while a book plays.
     private var place: MediaProgress? { app.library?.progress[bookID] }
 
     var body: some View {
         ScrollView {
-            if let book {
+            if let book = page.book {
                 details(title: book.title, byline: byline(book), length: book.duration, progress: place,
                         summary: book.summary) {
                     DownloadControl(book: book, downloads: app.downloads, client: client)
                 }
-            } else if failure != nil, let saved = app.downloads.downloaded.first(where: { $0.id == bookID }) {
+            } else if page.failure != nil, let saved = app.downloads.downloaded.first(where: { $0.id == bookID }) {
                 details(title: saved.title, byline: saved.author, length: saved.duration, progress: place, summary: "") {
                     Label("Downloaded", systemImage: "arrow.down.circle.fill").font(.footnote).foregroundStyle(.secondary)
                 }
-            } else if let failure {
+            } else if let failure = page.failure {
                 ContentUnavailableView {
                     Label("Can't Load This Book", systemImage: "exclamationmark.triangle")
                 } description: {
@@ -40,19 +70,7 @@ struct BookView: View {
         .task { await load() }
     }
 
-    private func load() async {
-        app.library?.recall(bookID)
-        do {
-            let found = try await client.book(bookID)
-            app.library?.recall(bookID, told: found.progress)
-            book = found
-            failure = nil
-        } catch is CancellationError {
-            // The page went away: nothing to say.
-        } catch {
-            failure = error as? ABSError ?? .server(0)
-        }
-    }
+    private func load() async { await page.load(bookID, from: client, library: app.library) }
 
     private func details(title: String, byline: String, length: Double, progress: MediaProgress?, summary: String,
                          @ViewBuilder download: () -> some View) -> some View {

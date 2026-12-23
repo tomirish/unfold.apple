@@ -53,7 +53,9 @@ rm -rf "$out"
 git worktree add --quiet --detach "$out/unfold" "$commit"
 cd "$out/unfold"
 
-if ! swift test --package-path UnfoldKit || ! scripts/test_app.sh; then
+# Xcode writes its whole environment into its build folder, so no build is given the 1Password token.
+# Only op, below, needs it.
+if ! env -u OP_SERVICE_ACCOUNT_TOKEN swift test --package-path UnfoldKit || ! scripts/test_app.sh; then
   echo "testflight: the tests failed, so there is no build" >&2
   exit 1
 fi
@@ -68,10 +70,10 @@ if ! key_id=$(op read "$ASC_KEY_ITEM/key id") || ! issuer_id=$(op read "$ASC_KEY
 fi
 auth=(-authenticationKeyPath "$keydir/AuthKey.p8" -authenticationKeyID "$key_id"
   -authenticationKeyIssuerID "$issuer_id")
-xcodebuild archive -project Unfold.xcodeproj -scheme Unfold -destination generic/platform=iOS \
+env -u OP_SERVICE_ACCOUNT_TOKEN xcodebuild archive -project Unfold.xcodeproj -scheme Unfold -destination generic/platform=iOS \
   -archivePath "$out/Unfold.xcarchive" -allowProvisioningUpdates "${auth[@]}" -quiet \
   CURRENT_PROJECT_VERSION="$build"
-xcodebuild -exportArchive -archivePath "$out/Unfold.xcarchive" -exportPath "$out" \
+env -u OP_SERVICE_ACCOUNT_TOKEN xcodebuild -exportArchive -archivePath "$out/Unfold.xcarchive" -exportPath "$out" \
   -exportOptionsPlist scripts/export-options.plist -allowProvisioningUpdates "${auth[@]}"
 # When this build was uploaded: TestFlight builds stop opening 90 days later.
 mkdir -p "$HOME/.local/share/unfold"

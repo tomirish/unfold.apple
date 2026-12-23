@@ -17,6 +17,8 @@ CarPlay Audio on.
 - `swift test --package-path UnfoldKit`: the package tests (Swift Testing). Fast, no simulator.
 - `scripts/test_app.sh`: `xcodegen generate`, then the app tests on a simulator. `SIMULATOR` (a
   name or UDID) picks one; `scripts/local.env` (gitignored) may set it on the Mac.
+- `scripts/rough_run.sh`: hours of rough use before a build goes out, and what counts as a fault
+  (`docs/rough-run.md`). `package` needs no simulator; `simulator` uses the real app for minutes.
 - `scripts/testflight.sh`: the TestFlight upload, from main's newest commit only. Needs
   `ASC_KEY_ITEM` in `scripts/local.env`.
 - `scripts/check_profiles.sh`: whether the App Store profiles for the app and its widgets are on this

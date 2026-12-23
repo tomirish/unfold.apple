@@ -68,6 +68,14 @@ final class FakeServer: @unchecked Sendable {
         get { lock.withLock { slowRoutes } }
         set { lock.withLock { slowRoutes = newValue } }
     }
+    /// What was asked on these routes happens, and the answer gets lost on the way back.
+    var answersLost: Set<Route> {
+        get { lock.withLock { lostRoutes } }
+        set { lock.withLock { lostRoutes = newValue } }
+    }
+    private var lostRoutes: Set<Route> = []
+    fileprivate func loseAnswer(_ route: Route) throws { if answersLost.contains(route) { throw ABSError.offline } }
+
     let lag: Duration
     fileprivate func lag(_ route: Route) async {
         if route == .place {
@@ -240,6 +248,7 @@ struct FakeConnection: PlaybackAPI, LocalSessionAPI {
     func sync(_ session: PlaybackSession, currentTime: Double, timeListened: Double) async throws {
         await server.lag(.sync)
         try server.sync(session.id, currentTime, timeListened)
+        try server.loseAnswer(.sync)
     }
     func close(_ session: PlaybackSession, currentTime: Double, timeListened: Double) async throws {
         await server.lag(.close)
@@ -252,6 +261,7 @@ struct FakeConnection: PlaybackAPI, LocalSessionAPI {
     func sendLocal(_ session: LocalSession) async throws {
         await server.lag(.local)
         try server.local(session, user: user)
+        try server.loseAnswer(.local)
     }
     func place(of bookID: String) async throws -> MediaProgress? {
         await server.lag(.place)

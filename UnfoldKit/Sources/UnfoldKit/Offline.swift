@@ -132,9 +132,8 @@ public actor OfflinePlayback {
     // MARK: Opening
 
     /// Opens a play of a book at the newest place known, once what this device still holds for it
-    /// has been sent. `old` is a play of the same book whose audio failed, which this one takes over.
-    public func openSession(for bookID: String, device: DeviceInfo,
-                            replacing old: PlaybackSession? = nil) async throws -> PlaybackSession {
+    /// has been sent.
+    public func openSession(for bookID: String, device: DeviceInfo) async throws -> PlaybackSession {
         let play: Play
         if let saved = store.book(bookID) {
             do {
@@ -145,9 +144,14 @@ public actor OfflinePlayback {
         } else {
             play = try await openOnServer(bookID, device: device)
         }
-        if let old, let id = id(of: old) { plays[id] = nil }
         plays[play.record.id] = play
         return play.session
+    }
+
+    /// Another play of the book has taken over from this one. Until then this one keeps the place: the
+    /// new one may still fail to open.
+    public func release(_ session: PlaybackSession) {
+        if let id = id(of: session) { plays[id] = nil }
     }
 
     private func openOnServer(_ bookID: String, device: DeviceInfo) async throws -> Play {
@@ -175,6 +179,7 @@ public actor OfflinePlayback {
             duration: opened.duration, startTime: start, now: now(), device: device))
         record.base = base
         record.unchecked = unchecked
+        record.follow(held)
         return Play(session: opened.starting(at: start), sessionIDs: [opened.id], device: device, isLocal: false, record: record)
     }
 
@@ -186,7 +191,9 @@ public actor OfflinePlayback {
             duration: book.duration, startTime: start, now: now(), device: device))
         let told = listening.serverPlace(of: book.id)
         record.base = place == told ? told : place.map { KnownPlace(time: $0.time, updatedAt: 0, isFinished: false) }
-        record.unchecked = place == told ? 0 : heardUnchecked(before: listening.held(of: book.id))
+        let held = listening.held(of: book.id)
+        record.unchecked = place == told ? 0 : heardUnchecked(before: held)
+        record.follow(held)
         let session = PlaybackSession(id: record.id, libraryItemId: book.id, displayTitle: book.title,
                                       displayAuthor: book.author, currentTime: start, duration: book.duration,
                                       audioTracks: book.files.map(\.track), chapters: book.chapters)
@@ -286,6 +293,7 @@ public actor OfflinePlayback {
     }
 
     private func report(_ record: ListeningRecord, on session: PlaybackSession) async throws {
+        noteSent(record)
         try await remote.sync(session, currentTime: record.session.currentTime, timeListened: record.unsent)
         let sentAt = Self.milliseconds(now())
         taken(record, locally: false)
@@ -302,6 +310,12 @@ public actor OfflinePlayback {
         if let progress, progress.currentTime == record.session.currentTime, let stamp = progress.lastUpdate {
             listening.noteClock(ahead: stamp - sentAt)
         }
+    }
+
+    /// Before a place goes out. A record of a play that is over never gets another place, so only a
+    /// play going on has to remember; it is on disk with the next place written down.
+    private func noteSent(_ record: ListeningRecord) {
+        plays[record.id]?.record.noteSent(record.session.currentTime)
     }
 
     /// Whether this device holds something of a play that the server is missing.
@@ -359,6 +373,7 @@ public actor OfflinePlayback {
             $0.session.currentTime = move.place
             $0.isPlaceUnsent = false
             $0.unchecked = nil
+            $0.forgetSent()
         }
     }
 
@@ -372,6 +387,7 @@ public actor OfflinePlayback {
                 libraryItemId: old.bookID, displayTitle: old.session.displayTitle, displayAuthor: old.session.displayAuthor,
                 duration: old.session.duration, startTime: old.session.currentTime, now: now(), device: play.device))
             next.base = old.isPlaceUnsent ? KnownPlace(time: old.session.currentTime, updatedAt: 0, isFinished: false) : old.base
+            next.follow(old)
             play.record = next
             plays[id] = nil
         }
@@ -502,6 +518,7 @@ public actor OfflinePlayback {
             }
         }
         guard isOwners else { throw ABSError.signedOut }
+        noteSent(record)
         try await local.sendLocal(sending)
         if known != nil {
             taken(record, locally: true, stamp: sending.updatedAt)
@@ -532,6 +549,7 @@ public actor OfflinePlayback {
             if !locally { $0.session.timeListening = max(0, $0.session.timeListening - sent.unsent) }
             if $0.place == sent.place { $0.isPlaceUnsent = false }
             if isOurs { $0.base = KnownPlace(time: time, updatedAt: stamp ?? $0.base?.updatedAt ?? 0, isFinished: sent.reachedEnd) }
+            $0.noteAnswered(time)
         }
         if isOurs { listening.noteTaken(time, isFinished: sent.reachedEnd, of: sent.bookID) }
     }

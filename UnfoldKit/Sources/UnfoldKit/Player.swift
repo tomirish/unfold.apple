@@ -129,6 +129,8 @@ public final class Player {
     private var sinceReopened: Double = 0
     /// Counts what the listener asks for, so an answer that comes after a later tap is dropped.
     private var turn = 0
+    /// The turn of the last play opened.
+    private var opening = 0
     /// The question to the server where the book has got to. Nothing is sent while it is open.
     private var asking: Task<Void, Never>?
     private var isAsking: Bool { asking != nil }
@@ -140,6 +142,8 @@ public final class Player {
     private struct Step {
         /// A place chosen outright, whatever the place was.
         var isChoice = false
+        /// The place on screen after it.
+        let to: Double
         let change: (Double) -> Double
     }
     /// The listener chose a place outright since this device lost track of the server's.
@@ -188,6 +192,9 @@ public final class Player {
         isPlaying = true
         isWaiting = true
         if isBroken {
+            // Moves made long ago are written down already. Another device may have gone on since, and
+            // they are not to be made again on top of that.
+            if hasBeenAWhile { steps = [] }
             await open(current.libraryItemId, replacing: current)
             return
         }
@@ -263,12 +270,20 @@ public final class Player {
         isWaiting = old != nil
         turn += 1
         let mine = turn
+        opening = mine
         if old == nil { steps = [] }
         stepsWait = false
         do {
-            let opened = try await api.openSession(for: bookID, device: device, replacing: old)
+            let opened = try await api.openSession(for: bookID, device: device)
             guard mine == turn else {
-                if let old, session?.id == old.id { load(opened) } else { await api.discard(opened) }
+                // Paused meanwhile: ready for the next Play. With another one on its way the steps are
+                // for that one, and the server has closed this.
+                if let old, session?.id == old.id, opening == mine {
+                    load(opened)
+                    await api.release(old)
+                } else {
+                    await api.discard(opened)
+                }
                 return
             }
             guard !opened.audioTracks.isEmpty else {
@@ -280,9 +295,11 @@ public final class Player {
             }
             load(opened)
             beginPlaying()
+            if let old { await api.release(old) }
             send()
         } catch {
             guard mine == turn else { return }
+            pausedAt = pausedAt ?? now()
             isPlaying = false
             isWaiting = false
             if error is CancellationError { return }
@@ -345,14 +362,27 @@ public final class Player {
         moved = true
         movedFrom = nil
         if !isBroken { engine.seek(to: timeline.locate(elapsed)) }
-        steps.append(Step(isChoice: isChoice, change: change))
-        // A play whose audio failed makes the move on the place its next session brings.
-        if isAsking || isBroken { return }
-        if hasBeenAWhile, !isPlaying {
+        steps.append(Step(isChoice: isChoice, to: elapsed, change: change))
+        if isAsking { return }
+        if isBroken {
+            Task { await keep() }
+        } else if hasBeenAWhile, !isPlaying {
             startAsking(session)
         } else {
             Task { await save() }
         }
+    }
+
+    /// A play whose audio failed makes the move again on the place its next session brings. Until then
+    /// it is written down here, and not sent: the server may be opening that session now.
+    private func keep() async {
+        guard let session, isBroken else { return }
+        if hasBeenAWhile {
+            // Another device may have moved the book meanwhile, and then its place counts.
+            pausedAt = now()
+            await api.doubt(session)
+        }
+        await save(sending: false)
     }
 
     private func clamped(_ time: Double) -> Double { min(max(0, time), timeline.duration) }
@@ -448,6 +478,7 @@ public final class Player {
                 engine.pause()
                 steps = []
                 isBroken = true
+                pausedAt = pausedAt ?? now()
                 isPlaying = false
                 isWaiting = false
                 failure = "The audio file ends early: part of this book is missing. Your place is kept."
@@ -461,6 +492,7 @@ public final class Player {
             await save()
             guard isPlaying else { return }
             guard !reopened, !isFormat(event) else {
+                pausedAt = pausedAt ?? now()
                 isPlaying = false
                 isWaiting = false
                 failure = reason(for: event)
@@ -517,6 +549,9 @@ public final class Player {
         sinceSave = 0
         isPlaceOnDeviceOnly = false
         timeline = BookTimeline(tracks: opened.audioTracks)
+        // The steps up to this place are in it already.
+        let known = steps.lastIndex { abs($0.to - opened.currentTime) <= 1 }.map { $0 + 1 } ?? 0
+        let steps = steps[known...]
         elapsed = clamped(steps.reduce(opened.currentTime) { $1.change($0) })
         moved = !steps.isEmpty
         choseHere = steps.contains(where: \.isChoice)
@@ -590,13 +625,13 @@ public final class Player {
 
     /// Hands what was heard over to be written down and sent. The seconds are handed over once and
     /// counted from zero again here.
-    private func save() async {
+    private func save(sending: Bool = true) async {
         sinceSave = 0
         if !isAsking, !isBroken, !stepsWait { steps = [] }
         guard !isAsking, let open = session, let news = takeNews() else { return }
         await api.record(open, at: news.place, heard: news.heard)
         tell(news.place, in: open)
-        send()
+        if sending { send() }
     }
 
     private func tell(_ place: Double, in book: PlaybackSession, reachedEnd: Bool = false) {
@@ -626,7 +661,7 @@ public final class Player {
                     if session?.id == open.id { isPlaceOnDeviceOnly = false }
                     onSent?()
                     if let move, session?.id == open.id, !isAsking {
-                        if choseHere { steps = [Step(isChoice: true) { [elapsed] _ in elapsed }] }
+                        if choseHere { steps = [Step(isChoice: true, to: elapsed) { [elapsed] _ in elapsed }] }
                         await go(to: move)
                         await save()
                         syncAgain = true

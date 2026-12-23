@@ -21,10 +21,32 @@ struct ListeningRecord: Codable, Sendable, Equatable, Identifiable {
     /// device did meanwhile. Less, and the server's place wins.
     static let decisive = 300.0
 
+    /// The places this play has sent and got no answer for, the last one last. An answer can get lost
+    /// on the way back, and then the server has one of these with nobody here knowing.
+    private(set) var sentPlaces: [Double]?
+
+    mutating func noteSent(_ place: Double) {
+        guard sentPlaces?.last != place else { return }
+        // Two hours of tries, one every 15 seconds.
+        sentPlaces = Array(((sentPlaces ?? []) + [place]).suffix(500))
+    }
+
+    /// The answer for this place came. From here on the server having it says nothing about whose it is:
+    /// another device may have gone back there. The others stay, as they may still reach the server.
+    mutating func noteAnswered(_ place: Double) { sentPlaces?.removeAll { $0 == place } }
+
+    /// This play goes on from `last`, whose places may still turn up on the server.
+    mutating func follow(_ last: ListeningRecord?) { sentPlaces = last?.sentPlaces }
+
+    /// Another device's place is the start of this play now.
+    mutating func forgetSent() { sentPlaces = nil }
+
     /// Whether another device moved the book since `base`. Told by the server's own stamp and
     /// place, never by this device's clock.
     func isBehind(_ server: MediaProgress) -> Bool {
         if abs(server.currentTime - session.currentTime) <= 1 { return false }
+        // Somebody may have called the book finished there: that is not this play's doing.
+        if !server.isFinished, sentPlaces?.contains(where: { abs($0 - server.currentTime) <= 0.01 }) == true { return false }
         guard let base else { return !server.isFinished }
         // A finished book being played again, when its place could not be read as it opened.
         if server.isFinished, base.updatedAt == 0, base.time == 0 { return false }
