@@ -254,6 +254,7 @@ struct PlayerControls: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @ScaledMetric(relativeTo: .largeTitle) private var playSize: CGFloat = 64
     @ScaledMetric(relativeTo: .subheadline) private var buttonWidth: CGFloat = 128
+    @ScaledMetric(relativeTo: .subheadline) private var thirdWidth: CGFloat = 96
     @ScaledMetric(relativeTo: .caption) private var stackedButtonWidth: CGFloat = 68
 
     /// A finger on the slider: the place under it, and the stretch the slider had when it was put
@@ -337,7 +338,7 @@ struct PlayerControls: View {
     }
 
     /// Speed, sleep timer, chapters, bookmarks and Up Next, all of one size: in a row where that fits, on
-    /// a short screen with the word under the symbol, otherwise two by two with Up Next below.
+    /// a short screen with the word under the symbol, otherwise three above two.
     private var options: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 10) { ForEach(0..<5) { option($0, width: buttonWidth) } }
@@ -345,9 +346,8 @@ struct PlayerControls: View {
                 HStack(spacing: 8) { ForEach(0..<5) { option($0, width: stackedButtonWidth, isStacked: true) } }
             }
             VStack(spacing: 10) {
-                HStack(spacing: 10) { ForEach(0..<2) { option($0, width: buttonWidth) } }
+                HStack(spacing: 10) { ForEach([0, 1, 4], id: \.self) { option($0, width: thirdWidth) } }
                 HStack(spacing: 10) { ForEach(2..<4) { option($0, width: buttonWidth) } }
-                option(4, width: buttonWidth)
             }
             VStack(spacing: 10) { ForEach(0..<5) { option($0, width: 0) } }
         }
