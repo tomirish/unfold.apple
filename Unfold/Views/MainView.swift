@@ -57,7 +57,8 @@ struct MainView: View {
             }
             Tab("Library", systemImage: "books.vertical", value: MainTab.library) {
                 beside(.library) {
-                    LibraryView(library: library, player: player, client: client, selection: $navigation.chosenBook, openPlayer: openPlayer)
+                    LibraryView(library: library, player: player, client: client, selection: $navigation.chosenBook,
+                                isWide: isWide && !showsPlayerBeside, openPlayer: openPlayer)
                 }
             }
             Tab("Stats", systemImage: "chart.bar", value: MainTab.stats) {
@@ -101,7 +102,7 @@ struct MainView: View {
                     Divider().ignoresSafeArea()
                 }
                 // Always here, so opening the player beside it loses nobody's place in a list.
-                page().environment(\.horizontalSizeClass, showsPlayerBeside ? .compact : width)
+                page()
             }
         }
     }

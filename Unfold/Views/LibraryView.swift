@@ -10,10 +10,10 @@ struct LibraryView: View {
     let player: Player
     let client: ABSClient
     @Binding var selection: String?
+    /// Room for the book beside the list.
+    let isWide: Bool
     let openPlayer: () -> Void
-    @Environment(\.horizontalSizeClass) private var width
 
-    private var isWide: Bool { width == .regular }
     /// The pushed book, in a narrow window.
     private var path: Binding<[String]> {
         Binding(get: { isWide ? [] : selection.map { [$0] } ?? [] }, set: { if !isWide { selection = $0.last } })
@@ -252,7 +252,8 @@ struct ContinueShelf: View {
     let player: Player
     let client: ABSClient
     let open: (String) -> Void
-    @ScaledMetric(relativeTo: .body) private var cover: CGFloat = 180
+    @ScaledMetric(relativeTo: .body) private var scaled: CGFloat = 180
+    private var cover: CGFloat { min(scaled, 280) }
 
     var body: some View {
         ScrollView {
