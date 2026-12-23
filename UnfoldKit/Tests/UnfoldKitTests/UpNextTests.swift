@@ -210,6 +210,7 @@ final class ListeningPhone {
         let upNext = UpNextModel(api: shelves, library: library, store: store, defaults: defaults, now: { clock.date })
         phone.player.onPlace = { library.note($0) }
         phone.player.onOpen = { upNext.opened($0) }
+        phone.player.bookBefore = { upNext.bookBefore($0) }
         phone.player.nextBook = { upNext.next(whenSleepIs: $0) }
         return (library, upNext)
     }
@@ -414,6 +415,80 @@ struct UpNextTests {
         #expect(!here.upNext.continuesSeries && here.list.isEmpty)
         here.upNext.continuesSeries = true
         #expect(here.list == ["s2", "s3", "s4"])
+    }
+
+    // MARK: Heard again
+
+    @Test func aSeriesHeardAgainPlaysThroughFinishedBooks() async {
+        for id in ["s1", "s2", "s3"] { server.set(100, in: id, finished: true) }
+        await here.load()
+        await here.play("s1")
+        #expect(here.player.elapsed == 0 && here.list == ["s2", "s3", "s4"])
+        await here.phone.hear(20)
+        await here.player.pause()
+        // Its place is no longer finished on the server, and Unfold was closed: still heard again.
+        await here.relaunch()
+        await here.load()
+        await here.play("s1")
+        #expect(here.player.elapsed == 20 && here.list == ["s2", "s3", "s4"])
+        await here.hearTheEnd()
+        #expect(here.playing == "s2" && here.player.elapsed == 0 && here.list == ["s3", "s4"])
+    }
+
+    @Test func goingOnToANewBookIsNotHearingAgain() async {
+        server.set(100, in: "s1", finished: true)
+        server.set(100, in: "s3", finished: true)
+        await here.load()
+        await here.play("s2")
+        #expect(here.list == ["s4"])
+        await here.play("s1")
+        #expect(here.list == ["s2", "s3", "s4"])
+        await here.play("s2")
+        #expect(here.list == ["s4"])
+    }
+
+    @Test func aLastBookPlayedOnceMoreIsHeardAgain() async {
+        shelves.addBook("s4", series: [("saga", "4")])
+        server.set(100, in: "s4", finished: true)
+        await here.load()
+        await here.play("s3")
+        await here.hearTheEnd()
+        #expect(here.playing == nil && here.list.isEmpty)
+        await here.play("s3")
+        #expect(here.playing == "s3" && here.list == ["s4"])
+    }
+
+    // MARK: Speed
+
+    @Test func theNextOfASeriesTakesTheSpeed() async {
+        await here.load()
+        await here.play("s1")
+        here.player.setSpeed(1.5)
+        await here.upNext.add(["p1"])
+        await here.hearTheEnd()
+        // A pick outside the series starts at the usual speed, and the series goes on at its own.
+        #expect(here.playing == "p1" && here.player.speed == 1)
+        await here.hearTheEnd()
+        #expect(here.playing == "s2" && here.player.speed == 1.5 && here.phone.engine.rate == 1.5)
+        // Kept, as if it had been set there.
+        here.player.setSpeed(1.2)
+        await here.play("s1")
+        #expect(here.player.speed == 1.5)
+        await here.play("s2")
+        #expect(here.player.speed == 1.2)
+    }
+
+    @Test func aBooksOwnSpeedStays() async {
+        await here.load()
+        await here.play("s2")
+        here.player.setSpeed(1.3)
+        here.player.setSpeed(1)
+        await here.play("s1")
+        here.player.setSpeed(2)
+        await here.hearTheEnd()
+        #expect(here.playing == "s2" && here.player.speed == 1)
+        await here.hearTheEnd()
+        #expect(here.playing == "s3" && here.player.speed == 1)
     }
 
     // MARK: From a playlist

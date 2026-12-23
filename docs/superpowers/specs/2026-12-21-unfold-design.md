@@ -59,6 +59,9 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
 - **Series:** left out are finished books, books whose files are gone, books without a number (the
   order would be a guess) and a second edition of the same number. Of several series, the one that
   goes on and was heard most. A book in no series leads back to the series heard in the last 30 days.
+- **Heard again:** a book that was finished when it was opened means the series is heard again, and
+  its finished books count too, until a book not yet finished is opened. Only the device knows this.
+- **Speed:** a book with no speed of its own takes that of the book before it in the series.
 - **Picks:** a pick leaves the list when it begins to play. A finished book can be picked and plays
   from its start.
 - **Continue the series:** one switch, on at first. Off, only the picks play on.
@@ -76,7 +79,8 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
   nothing comes and nothing is stopped. After that, what came for a series left behind is stopped;
   whole books stay.
 - **How:** in reading order, up to 100 files at a time, since a transfer begun while Unfold is in the
-  background may wait for Wi-Fi and power. So several books can arrive at once.
+  background may wait for Wi-Fi and power. So several books can arrive at once. The one that plays
+  first has the highest priority, which is a wish: the system and the server decide.
 - **Room:** 5 GB always stay free, for photos and a system update, by the system's figure for important
   use and with what is still to come of other books counted in.
 - **Fewer or Off:** fewer stops what has not begun to arrive; Off stops all that came by itself. A

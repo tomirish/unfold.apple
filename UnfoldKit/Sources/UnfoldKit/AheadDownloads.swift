@@ -20,7 +20,7 @@ public enum DownloadsAhead: Int, CaseIterable, Sendable {
 /// It counts the books ahead of the one playing and tops them up: `check()` is called whenever
 /// something may have changed, and does nothing when all is well. The transfers are handed to the
 /// system in reading order, as many as fit, because one begun while Unfold is in the background may
-/// have to wait for Wi-Fi and power. The person's own downloads are never stopped or held up.
+/// have to wait for Wi-Fi and power. The one that plays first is asked for first. The person's own downloads are never stopped or held up.
 @MainActor
 @Observable
 public final class AheadDownloads {
@@ -81,6 +81,7 @@ public final class AheadDownloads {
     @ObservationIgnored private var again = false
     @ObservationIgnored private var isStopped = false
     @ObservationIgnored private var countedFor: String?
+    @ObservationIgnored private var first: String?
     /// The transfers under way were asked for with the old setting for mobile data.
     @ObservationIgnored private var mustRestart = false
 
@@ -157,6 +158,11 @@ public final class AheadDownloads {
             for id in saved.mine where isComing(id) { await downloads.restart(id) }
         }
         await topUp()
+        let next = wanted.first { isComing($0.id) && !downloads.isPaused($0.id) }?.id
+        if next != first {
+            first = next
+            await downloads.setFirst(next)
+        }
         waiting = isBegun ? wanted.filter { downloads.state(of: $0.id) == .none && !saved.refused.contains($0.id) } : []
         save()
     }

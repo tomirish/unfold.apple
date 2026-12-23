@@ -227,6 +227,9 @@ public protocol FileFetcher: Sendable {
     func cancel(bookID: String) async
     /// Holds a book's transfers where they are, or lets them go on.
     func setPaused(_ isPaused: Bool, bookID: String) async
+    /// The book whose transfers go before the others, those to come too. It is a wish: the system and
+    /// the server decide.
+    func setFirst(_ bookID: String?) async
     /// What is on its way now. The system can drop a transfer without a word.
     func underway() async -> Set<DownloadFile>
 }
@@ -444,12 +447,15 @@ public final class DownloadsModel {
         }
     }
 
+    func setFirst(_ bookID: String?) async { await fetcher.setFirst(bookID) }
+
     /// The person holds a download. What is here stays.
     public func pause(_ bookID: String) async {
         guard let now = underway[bookID], !now.hasFailed, !now.isPaused else { return }
         underway[bookID]?.isPaused = true
         store.setPaused(true, bookID)
         await fetcher.setPaused(true, bookID: bookID)
+        onSettled?()
     }
 
     /// Goes on with a download that was paused, or asks again for one that failed. The system may have
@@ -460,6 +466,7 @@ public final class DownloadsModel {
         store.setPaused(false, bookID)
         await fetcher.setPaused(false, bookID: bookID)
         await fetchMissing(of: now.plan, client: client)
+        onSettled?()
     }
 
     private func fetchMissing(of plan: DownloadedBook, client: ABSClient) async {

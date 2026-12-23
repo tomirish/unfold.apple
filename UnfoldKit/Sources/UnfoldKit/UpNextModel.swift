@@ -63,6 +63,8 @@ public final class UpNextModel {
         var taken: [Taken] = []
         var shelf: Shelf?
         var current: String?
+        /// A book that had been finished when it was opened: the listener hears its series again.
+        var again: String?
         /// The current book is in no series.
         var isAlone = false
     }
@@ -109,9 +111,19 @@ public final class UpNextModel {
         return books.first?.id
     }
 
+    /// The book of the same series the listener came from, whose speed a book without its own takes.
+    public func bookBefore(_ bookID: String) -> String? {
+        guard let shelf = saved.shelf, shelf.has(bookID), shelf.bookID != bookID else { return nil }
+        return shelf.bookID
+    }
+
     /// The player loaded a book, whoever chose it.
     public func opened(_ bookID: String) {
-        guard bookID != playing else { return }
+        if place(bookID)?.isFinished == true { saved.again = bookID }
+        guard bookID != playing else {
+            settle()
+            return
+        }
         playing = bookID
         takeOff([bookID])
         Task { await refresh() }
@@ -375,7 +387,7 @@ public final class UpNextModel {
             from = before.id
         }
         let all: [SeriesRef]
-        if let shelf = saved.shelf, !SeriesOrder.following(from, in: shelf.books, place: place).isEmpty {
+        if let shelf = saved.shelf, !following(from, in: shelf.books).isEmpty {
             all = [shelf.series]
         } else {
             all = try await api.series(of: from)
@@ -384,13 +396,17 @@ public final class UpNextModel {
         for series in all {
             let books = try await api.books(in: series)
             // Of several series, the one that goes on, then the one most was heard of.
-            let score = (SeriesOrder.following(from, in: books, place: place).isEmpty ? 0 : 1,
+            let score = (following(from, in: books).isEmpty ? 0 : 1,
                          books.filter { place($0.book.id).map { $0.isFinished || $0.currentTime > 0 } ?? false }.count)
             if best == nil || score > best!.score { best = (Shelf(series: series, books: books, bookID: from), score) }
         }
         // The player may have gone on to another book meanwhile; its own reading follows.
         guard current == self.current else { return }
         saved.shelf = best?.shelf
+    }
+
+    private func following(_ bookID: String, in books: [SeriesBook]) -> [UpNextBook] {
+        SeriesOrder.following(bookID, in: books, isAgain: saved.again == bookID, place: place)
     }
 
     /// Whether a book is in no series. One not known here may be in some.
@@ -414,7 +430,7 @@ public final class UpNextModel {
         picked = saved.picks.filter { $0.isPlayable && $0.id != playing && !isTaken($0.id) }
         var rest: [UpNextBook] = []
         if continuesSeries, let shelf = saved.shelf, shelf.bookID == current || saved.isAlone {
-            rest = SeriesOrder.following(shelf.bookID, in: shelf.books, place: place)
+            rest = following(shelf.bookID, in: shelf.books)
             // Back from a pick: the book it came between goes on first.
             if shelf.bookID != current, place(shelf.bookID)?.isFinished != true,
                let book = shelf.books.first(where: { $0.book.id == shelf.bookID })?.book, book.isPlayable {

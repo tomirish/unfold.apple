@@ -380,6 +380,45 @@ struct AheadDownloadTests {
         #expect(phone.there == ["s2"])
     }
 
+    @Test func theBookThatPlaysFirstIsAskedForFirst() async throws {
+        let phone = DownloadingPhone(.three)
+        await phone.load()
+        await phone.play("s1")
+        #expect(await phone.fetcher.firsts == ["s2"])
+        await phone.here.upNext.add(["p1"])
+        await phone.ahead.settled()
+        #expect(await phone.fetcher.firsts == ["s2", "p1"])
+        await phone.downloads.pause("p1")
+        await phone.ahead.settled()
+        #expect(await phone.fetcher.firsts.last == "s2")
+        await phone.downloads.goOn("p1")
+        await phone.ahead.settled()
+        #expect(await phone.fetcher.firsts.last == "p1")
+        try await phone.arrive("p1")
+        #expect(await phone.fetcher.firsts.last == "s2")
+        phone.ahead.ahead = .off
+        await phone.ahead.settled()
+        #expect(await phone.fetcher.firsts.last == .some(nil))
+    }
+
+    @Test func aSeriesHeardAgainComesDownOnceMore() async throws {
+        let phone = DownloadingPhone(.one)
+        for id in ["s1", "s2"] { phone.server.set(600, in: id, finished: true) }
+        await phone.load()
+        await phone.play("s1")
+        #expect(phone.coming == ["s2"])
+        try await phone.arrive("s2")
+        await phone.load()
+        #expect(phone.there == ["s2"])
+        // Heard to the end this time, it goes like any other.
+        await phone.end()
+        #expect(phone.here.playing == "s2")
+        await phone.here.phone.hear(310)
+        await phone.load()
+        await phone.end()
+        #expect(phone.here.playing == "s3" && !phone.there.contains("s2"))
+    }
+
     @Test func aFailedOneCanBeTriedAgain() async throws {
         let phone = DownloadingPhone()
         await phone.load()

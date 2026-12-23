@@ -242,8 +242,9 @@ struct SeriesNumber: Codable, Sendable, Equatable {
 
 enum SeriesOrder {
     /// The books that come after one, by number. Left out: books heard to the end, books that can't
-    /// play, books without a number, and a second edition of a number already there.
-    static func following(_ bookID: String, in books: [SeriesBook], place: (String) -> MediaProgress?) -> [UpNextBook] {
+    /// play, books without a number, and a second edition of a number already there. For a listener
+    /// who hears the series `isAgain`, finished books count like any other.
+    static func following(_ bookID: String, in books: [SeriesBook], isAgain: Bool = false, place: (String) -> MediaProgress?) -> [UpNextBook] {
         guard var reached = books.first(where: { $0.book.id == bookID })?.number?.last else { return [] }
         // Of two with the same number, the one heard counts, then the one begun.
         func rank(_ book: UpNextBook) -> Int {
@@ -256,7 +257,7 @@ enum SeriesOrder {
         var following: [UpNextBook] = []
         for entry in ordered where entry.number.first > reached {
             reached = entry.number.last
-            if entry.rank > 0 { following.append(entry.book) }
+            if entry.rank > 0 || (isAgain && entry.book.isPlayable) { following.append(entry.book) }
         }
         return following
     }

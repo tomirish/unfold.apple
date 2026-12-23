@@ -49,13 +49,14 @@ public struct BookSpeeds: @unchecked Sendable {
         self.defaults = defaults
     }
 
-    public func speed(for bookID: String) -> Double {
-        (defaults.dictionary(forKey: key)?[bookID] as? Double) ?? 1
-    }
+    public func speed(for bookID: String) -> Double { remembered(for: bookID) ?? 1 }
+
+    /// Nil for a book whose speed was never set.
+    func remembered(for bookID: String) -> Double? { defaults.dictionary(forKey: key)?[bookID] as? Double }
 
     public func set(_ speed: Double, for bookID: String) {
         var all = defaults.dictionary(forKey: key) ?? [:]
-        all[bookID] = speed == 1 ? nil : speed
+        all[bookID] = speed
         defaults.set(all, forKey: key)
     }
 }
@@ -96,6 +97,8 @@ public final class Player {
     @ObservationIgnored public var onSent: (() -> Void)?
     /// Told each book once it is loaded.
     @ObservationIgnored public var onOpen: ((String) -> Void)?
+    /// Asked, for a book with no speed of its own, which book of the series was heard before it.
+    @ObservationIgnored public var bookBefore: ((String) -> String?)?
     /// Asked at the end of a book which one plays next, if any, with the sleep timer as it stands.
     @ObservationIgnored public var nextBook: ((SleepTimer) -> String?)?
     /// Told when a book was heard to its end and the server was tried with it.
@@ -578,6 +581,10 @@ public final class Player {
         moved = !steps.isEmpty
         choseHere = steps.contains(where: \.isChoice)
         stopAsking()
+        if speeds.remembered(for: opened.libraryItemId) == nil,
+           let taken = bookBefore?(opened.libraryItemId).flatMap(speeds.remembered) {
+            speeds.set(taken, for: opened.libraryItemId)
+        }
         speed = speeds.speed(for: opened.libraryItemId)
         loadAudio()
         onOpen?(opened.libraryItemId)
