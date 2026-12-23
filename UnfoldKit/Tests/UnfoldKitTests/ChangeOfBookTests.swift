@@ -140,4 +140,20 @@ struct ChangeOfBookTests {
         await (await endInto("s2")).value
         #expect(here.playing == "s2" && here.player.isPlaying)
     }
+
+    /// The rough run (seeds 6 and 22): the listener chose another book between two, and the change that was
+    /// called off took the sleep timer with it. The book would have played all night.
+    @Test func anotherBookChosenInBetweenKeepsTheSleepTimer() async {
+        await here.load()
+        await here.play("s1")
+        here.player.setSleep(.remaining(600))
+        server.answerPlay(of: "s2", .late)
+        let ending = await endInto("s2")
+        // The book chosen takes longer than the one called off.
+        server.slow = [.play]
+        let choosing = Task { await here.player.play("s7") }
+        await ending.value
+        await choosing.value
+        #expect(here.playing == "s7" && here.player.isPlaying && here.player.sleep == .remaining(600))
+    }
 }

@@ -147,6 +147,8 @@ public final class Player {
     private var sinceReopened: Double = 0
     /// Counts what the listener asks for, so an answer that comes after a later tap is dropped.
     private var turn = 0
+    /// How many plays are being opened now.
+    private var beingOpened = 0
     /// The turn of the last play opened.
     private var opening = 0
     /// The question to the server where the book has got to. Nothing is sent while it is open.
@@ -337,6 +339,8 @@ public final class Player {
         turn += 1
         let mine = turn
         opening = mine
+        beingOpened += 1
+        defer { beingOpened -= 1 }
         if old == nil { steps = [] }
         stepsWait = false
         do {
@@ -619,7 +623,8 @@ public final class Player {
         if turn == ending { await play(next, isPressed: false) }
         guard mine == changes else { return }
         isMovingOn = false
-        if session == nil { sleep = .off }
+        // Nothing follows. A book the listener chose meanwhile, and that is still being opened, keeps the timer.
+        if session == nil, beingOpened == 0 { sleep = .off }
     }
 
     /// The audio ran out about where the book does. A file cut short ends sooner, and at once when the
