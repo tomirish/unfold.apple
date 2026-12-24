@@ -155,6 +155,7 @@ struct ProfileTests {
         let app = await start()
         var record = ListeningRecord(session: LocalSession(libraryItemId: "gone", displayTitle: "A Lost Book", displayAuthor: "", duration: 60,
                                                            startTime: 0, now: Date()))
+        record.unsent = 60
         record.refusals = 3
         record.refusedAt = Date().timeIntervalSince1970 * 1000
         try app.downloadStore.listening.save(record)
