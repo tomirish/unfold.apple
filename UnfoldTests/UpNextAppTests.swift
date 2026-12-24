@@ -51,6 +51,15 @@ final class SeriesServer: HTTPTransport, @unchecked Sendable {
     }
 }
 
+/// The words that can be read in a window.
+@MainActor func wordsSeen(on window: UIWindow) throws -> String {
+    let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+    let reading = VNRecognizeTextRequest()
+    reading.usesLanguageCorrection = false
+    try VNImageRequestHandler(cgImage: try #require(picture.cgImage)).perform([reading])
+    return (reading.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+}
+
 /// The screens of Up Next and Downloads in the whole app, in each of their states.
 @MainActor
 @Suite(.serialized)
@@ -75,11 +84,7 @@ struct UpNextAppTests {
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
         try await Task.sleep(for: .seconds(1))
-        let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
-        let reading = VNRecognizeTextRequest()
-        reading.usesLanguageCorrection = false
-        try VNImageRequestHandler(cgImage: try #require(picture.cgImage)).perform([reading])
-        return (reading.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+        return try wordsSeen(on: window)
     }
 
     private func panel(_ app: AppModel) throws -> some View {
