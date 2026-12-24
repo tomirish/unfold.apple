@@ -64,19 +64,16 @@ struct StatsPageTests {
         return UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { window.layer.render(in: $0.cgContext) }
     }
 
-    /// The page's picture once it stands still, the finished books' covers it asked for, and two rows of
-    /// them: a folded iPhone Duo's buttons at the side leave the page less room.
-    private func page(days: Int, books: Int, width: CGFloat) async throws -> (picture: UIImage, covers: Int, twoRows: Int) {
-        let server = ListeningServer(days: days, books: books)
-        let window = try await open(server, width: width)
+    /// The page's picture once it stands still.
+    private func page(days: Int, books: Int, width: CGFloat) async throws -> UIImage {
+        let window = try await open(ListeningServer(days: days, books: books), width: width)
         defer { window.isHidden = true }
         try await Task.sleep(for: .seconds(2.5))
         let picture = picture(window)
         let pictures = FileManager.default.temporaryDirectory.appending(path: "Unfold pictures")
         try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
         try picture.pngData()?.write(to: pictures.appending(path: "stats-\(Int(width))-\(days)-days-\(books)-books.png"))
-        let margins: CGFloat = 64, sides = window.rootViewController?.view.safeAreaInsets ?? .zero
-        return (picture, server.covers, 2 * CoverWall.perRow(in: width - margins - sides.left - sides.right, atLeast: 68))
+        return picture
     }
 
     /// How much shorter than its neighbour a half of the page is: the longest stretch with nothing in it,
@@ -106,17 +103,33 @@ struct StatsPageTests {
     }
 
     @Test(arguments: [0, 1, 7, 90], [340, 40, 4]) func noHalfOfAWidePageIsLeftEmpty(books: Int, days: Int) async throws {
-        let share = try emptyShare(try await page(days: days, books: books, width: 900).picture)
+        let share = try emptyShare(try await page(days: days, books: books, width: 900))
         #expect(share < 0.15, "\(share)")
     }
 
     @Test func onlyTwoRowsOfFinishedBooksUntilAskedForMore() async throws {
-        for (books, width) in [(90, 900.0), (90, 390), (7, 390)] {
-            let page = try await page(days: 340, books: books, width: width)
-            // Before its first layout the page takes a phone's width, two rows of four, and may ask for those.
-            let shown = min(books, page.twoRows), most = min(books, max(8, page.twoRows))
-            #expect((shown...most).contains(page.covers), "\(books) books, \(width) wide")
+        #expect(CoverWall.shown(of: 90, perRow: 4, all: false) == 8 && CoverWall.shown(of: 90, perRow: 10, all: false) == 20)
+        #expect(CoverWall.shown(of: 7, perRow: 4, all: false) == 7 && CoverWall.shown(of: 90, perRow: 4, all: true) == 90)
+        // The page keeps to it. How many it asks for depends on its margins and on its first guess, so only
+        // the most there can be is checked: two rows as wide as the window.
+        for width in [900.0, 390] {
+            let server = ListeningServer(days: 340, books: 90)
+            let window = try await open(server, width: width)
+            defer { window.isHidden = true }
+            let covers = try await countAtRest(server)
+            #expect(covers > 0 && covers <= 2 * CoverWall.perRow(in: width, atLeast: 68), "\(covers) covers, \(width) wide")
         }
+    }
+
+    /// The covers asked for, once there are some and no more come for a second. Ten seconds at most.
+    private func countAtRest(_ server: ListeningServer) async throws -> Int {
+        var count = 0, unchanged = 0
+        for _ in 0..<100 where unchanged < 10 {
+            try await Task.sleep(for: .milliseconds(100))
+            unchanged = server.covers == count && count > 0 ? unchanged + 1 : 0
+            count = server.covers
+        }
+        return count
     }
 
     /// Opened, the bars are a wave and then stand still; a pull to refresh plays it once more.

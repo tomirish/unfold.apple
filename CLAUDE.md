@@ -18,7 +18,9 @@ CarPlay Audio on.
 - `scripts/test_app.sh`: `xcodegen generate`, then the app tests on a simulator. `SIMULATOR` (a
   name or UDID) picks one; `scripts/local.env` (gitignored) may set it on the Mac. Every debug build
   in a simulator plays muted (`AVQueueAudioEngine`); `-sound YES` at launch lets it be heard. The rough run
-  is a release build, and its made-up books are silence.
+  is a release build, and its made-up books are silence. A new or changed test that shows a page runs alone
+  first, on the Duo and on the iPhone 16 Pro:
+  `SIMULATOR="Unfold Dark" scripts/test_app.sh -only-testing:UnfoldTests/StatsPageTests`.
 - `scripts/rough_run.sh`: hours of rough use before a build goes out, and what counts as a fault
   (`docs/rough-run.md`). `package` needs no simulator; `simulator` uses the real app for minutes.
 - `scripts/test_all.sh`: both of the above on a clean commit. It notes the files that passed, and the

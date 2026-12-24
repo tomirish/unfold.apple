@@ -1,13 +1,14 @@
 #!/bin/bash
 # Generates the Xcode project and runs the app's tests on an iPhone or iPad simulator.
 # DEVICE is iPhone (the default) or iPad. SIMULATOR names one, by name or UDID (default: the newest
-# available DEVICE). On the Mac, scripts/local.env may set it; on CI the newest runtime's last
-# matching simulator is used.
+# available DEVICE). On the Mac, scripts/local.env may set it instead; on CI the newest runtime's last
+# matching simulator is used. Arguments go to xcodebuild: -only-testing:UnfoldTests/StatsPageTests.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DEVICE="${DEVICE:-iPhone}"
 [[ "$DEVICE" == iPhone || "$DEVICE" == iPad ]] || { echo "DEVICE must be iPhone or iPad" >&2; exit 2; }
-[[ -f scripts/local.env ]] && source scripts/local.env
+# shellcheck source=/dev/null
+[[ -n "${SIMULATOR:-}" || ! -f scripts/local.env ]] || source scripts/local.env
 xcodegen generate --quiet
 if [[ -z "${SIMULATOR:-}" ]]; then
   SIMULATOR=$(xcrun simctl list devices available -j | DEVICE="$DEVICE" python3 -c '
@@ -27,4 +28,4 @@ echo "Testing on ${DEVICE} simulator ${SIMULATOR}"
 xcrun simctl bootstatus "$SIMULATOR" -b >/dev/null || true
 # Xcode writes its whole environment into its build folder: no 1Password token for it.
 env -u OP_SERVICE_ACCOUNT_TOKEN xcodebuild test -project Unfold.xcodeproj -scheme Unfold -destination "platform=iOS Simulator,arch=arm64,${where}" \
-  CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO
+  CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO "$@"

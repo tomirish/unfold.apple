@@ -528,13 +528,13 @@ private struct YearInReview: View {
     var body: some View {
         if let finished = summary.finished, !finished.isEmpty {
             let row = CoverWall.perRow(in: width, atLeast: type.isAccessibilitySize ? 120 : 68)
-            let isLong = finished.count > 2 * row
+            let shown = CoverWall.shown(of: finished.count, perRow: row, all: showsAll)
             SectionTitle("\(String(summary.year.year)) in Review").id(Self.top)
             Card {
                 VStack(alignment: .leading, spacing: 16) {
                     TileRow(tiles: (summary.year.seconds > 0 ? [listened] : []) + [Tile(value: count(finished.count, "book"), name: "Finished")])
                     LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: CoverWall.gap, alignment: .top), count: row), spacing: 14) {
-                        ForEach(isLong && !showsAll ? Array(finished.prefix(2 * row)) : finished) { book in
+                        ForEach(finished.prefix(shown)) { book in
                             VStack(spacing: 5) {
                                 SquareCover(bookID: book.id, client: client)
                                 Text(summary.day(of: book).shortText(near: summary.today)).font(.caption).foregroundStyle(.secondary)
@@ -545,7 +545,7 @@ private struct YearInReview: View {
                         }
                     }
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-                    if isLong {
+                    if finished.count > CoverWall.shown(of: finished.count, perRow: row, all: false) {
                         Button { showsAll.toggle() } label: {
                             Text(showsAll ? "Show Less" : "Show All \(finished.count)")
                                 .frame(maxWidth: .infinity, minHeight: 44)
@@ -579,6 +579,9 @@ enum CoverWall {
     static func perRow(in width: CGFloat, atLeast cover: CGFloat) -> Int {
         max(1, Int((width + gap) / (cover + gap)))
     }
+
+    /// Two rows until all are asked for.
+    static func shown(of count: Int, perRow: Int, all: Bool) -> Int { all ? count : min(count, 2 * perRow) }
 }
 
 /// The last sessions, newest first.
