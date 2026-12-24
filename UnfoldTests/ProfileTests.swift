@@ -181,7 +181,7 @@ struct ProfileTests {
         let shown = try await show(await start(playback: settings), page: .playback)
         defer { shown.window.isHidden = true }
         let seen = try words(on: shown)
-        for word in ["Skip Back", "45 Seconds", "Skip Forward", "60 Seconds", "Speed for New Books", "1.5", "Rewind When You Come Back", "after a longer break",
+        for word in ["Skip Back", "45 Seconds", "Skip Forward", "60 Seconds", "Speed for New Books", "1.5", "Rewind When You Come Back", "5 to 30 seconds",
                      "Lock the Progress Bar", "skip buttons still work"] {
             #expect(seen.contains(word), "\(word) in \(seen)")
         }
