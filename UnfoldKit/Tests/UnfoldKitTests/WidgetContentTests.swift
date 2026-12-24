@@ -6,9 +6,9 @@ import Testing
 private let noon = Date(timeIntervalSince1970: 1_800_000_000)
 
 private func book(_ id: String = "b1", place: Double = 3600, speed: Double = 1, isPlaying: Bool = false,
-                  failure: String? = nil) -> WidgetBook {
+                  failure: String? = nil, next: [WidgetNext]? = nil) -> WidgetBook {
     WidgetBook(id: id, title: "The Long Road North", author: "A. R. Hale", place: place, duration: 36_000, speed: speed,
-               isPlaying: isPlaying, written: noon, failure: failure)
+               isPlaying: isPlaying, written: noon, failure: failure, next: next)
 }
 
 private func minutes(_ count: Double) -> Date { noon.addingTimeInterval(count * 60) }
@@ -50,6 +50,17 @@ struct WidgetFolderTests {
         #expect(folder.cover(for: "b1") == nil)
     }
 
+    /// The large widget shows four covers: the book's and those of the next three.
+    @Test func theCoversOfTheNextBooksAreKeptToo() throws {
+        let next = ["n1", "n2", "n3"].map { WidgetNext(id: $0, title: "Next", author: "") }
+        try folder.write(.book(book(next: next)))
+        for id in ["b1", "n1", "n2", "n3", "n4"] { try folder.writeCover(Data([1]), for: id) }
+        #expect(["b1", "n1", "n2", "n3", "n4"].filter { folder.cover(for: $0) != nil } == ["b1", "n1", "n2", "n3"])
+        // The first of them plays: its cover is there at once, and the two that left are gone.
+        try folder.write(.book(book("n1", next: [next[1]])))
+        #expect(["b1", "n1", "n2", "n3"].filter { folder.cover(for: $0) != nil } == ["n1", "n2"])
+    }
+
     @Test func signingOutLeavesNothingOfTheBook() throws {
         try folder.write(.book(book()))
         try folder.writeCover(Data([1]), for: "b1")
@@ -71,10 +82,12 @@ struct WidgetFolderTests {
 
     /// The fields that may leave the app, and no other: a new one has to be added here on purpose.
     @Test func theFileHoldsTheseFieldsOnly() throws {
-        try folder.write(.book(book(failure: "No connection")))
+        try folder.write(.book(book(failure: "No connection", next: [WidgetNext(id: "n1", title: "Next", author: "A")])))
         let object = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: folder.file)) as? [String: [String: [String: Any]]])
         let fields = try #require(object["book"]?["_0"])
-        #expect(Set(fields.keys) == ["id", "title", "author", "place", "duration", "speed", "isPlaying", "written", "failure"])
+        #expect(Set(fields.keys) == ["id", "title", "author", "place", "duration", "speed", "isPlaying", "written", "failure", "next"])
+        let next = try #require(fields["next"] as? [[String: Any]])
+        #expect(next.map { Set($0.keys) } == [["id", "title", "author"]])
     }
 }
 
@@ -89,6 +102,8 @@ struct WidgetTimelineTests {
         #expect(entries.map(\.date) == stride(from: 0.0, through: 60, by: 5).map(minutes))
         let second = try #require(entries[1].content.book)
         #expect(second.isPlaying && second.place == 3600 + 300 * 1.5)
+        let next = [WidgetNext(id: "n1", title: "N", author: "")]
+        #expect(WidgetContent.book(book(isPlaying: true, next: next)).entries(from: noon).allSatisfy { $0.content.book?.next == next })
         // Five minutes of listening are five minutes less to go, whatever the speed.
         #expect(abs(book(speed: 1.5).remaining - second.remaining - 300) < 0.001)
     }
@@ -154,6 +169,13 @@ struct WidgetBookTests {
         #expect(try JSONDecoder().decode(WidgetContent.self, from: data).book?.title == "Tidewater")
     }
 
+    /// The file of an Unfold from before the large widget.
+    @Test func aFileWithNoNextBooksIsStillRead() throws {
+        let data = Data(#"{"book":{"_0":{"id":"b1","title":"Tidewater","author":"","place":1,"duration":2,"speed":1,"isPlaying":true,"written":0}}}"#.utf8)
+        let book = try #require(try JSONDecoder().decode(WidgetContent.self, from: data).book)
+        #expect(book.id == "b1" && book.next == nil)
+    }
+
     @Test func aFailureIsCutToItsFirstSentence() {
         #expect(WidgetBook.short("No connection. Downloaded books play without one.") == "No connection")
         #expect(WidgetBook.short("Couldn't play this book.") == "Couldn't play this book")
@@ -172,6 +194,8 @@ struct WidgetBookTests {
         #expect(again(book(place: 3900, speed: 2, isPlaying: true), minutes: 5))
         #expect(again(book("b2", place: 3900, isPlaying: true), minutes: 5))
         #expect(again(book(place: 5400, isPlaying: true), minutes: 30))
+        // Another order of what is next, whether the book plays or not.
+        #expect(again(book(place: 3900, isPlaying: true, next: [WidgetNext(id: "n1", title: "N", author: "")]), minutes: 5))
         #expect(!WidgetContent.signedOut.isNews(after: .signedOut) && WidgetContent.signedOut.isNews(after: nil))
         #expect(!WidgetContent.book(book()).isNews(after: .book(book())))
     }

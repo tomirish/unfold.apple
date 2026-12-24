@@ -9,6 +9,25 @@ public enum WidgetContent: Codable, Equatable, Sendable {
     public var book: WidgetBook? {
         if case .book(let book) = self { book } else { nil }
     }
+
+    /// The books whose covers the widgets show, the one on top first.
+    public var bookIDs: [String] { book.map { [$0.id] + ($0.next ?? []).map(\.id) } ?? [] }
+}
+
+/// A book that plays after the one on top, on the large widget.
+public struct WidgetNext: Codable, Equatable, Sendable, Identifiable {
+    public let id: String
+    public let title: String
+    public let author: String
+
+    public init(id: String, title: String, author: String) {
+        self.id = id
+        self.title = title
+        self.author = author
+    }
+
+    /// As many as the large widget has room for.
+    public static let most = 3
 }
 
 /// The book the widgets are about: the one loaded, or else the one heard last.
@@ -23,9 +42,11 @@ public struct WidgetBook: Codable, Equatable, Sendable {
     public var written: Date
     /// Why the last try to play it didn't work.
     public var failure: String?
+    /// The books that play next, three at most. Nil in a file from before the large widget.
+    public var next: [WidgetNext]?
 
     public init(id: String, title: String, author: String, place: Double, duration: Double, speed: Double,
-                isPlaying: Bool, written: Date, failure: String? = nil) {
+                isPlaying: Bool, written: Date, failure: String? = nil, next: [WidgetNext]? = nil) {
         self.id = id
         self.title = title
         self.author = author
@@ -35,6 +56,7 @@ public struct WidgetBook: Codable, Equatable, Sendable {
         self.isPlaying = isPlaying
         self.written = written
         self.failure = failure
+        self.next = next
     }
 
     /// Time left at the book's speed, as Now Playing counts it. Never a number that can't be shown,
@@ -114,7 +136,7 @@ extension WidgetContent {
     }
 }
 
-/// The folder the app shares with its widgets: one file, and a small cover.
+/// The folder the app shares with its widgets: one file, and up to four small covers.
 public struct WidgetFolder: Sendable {
     public static let group = "group.net.tomirish.unfold"
     public let root: URL
@@ -140,11 +162,11 @@ public struct WidgetFolder: Sendable {
         (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(WidgetContent.self, from: $0) }
     }
 
-    /// Writes the file, and lets go of the cover of any other book.
+    /// Writes the file, and lets go of the covers of all other books.
     public func write(_ content: WidgetContent) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try JSONEncoder().encode(content).write(to: file, options: Self.options)
-        let kept = [file.lastPathComponent, content.book.map { coverURL(for: $0.id).lastPathComponent }]
+        let kept = [file.lastPathComponent] + content.bookIDs.map { coverURL(for: $0).lastPathComponent }
         for name in try FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false)) where !kept.contains(name) {
             try FileManager.default.removeItem(at: root.appending(path: name))
         }
@@ -154,7 +176,7 @@ public struct WidgetFolder: Sendable {
 
     /// Keeps a cover, unless its book has left the widgets while it was fetched.
     public func writeCover(_ image: Data, for bookID: String) throws {
-        guard read()?.book?.id == bookID else { return }
+        guard read()?.bookIDs.contains(bookID) == true else { return }
         try image.write(to: coverURL(for: bookID), options: Self.options)
     }
 
