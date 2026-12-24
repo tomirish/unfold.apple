@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import Testing
 @testable import UnfoldKit
 
@@ -37,14 +38,14 @@ struct AppColorTests {
     }
 
     @Test(arguments: AppColor.allCases.compactMap(\.shades)) func eachCanBeReadAsTextAndUnderIt(shades: Shades) {
-        #expect(reads(shades.dark, on: Shades.darkBackgrounds + [RGB(0x121213)]))
+        #expect(reads(shades.dark, on: Shades.darkBackgrounds + [Shades.onDark]))
         #expect(reads(shades.light, on: Shades.lightBackgrounds))
     }
 
     @Test func anyColorCanBeReadAndKeepsItsHue() {
         for picked in Self.all {
             let shades = Shades(of: picked), before = hue(picked)
-            #expect(reads(shades.dark, on: Shades.darkBackgrounds + [RGB(0x121213)]), "\(picked.hex)")
+            #expect(reads(shades.dark, on: Shades.darkBackgrounds + [Shades.onDark]), "\(picked.hex)")
             #expect(reads(shades.light, on: Shades.lightBackgrounds), "\(picked.hex)")
             for shade in [shades.dark, shades.light] {
                 let after = hue(shade)
@@ -153,5 +154,42 @@ struct WidgetColorTests {
         try folder.writeColor(blue)
         try Data("plaid".utf8).write(to: folder.colorFile)
         #expect(folder.color() == nil)
+    }
+}
+
+/// What the table is for: nothing in the app names a color of its own, and the icons are drawn from it.
+struct ColorSourceTests {
+    private let root = URL(filePath: #filePath).appending(path: "../../../..").standardizedFileURL
+
+    @Test func theAccentIsWrittenOutInOnePlaceOnly() throws {
+        var places: Set<String> = []
+        for folder in ["Unfold", "Mac", "TV", "UnfoldWidgets"] {
+            let files = try #require(FileManager.default.enumerator(at: root.appending(path: folder), includingPropertiesForKeys: nil))
+            for case let file as URL in files where file.pathExtension == "swift" {
+                let text = try String(contentsOf: file, encoding: .utf8)
+                // `Color.accentColor` never follows the pick.
+                if text.contains(/\.accentColor|"AccentColor"/) { places.insert(file.lastPathComponent) }
+            }
+        }
+        #expect(places == ["Accent.swift"])
+    }
+
+    /// Run `scripts/make_icons.py` when this fails.
+    @Test(arguments: AppColor.icons.filter { $0 != .unfold }) func theIconHasTheColorOfTheTable(color: AppColor) throws {
+        let name = try #require(color.iconName), dark = try #require(color.shades?.dark)
+        for file in ["AppIcon.png", "AppIcon-dark.png"] {
+            let url = root.appending(path: "Unfold/Icons.xcassets/\(name).appiconset/\(file)")
+            let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil)), icon = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
+            #expect(icon.width == 1024 && icon.height == 1024)
+            var pixel = [UInt8](repeating: 0, count: 4)
+            let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                                 space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+            // Halfway down the tall bar left of the fold, halfway between a fifth lighter and 18% darker.
+            context.draw(icon, in: CGRect(x: -452, y: -512, width: 1024, height: 1024))
+            for (seen, part) in zip(pixel, [dark.red, dark.green, dark.blue]) {
+                let expected = (Double(part) + (255 - Double(part)) * 0.2 + Double(part) * 0.82) / 2
+                #expect(abs(Double(seen) - expected) < 4, "\(file): \(pixel)")
+            }
+        }
     }
 }

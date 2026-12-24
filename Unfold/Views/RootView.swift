@@ -25,6 +25,7 @@ struct RootView: View {
                 if app.player != nil { tappedBook = WidgetLink.bookID(in: url) }
             }
         }
+        .accent(app.appearance.picked)
     }
 }
 

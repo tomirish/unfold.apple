@@ -57,11 +57,12 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 ## Widgets
 
 - Home Screen, small and medium: the book you're on, time left at its speed, and Play or
-  Pause without opening Unfold. The card takes the cover's colour.
+  Pause without opening Unfold. The card takes the cover's colour, and the button the color picked under
+  Appearance.
 - The large one has the next three books of Up Next below, or as many as fit. A tap on one shows it in Unfold.
 - Lock Screen: how much of the book was heard, and the title with time left. StandBy too.
-- The app leaves the widgets one small file and up to four covers in an App Group. They never sign in or
-  use the network, and Sign Out empties the file.
+- The app leaves the widgets one small file, up to four covers and the picked color in an App Group. They
+  never sign in or use the network, and Sign Out empties the file.
 
 ## Slice 5: listening stats and the admin tools
 
@@ -106,9 +107,19 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   copy without place or camera data stays in the app's own folder, for this account and on this device
   alone. It is never sent anywhere, and Sign Out removes it.
 - Below, a row for each page: Downloads, Bookmarks (every one in this library, by book; a tap plays from
-  there) and Recent Listening; Playback, Sleep Timer and Up Next; Account, Users for admins, and Help and
-  About. What a setting does stands under it.
+  there) and Recent Listening; Playback, Sleep Timer, Up Next and Appearance; Account, Users for admins, and
+  Help and About. What a setting does stands under it.
 - On a wide screen the rows stay on the left, with the open page on the right.
+
+## Appearance
+
+- A color for the buttons, bars and rows: Unfold's own (orange in dark mode, blue in light), six others, or
+  Your Own, any color from Apple's color picker. The page shows it in both modes.
+- Each has a shade for dark mode and one for light, at least 4.5 to 1 against the pages and cards. Your Own
+  keeps its hue, and is made lighter or darker only as far as that takes.
+- The app icon in six colors, on iPhone and iPad. It is a pick of its own, because iOS shows a note each
+  time the icon changes.
+- Kept on this device, also after Sign Out. The Mac and Apple TV apps keep Unfold's own color.
 
 ## Playback settings
 
@@ -217,7 +228,8 @@ python3 scripts/record_fixtures.py http://127.0.0.1:13378 "$PWD/build/abs-books"
   several screens are shared with the Mac and Apple TV apps (`project.yml` lists which).
 - `Mac/`: the Mac app's own screens.
 - `TV/`: the Apple TV app's own screens.
-- `docs/icon/`: the icon's source drawings.
+- `docs/icon/`: the icon's source drawings. `scripts/make_icons.py` draws the icons in the other colors
+  from them.
 
 ## License
 

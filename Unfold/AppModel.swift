@@ -42,6 +42,7 @@ final class AppModel {
     let downloads: DownloadsModel
     /// Of this device, whoever is signed in.
     let playback: PlaybackSettings
+    let appearance: AppearanceSettings
 
     private let transport: any HTTPTransport
     private let keeper: TokenKeeper
@@ -52,11 +53,12 @@ final class AppModel {
     private var starting: Task<Void, Never>?
 
     init(store: any SecretStore = KeychainSecretStore(), transport: any HTTPTransport = URLSessionTransport(),
-         downloadStore: DownloadStore? = nil, playback: PlaybackSettings = PlaybackSettings(),
+         downloadStore: DownloadStore? = nil, playback: PlaybackSettings = PlaybackSettings(), appearance: AppearanceSettings = AppearanceSettings(),
          engine: @escaping @MainActor () -> any AudioEngine = { AVQueueAudioEngine() }) {
         self.transport = transport
         self.makeEngine = engine
         self.playback = playback
+        self.appearance = appearance
         let keeper = TokenKeeper(store: store, transport: transport)
         self.keeper = keeper
         self.signIn = SignInModel(transport: transport)

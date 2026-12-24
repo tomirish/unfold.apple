@@ -35,8 +35,14 @@ struct BookWidgetView: View {
             LinearGradient(colors: [tint, tint.mix(with: .black, by: 0.55)], startPoint: .top, endPoint: .bottom)
         }
         .environment(\.colorScheme, .dark)
+        .environment(\.buttonColor, entry.color?.dark.color)
         .widgetURL(entry.content?.book.flatMap { WidgetLink.url(for: $0.id) })
     }
+}
+
+extension EnvironmentValues {
+    /// The color picked in the app, for Play. Nil leaves the button white.
+    @Entry var buttonColor: Color?
 }
 
 /// The cover, square, as large as its place. The mark stands in when there is none, or when the
@@ -89,7 +95,7 @@ struct TimeLeft: View {
     }
 }
 
-/// Play or Pause: white with the card's colour on it, or see-through where the system colours it.
+/// Play or Pause: white with the card's colour on it, or in the color picked in the app, or see-through where the system colours it.
 struct PlayButton: View {
     let book: WidgetBook
     let tint: Color
@@ -97,6 +103,7 @@ struct PlayButton: View {
     var round: CGFloat?
     @Environment(\.widgetRenderingMode) private var mode
     @Environment(\.redactionReasons) private var reasons
+    @Environment(\.buttonColor) private var picked
 
     private var word: String { book.isPlaying ? "Pause" : book.place > 0 ? "Resume" : "Play" }
     private var symbol: String { book.isPlaying ? "pause.fill" : "play.fill" }
@@ -121,8 +128,8 @@ struct PlayButton: View {
                     .frame(minHeight: 34)
             }
         }
-        .foregroundStyle(mode == .fullColor ? tint : .white)
-        .background(.white.opacity(mode == .fullColor ? 1 : 0.22), in: .capsule)
+        .foregroundStyle(mode != .fullColor ? .white : picked == nil ? tint : Shades.onDark.color)
+        .background(mode == .fullColor ? picked ?? .white : .white.opacity(0.22), in: .capsule)
         .contentShape(.capsule)
     }
 }

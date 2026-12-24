@@ -21,6 +21,7 @@ struct ProfilePageView: View {
         case .sleep: PlainRows { SleepSettingsRows() }
         case .upNext:
             if let upNext = app.upNext { PlainRows { UpNextSettingsRows(upNext: upNext) } }
+        case .appearance: AppearancePage(settings: app.appearance)
         case .account: AccountPage()
         case .users: UsersView(model: UsersModel(api: client, myID: app.credentials?.userID ?? "")).listStyle(.plain)
         case .help: HelpPage()

@@ -49,7 +49,8 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
   place, length and speed, and the title and author of the next three. No token, address, username or history; the Keychain
   item stays the app's own. A playing book is renewed every 30 minutes and offers Play an hour after
   it was last written, so a crash never leaves it playing. A field added to the file is optional: the
-  widgets may read one an older Unfold wrote.
+  widgets may read one an older Unfold wrote. The picked color is a file of its own (`color.json`): it belongs
+  to the device, so it stays when the account signs out.
 - The car has four tabs. How many it takes is the system's say (`CPTabBarTemplate.maximumTabCount`), and it
   ends an app that gives it more: with fewer places the library goes first.
 - The sleep timer alone decides how loud the sound is and whether the accelerometer is on, so every

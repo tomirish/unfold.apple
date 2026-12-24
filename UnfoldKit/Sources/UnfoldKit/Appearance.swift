@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import SwiftUI
 
 /// A color as three whole numbers, the way a hex color is written.
 public struct RGB: Codable, Equatable, Hashable, Sendable {
@@ -17,6 +18,7 @@ public struct RGB: Codable, Equatable, Hashable, Sendable {
     public var red: Int { Int(value >> 16 & 0xFF) }
     public var green: Int { Int(value >> 8 & 0xFF) }
     public var blue: Int { Int(value & 0xFF) }
+    public var color: Color { Color(red: Double(red) / 255, green: Double(green) / 255, blue: Double(blue) / 255) }
     public var hex: String { String(format: "#%06X", value) }
 
     /// How bright it looks, 0 to 1, as WCAG counts it.
@@ -59,6 +61,8 @@ public struct Shades: Codable, Equatable, Hashable, Sendable {
     /// What stands behind them: the page and the cards of each mode.
     static let darkBackgrounds = [RGB(0x000000), RGB(0x1C1C1E)]
     static let lightBackgrounds = [RGB(0xFFFFFF), RGB(0xF2F2F7)]
+    /// The words on a button filled with the dark shade. On the light one they are white.
+    public static let onDark = RGB(0x121213)
 
     init(dark: UInt32, light: UInt32) {
         self.dark = RGB(dark)
