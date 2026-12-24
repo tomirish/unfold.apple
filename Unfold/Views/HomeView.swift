@@ -8,7 +8,7 @@ struct HomeView: View {
     let library: LibraryModel
     let player: Player
     let client: ABSClient
-    @Binding var path: [String]
+    @Binding var path: [LibraryStop]
     @State private var showsUpNext = false
     let openPlayer: () -> Void
     @ScaledMetric(relativeTo: .body) private var largeScaled: CGFloat = 170
@@ -39,8 +39,12 @@ struct HomeView: View {
             }
             .overlay { LibraryEmpty(library: library) }
             .navigationTitle("Home")
-            .navigationDestination(for: String.self) { id in
-                BookView(bookID: id, player: player, client: client, openPlayer: openPlayer).id(id)
+            .navigationDestination(for: LibraryStop.self) { stop in
+                if let browse = app.browse {
+                    LibraryStopPage(stop: stop, tools: LibraryTools(library: library, browse: browse, player: player, client: client) {
+                        path.append($0)
+                    }, path: $path, openPlayer: openPlayer)
+                }
             }
             .refreshable { await library.load() }
             .sheet(isPresented: $showsUpNext) {
@@ -89,7 +93,7 @@ struct HomeView: View {
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 16) {
                         ForEach(books) { book in
-                            BookCard(book: book, size: size, client: client) { detail(book) } open: { path.append(book.id) } play: {
+                            BookCard(book: book, size: size, client: client) { detail(book) } open: { path.append(.book(book.id)) } play: {
                                 Task {
                                     await player.play(book.id)
                                     if player.session?.libraryItemId == book.id { openPlayer() }

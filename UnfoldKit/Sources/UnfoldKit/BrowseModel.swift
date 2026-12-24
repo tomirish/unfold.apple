@@ -157,6 +157,9 @@ public final class BrowseModel {
     /// A shelf as it is now, for a page that stays open while the library loads again.
     public func shelf(_ id: Shelf.ID) -> Shelf? { now?.shelves[id] }
 
+    /// The series a book is in, with its number in each. None for a book outside this library.
+    public func series(of bookID: String) -> [Shelf.Entry] { now?.byName.places[bookID] ?? [] }
+
     /// The playlists, then the collections. Up Next is not among them: it has a screen of its own.
     /// Nil until they were loaded.
     public var lists: [BookList]? {

@@ -13,17 +13,21 @@ enum MainTab: Hashable {
 final class Navigation {
     var tab = MainTab.home
     /// What is open from Home, from Search and in the Library, the last one on top.
-    var homePath: [String] = []
+    var homePath: [LibraryStop] = []
     var searchPath: [LibraryStop] = []
     var libraryPath: [LibraryStop] = []
     /// Books, Series, Authors, Narrators or Lists, as it was left.
     var libraryPage: BookLayouts.Screen {
         didSet { defaults.set(libraryPage.rawValue, forKey: Self.pageKey) }
     }
+    /// Where the Library shows its list beside the page: the list is put away, for all its pages.
+    var isListHidden: Bool {
+        didSet { defaults.set(isListHidden, forKey: Self.listKey) }
+    }
     let layouts: BookLayouts
     let places = ScrollPlaces()
     private let defaults: UserDefaults
-    static let pageKey = "libraryPage"
+    static let pageKey = "libraryPage", listKey = "libraryListHidden"
     static let libraryPages: [BookLayouts.Screen] = [.books, .series, .authors, .narrators, .lists]
     /// Now Playing, over everything. This and `bookPage` are the only two things opened over the tabs,
     /// for the bar, a book's page and a tap on a widget alike, and never both at once.
@@ -39,6 +43,7 @@ final class Navigation {
         self.defaults = defaults
         layouts = BookLayouts(defaults: defaults)
         let left = defaults.string(forKey: Self.pageKey).flatMap(BookLayouts.Screen.init)
+        isListHidden = defaults.bool(forKey: Self.listKey)
         libraryPage = left.flatMap { Self.libraryPages.contains($0) ? $0 : nil } ?? .books
     }
 
@@ -66,6 +71,23 @@ final class Navigation {
         if isLoaded { openPlayer(isWide: isWide) } else { bookPage = BookPageRequest(id: bookID) }
     }
 
+    /// Opens a series in the Library, on top of what is open there. The player and a page over the tabs
+    /// go; the player beside the pages stays.
+    func openSeries(_ id: Shelf.ID) {
+        closeEverything()
+        Self.goToSeries(id, in: &libraryPath)
+        tab = .library
+    }
+
+    /// Opens a series from a book, or goes back to it where the book was opened from it.
+    static func goToSeries(_ id: Shelf.ID, in path: inout [LibraryStop]) {
+        if let place = path.lastIndex(of: .shelf(id)) {
+            path.removeSubrange((place + 1)...)
+        } else {
+            path.append(.shelf(id))
+        }
+    }
+
     func closeEverything() {
         playerIsNext = false
         nowPlaying = nil
@@ -73,7 +95,7 @@ final class Navigation {
     }
 }
 
-/// Something opened from the Library or a search: a book, a series, author or narrator, a list, or the
+/// Something opened from Home, the Library or a search: a book, a series, author or narrator, a list, or the
 /// downloads.
 enum LibraryStop: Hashable {
     case book(String), shelf(Shelf.ID), list(BookList.ID), downloads

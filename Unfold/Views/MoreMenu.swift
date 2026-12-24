@@ -13,12 +13,14 @@ struct MoreMenu: View {
     let open: (PlayerPanel) -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.closePlayer) private var closePlayer
+    @Environment(\.openSeries) private var openSeries
     @State private var asksToFinish = false
     @State private var problem: String?
 
     var body: some View {
         Menu("More", systemImage: "ellipsis.circle") {
             Button(PlayerPanel.history.title, systemImage: PlayerPanel.history.symbol) { open(.history) }
+            series
             Button("Book Details", systemImage: PlayerPanel.details.symbol) { open(.details) }
             if let id = player.session?.libraryItemId {
                 download(id)
@@ -41,6 +43,18 @@ struct MoreMenu: View {
             Button("OK") {}
         } message: {
             Text(problem ?? "")
+        }
+    }
+
+    @ViewBuilder private var series: some View {
+        let places = player.session.flatMap { app.browse?.series(of: $0.libraryItemId) } ?? []
+        if let openSeries {
+            ForEach(places, id: \.series) { place in
+                let name = place.series ?? ""
+                Button(places.count == 1 ? "View Series" : "View \(name)", systemImage: "books.vertical") {
+                    openSeries(Shelf.id(.series, name))
+                }
+            }
         }
     }
 

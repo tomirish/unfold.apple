@@ -406,6 +406,33 @@ public final class DownloadsModel {
         await begin(book, client: client)
     }
 
+    /// The person asks for several books, the rest of a series say. One the server can't tell about does
+    /// not hold up the others, and is told of at the end.
+    public func download(_ bookIDs: [String], client: ABSClient) async throws {
+        var problem: ABSError?
+        for id in bookIDs where canAsk(for: id) {
+            do {
+                await download(try await client.book(id), client: client)
+            } catch ABSError.server(let code) {
+                problem = .server(code)
+            }
+        }
+        if let problem { throw problem }
+    }
+
+    /// Neither here nor on its way.
+    public func canAsk(for bookID: String) -> Bool {
+        switch state(of: bookID) {
+        case .none, .failed: true
+        case .downloading, .downloaded: false
+        }
+    }
+
+    /// The room these books take, in bytes, by the usual quality of audiobooks where the server names none.
+    public static func room(for books: [BookSummary]) -> Int64 {
+        books.reduce(0) { $0 + AheadDownloads.size($1.size, duration: $1.duration) }
+    }
+
     func begin(_ book: Book, client: ABSClient) async {
         let jobs = client.downloadJobs(for: book)
         guard !jobs.isEmpty, jobs.count == book.tracks.count else {

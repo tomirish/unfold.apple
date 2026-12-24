@@ -1,10 +1,12 @@
 import SwiftUI
 import UnfoldKit
 
-/// Whatever was opened from the Library or a search.
+/// Whatever was opened from Home, the Library or a search.
 struct LibraryStopPage: View {
     let stop: LibraryStop
     let tools: LibraryTools
+    /// What it stands on.
+    @Binding var path: [LibraryStop]
     let openPlayer: () -> Void
 
     var body: some View {
@@ -12,6 +14,7 @@ struct LibraryStopPage: View {
         case .downloads: DownloadsView()
         case .book(let id):
             BookView(bookID: id, player: tools.player, client: tools.client, openPlayer: openPlayer).id(id)
+                .environment(\.openSeries) { Navigation.goToSeries($0, in: &path) }
         case .shelf(let id):
             // As it is now: the library may load again while the page is open.
             if let shelf = tools.browse.shelf(id) {
@@ -52,7 +55,7 @@ private struct PageHead<Picture: View, Action: View>: View {
         VStack(spacing: 8) {
             picture(160).padding(.bottom, 6)
             Text(name).font(.title2.bold()).multilineTextAlignment(.center).accessibilityAddTraits(.isHeader)
-            Text(detail).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            if !detail.isEmpty { Text(detail).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center) }
             action()
         }
         .frame(maxWidth: .infinity)
@@ -71,9 +74,17 @@ private struct ShelfPage: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 PageHead(name: shelf.name, detail: detail) {
-                    ShelfPicture(shelf: shelf, client: tools.client, size: $0)
+                    if shelf.kind == .series {
+                        SeriesCovers(shelf: shelf, tools: tools, height: $0)
+                    } else {
+                        ShelfPicture(shelf: shelf, client: tools.client, size: $0)
+                    }
                 } action: {
-                    if shelf.kind == .series { SeriesButton(shelf: shelf, tools: tools, openPlayer: openPlayer) }
+                    if shelf.kind == .series {
+                        SeriesFigures(shelf: shelf, library: tools.library)
+                        SeriesButton(shelf: shelf, tools: tools, openPlayer: openPlayer)
+                        DownloadRest(shelf: shelf, tools: tools)
+                    }
                 }
                 ForEach(shelf.groups) { group in
                     if shelf.kind != .series { heading(group) }
@@ -100,7 +111,7 @@ private struct ShelfPage: View {
         switch shelf.kind {
         case .series:
             let authors = authors
-            return "\(authors.count > 2 ? "Several authors" : authors.joined(separator: ", ")) · \(bookCount(shelf.count))"
+            return authors.count > 2 ? "Several authors" : authors.joined(separator: ", ")
         case .author, .narrator:
             let series = shelf.groups.count { $0.series != nil }
             return bookCount(shelf.count) + (series == 0 ? "" : " · \(series) series")
@@ -115,7 +126,7 @@ private struct ShelfPage: View {
 
     @ViewBuilder private func heading(_ group: Shelf.Group) -> some View {
         if let series = group.series {
-            Button { tools.open(.shelf("\(Shelf.Kind.series.rawValue) \(series)")) } label: {
+            Button { tools.open(.shelf(Shelf.id(.series, series))) } label: {
                 HStack {
                     Text(series).font(.title3.bold()).multilineTextAlignment(.leading)
                     Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(.secondary).accessibilityHidden(true)
@@ -129,6 +140,84 @@ private struct ShelfPage: View {
         } else if shelf.groups.count > 1 {
             Text("Other Books").font(.title3.bold()).padding(.top, 20).padding(.bottom, 6).accessibilityAddTraits(.isHeader)
         }
+    }
+}
+
+/// Up to five books of a series side by side, with the one its button plays in front. A view of its own:
+/// it follows the places. Where there is less room they are smaller.
+private struct SeriesCovers: View {
+    let shelf: Shelf
+    let tools: LibraryTools
+    let height: CGFloat
+
+    var body: some View {
+        let current = shelf.next(in: tools.library.progress)?.book.id
+        let books = shelf.around(current, most: 5)
+        let front = books.firstIndex { $0.id == current } ?? 0
+        ViewThatFits(in: .horizontal) {
+            row(books, front: front, height: height)
+            row(books, front: front, height: height * 0.75)
+            row(books, front: front, height: height * 0.66)
+            row(books, front: front, height: height * 0.58)
+        }
+        .accessibilityHidden(true)
+    }
+
+    /// Each covers a part of the next one out from the front.
+    private func row(_ books: [BookSummary], front: Int, height: CGFloat) -> some View {
+        let side = height * 0.86
+        return HStack(spacing: -side * 0.4) {
+            ForEach(Array(books.enumerated()), id: \.element.id) { place, book in
+                CoverView(bookID: book.id, client: tools.client, size: place == front ? height : side)
+                    .overlay { if place == front { RoundedRectangle(cornerRadius: height > 100 ? 12 : 6).stroke(.tint, lineWidth: 3) } }
+                    .shadow(color: .black.opacity(0.3), radius: 5, y: 2)
+                    .zIndex(-Double(abs(place - front)))
+            }
+        }
+    }
+}
+
+/// The whole of a series: its books and hours, how many are finished, and how much was listened to and is
+/// left. A view of its own: it follows the places.
+private struct SeriesFigures: View {
+    let shelf: Shelf
+    let library: LibraryModel
+
+    var body: some View {
+        let sum = shelf.figures(in: library.progress)
+        let hasTimes = sum.length > 0
+        VStack(spacing: 10) {
+            Text(bookCount(shelf.count) + (hasTimes ? " · \(DurationText.short(sum.length))" : ""))
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .top, spacing: 24) { figures(sum, hasTimes: hasTimes) }
+                VStack(spacing: 10) { figures(sum, hasTimes: hasTimes) }
+            }
+            if hasTimes, sum.withoutLength > 0 {
+                Text("The times leave out \(bookCount(sum.withoutLength)) of unknown length.")
+                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+        }
+        .font(.subheadline)
+    }
+
+    @ViewBuilder private func figures(_ sum: Shelf.Figures, hasTimes: Bool) -> some View {
+        figure("\(sum.finished) of \(shelf.count)", "Finished")
+        if hasTimes {
+            figure(DurationText.short(sum.listened), "Listened", spoken: DurationText.spoken(sum.listened))
+            figure(DurationText.short(sum.left), "Left", spoken: DurationText.spoken(sum.left))
+        }
+    }
+
+    private func figure(_ value: String, _ name: String, spoken: String? = nil) -> some View {
+        VStack(spacing: 2) {
+            Text(value).font(.headline).monospacedDigit()
+            Text(name).font(.footnote).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(name)
+        .accessibilityValue(spoken ?? value)
     }
 }
 
@@ -160,12 +249,63 @@ private struct SeriesButton: View {
             }
             Text("\(next.book.title) · \(tools.library.leftText(for: next.book))")
                 .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            let finished = shelf.finished(in: places)
-            if finished > 0 { Text("\(finished) of \(shelf.count) finished").font(.footnote).foregroundStyle(.secondary) }
         }
     }
 
     private func play(_ book: BookSummary) { Task { await app.play(book.id) } }
+}
+
+/// Asks for every book of a series that is still to be heard and not on this device. A view of its own: a
+/// download under way moves many times a second.
+private struct DownloadRest: View {
+    let shelf: Shelf
+    let tools: LibraryTools
+    @Environment(AppModel.self) private var app
+    @State private var asks = false
+    @State private var isAsking = false
+    @State private var problem: String?
+
+    var body: some View {
+        let books = shelf.entries.map(\.book).filter(\.isPlayable)
+        let rest = books.filter { app.downloads.canAsk(for: $0.id) && tools.library.progress[$0.id]?.isFinished != true }
+        let coming = books.count { !app.downloads.canAsk(for: $0.id) && !app.downloads.isDownloaded($0.id) }
+        VStack(spacing: 6) {
+            if !rest.isEmpty {
+                Button("Download the Rest (\(rest.count))", systemImage: "arrow.down.circle") { asks = true }
+                    .buttonStyle(.bordered)
+                    .disabled(isAsking)
+                    .confirmationDialog("Download \(bookCount(rest.count))?", isPresented: $asks, titleVisibility: .visible) {
+                        Button("Download") { Task { await download(rest) } }
+                    } message: {
+                        Text("About \(DownloadsView.text(DownloadsModel.room(for: rest))) on this device.")
+                    }
+            }
+            if coming > 0 { Text("Downloading \(bookCount(coming))").font(.footnote).foregroundStyle(.secondary) }
+            if let reason = rest.lazy.compactMap({ reason($0.id) }).first {
+                Text(reason).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            }
+        }
+        .alert("Couldn't Download All", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(problem ?? "")
+        }
+    }
+
+    /// Why a book did not come.
+    private func reason(_ id: String) -> String? {
+        if case .failed(let reason) = app.downloads.state(of: id) { reason } else { nil }
+    }
+
+    private func download(_ books: [BookSummary]) async {
+        isAsking = true
+        do {
+            try await app.downloads.download(books.map(\.id), client: tools.client)
+        } catch {
+            problem = SignInModel.message(for: error)
+        }
+        isAsking = false
+    }
 }
 
 private extension Shelf.Next {
