@@ -13,7 +13,7 @@ tested_files() {
 }
 files=$(tested_files)
 note="$HOME/.local/share/unfold/tested"
-if [[ -f "$note" && "$(cat "$note")" == "$files" ]]; then
+if grep -qxF "$files" "$note" 2>/dev/null; then
   echo "test_all: these files have passed every test already"
   exit 0
 fi
@@ -25,4 +25,4 @@ if [[ -n "$(git status --porcelain)" || "$(tested_files)" != "$files" ]]; then
   exit 1
 fi
 mkdir -p "$(dirname "$note")"
-echo "$files" > "$note"
+echo "$files" >> "$note"
