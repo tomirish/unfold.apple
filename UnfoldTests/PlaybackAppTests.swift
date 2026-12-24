@@ -40,6 +40,16 @@ struct AudioEngineTests {
         return { log.all }
     }
 
+    #if targetEnvironment(simulator)
+    @Test func aSimulatorPlaysWithoutASound() async throws {
+        engine.load([try audioFile(seconds: 20)], at: TrackPosition(track: 0, offset: 5))
+        engine.play()
+        #expect(await becomesTrue { (engine.position?.offset ?? 0) > 5.5 })
+        #expect(engine.isMuted)
+        engine.pause()
+    }
+    #endif
+
     @Test func audioThatDoesNotLoadIsReportedAndHasNoPlace() async throws {
         let seen = events()
         engine.load([noFile, try audioFile(seconds: 20)], at: TrackPosition(track: 0, offset: 5))
