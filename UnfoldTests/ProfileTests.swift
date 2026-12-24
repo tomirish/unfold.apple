@@ -202,11 +202,11 @@ struct ProfileTests {
         let shown = try await show(await start(), page: .sleep)
         defer { shown.window.isHidden = true }
         let seen = try words(on: shown)
-        for word in ["Shake for 5 More Minutes", "last two minutes", "Go Back After Sleep", "2 Minutes", "the longer of the two"] {
+        for word in ["Start by Itself", "Always", "Shake for 5 More Minutes", "last two minutes", "Go Back After Sleep", "2 Minutes", "the longer of the two"] {
             #expect(seen.contains(word), "\(word) in \(seen)")
         }
-        try await flip(try #require(switches(on: shown).first))
-        #expect(!settings.isShakeOn)
+        try await flip(try #require(switches(on: shown).last))
+        #expect(!settings.isShakeOn && !settings.isNightOn)
     }
 
     @Test func theSettingsOfUpNextAndOfDownloadsAreThereAndWork() async throws {

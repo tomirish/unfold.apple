@@ -18,7 +18,11 @@ struct ProfilePageView: View {
         case .bookmarks: if let browse = app.browse { BookmarksPage(browse: browse, player: player, client: client) }
         case .recent: if let stats = app.stats { RecentPage(stats: stats).listStyle(.plain) }
         case .playback: PlaybackPage(settings: app.playback)
-        case .sleep: PlainRows { SleepSettingsRows() }
+        case .sleep:
+            PlainRows {
+                NightTimerRows()
+                Section("Always") { SleepSettingsRows() }
+            }
         case .upNext:
             if let upNext = app.upNext { PlainRows { UpNextSettingsRows(upNext: upNext) } }
         case .account: AccountPage()

@@ -107,6 +107,7 @@ struct NowPlayingView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "chevron.down") { dismiss() }
                 }
+                ToolbarItem(placement: .principal) { NightNotice(player: player) }
                 // Beside the player an open panel reaches up to where this would lie on it.
                 if player.session != nil, panel == nil {
                     ToolbarItem(placement: .topBarTrailing) { RoutePicker(tint: .primary).frame(width: 36, height: 36) }
