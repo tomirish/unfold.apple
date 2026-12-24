@@ -31,6 +31,7 @@ if [[ "$layer" != package ]]; then
     echo "rough_run: set SIMULATOR to a simulator's name or UDID" >&2
     exit 2
   fi
+  python3 Rough/test_rough_sim.py
   xcodegen generate --quiet --spec Rough/project.yml
   built=$PWD/build/rough
   mkdir -p "$built"

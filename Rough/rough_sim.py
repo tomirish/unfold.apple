@@ -39,6 +39,7 @@ LATE = 100  # ms the watchdog itself ran late: the Mac was busy, and the figure 
 GROWTH = 30  # MB more at the end of the last lap than at the end of the second
 PAUSED_ON_SCREEN = 3.0  # % of one core
 PAUSED_IN_BACKGROUND = 0.5
+WAKES_IN_BACKGROUND = 5  # a second, while paused
 PLAYING_IN_BACKGROUND = 5.0
 SILENCE = 40  # seconds between two reports of the place, while playing in peace
 
@@ -155,6 +156,7 @@ class State:
         self.parts = []  # (seconds, name): what the test was doing
         self.hangs = []  # (seconds, part, ms, worked, late)
         self.notes = []
+        self.screen = []  # (seconds, "left" or "back"), told by Unfold itself
         self.reports = []  # (seconds, session, place)
         self.stuck = threading.Event()
 
@@ -258,6 +260,8 @@ class Handler(BaseHTTPRequestHandler):
                     )
                 elif name == "stuck":
                     state.stuck.set()
+                elif name == "screen":
+                    state.screen.append((state.now(), value))
                 elif name in ("stopped", "missed", "skipped"):
                     state.notes.append((state.now(), state.part(), name, value))
         self.answer(200, {})
@@ -460,6 +464,31 @@ def usage(pid):
     )
 
 
+def audio_seconds(pid):
+    """What the simulator's own audio thread used. A bare app with Apple's player keeps it running after a
+    pause just the same, with its queue emptied and its audio session off too."""
+    ids = (ctypes.c_uint64 * 512)()
+    size = libproc.proc_pidinfo(pid, 6, ctypes.c_uint64(0), ids, ctypes.sizeof(ids))
+    used = 0
+    for thread in ids[: max(size, 0) // 8]:
+        # proc_threadinfo: user and system nanoseconds first, the name from byte 48.
+        info = ctypes.create_string_buffer(112)
+        if libproc.proc_pidinfo(pid, 5, ctypes.c_uint64(thread), info, 112) != 112:
+            continue
+        if info.raw[48:].startswith(b"com.apple.audio.IOThread"):
+            used += sum(
+                int.from_bytes(info.raw[at : at + 8], "little") for at in (0, 8)
+            )
+    return used / 1e9
+
+
+def is_off_screen(start, stop):
+    """Unfold said that it left, and not that it came back meanwhile."""
+    before = [what for at, what in state.screen if at <= start + 8]
+    during = [what for at, what in state.screen if start + 8 < at < stop]
+    return before[-1:] == ["left"] and not during
+
+
 def find_app():
     found = subprocess.run(
         ["pgrep", "-nx", PROCESS], capture_output=True, text=True
@@ -495,7 +524,9 @@ class Meter(threading.Thread):
                     self.pids.append(pid)
                 figures = usage(pid)
                 if figures:
-                    self.samples.append((state.now(), pid, *figures))
+                    self.samples.append(
+                        (state.now(), pid, *figures, audio_seconds(pid))
+                    )
 
     def within(self, start, stop):
         return [s for s in self.samples if start <= s[0] <= stop]
@@ -598,15 +629,29 @@ def judge(meter, reports, is_test_ok, is_late):
         ("playing-in-background", PLAYING_IN_BACKGROUND),
     ):
         for start, stop in spans.get(name, []):
+            if "background" in name and not is_off_screen(start, stop):
+                faults.append(
+                    f"not tried: {name}. Unfold never left the screen, or came back too early"
+                )
+                continue
             seen = meter.within(start + 8, stop)  # the first seconds are the tap's
             if len(seen) < 3:
                 continue
             seconds = seen[-1][0] - seen[0][0]
             share = (seen[-1][2] - seen[0][2]) / seconds * 100
             wakes = (seen[-1][4] - seen[0][4]) / seconds
+            audio = 0
+            if name == "paused-in-background":
+                audio = (seen[-1][5] - seen[0][5]) / seconds * 100
+                share -= audio
             lines.append(
                 f"{name.replace('-', ' ')}: {share:.2f}% of a core, {wakes:.0f} wake-ups a second"
+                + (f"; the simulator's audio thread {audio:.2f}% more" if audio else "")
             )
+            if name == "paused-in-background" and wakes > WAKES_IN_BACKGROUND:
+                faults.append(
+                    f"battery: {wakes:.0f} wake-ups a second paused in background, the limit is {WAKES_IN_BACKGROUND}"
+                )
             if share > limit:
                 faults.append(
                     f"battery: {share:.2f}% of a core {name.replace('-', ' ')}, the limit is {limit}%"
@@ -633,7 +678,12 @@ def judge(meter, reports, is_test_ok, is_late):
             faults.append(f"stopped with no reason shown, at {at:.0f} s")
         else:
             lines.append(f"note: {kind} {value} in {part} at {at:.0f} s")
-    for name in ("calm", "paused-on-screen", "playing-in-background"):
+    for name in (
+        "calm",
+        "paused-on-screen",
+        "paused-in-background",
+        "playing-in-background",
+    ):
         if name not in spans:
             faults.append(
                 f"not tried: {name}. The test did not get that far, so this run says nothing about it"

@@ -17,7 +17,8 @@ CarPlay Audio on.
 - `swift test --package-path UnfoldKit`: the package tests (Swift Testing). Fast, no simulator.
 - `scripts/test_app.sh`: `xcodegen generate`, then the app tests on a simulator. `SIMULATOR` (a
   name or UDID) picks one; `scripts/local.env` (gitignored) may set it on the Mac. Every debug build
-  in a simulator plays muted, the rough run's too (`AVQueueAudioEngine`); `-sound YES` at launch lets it be heard.
+  in a simulator plays muted (`AVQueueAudioEngine`); `-sound YES` at launch lets it be heard. The rough run
+  is a release build, and its made-up books are silence.
 - `scripts/rough_run.sh`: hours of rough use before a build goes out, and what counts as a fault
   (`docs/rough-run.md`). `package` needs no simulator; `simulator` uses the real app for minutes.
 - `scripts/testflight.sh`: the TestFlight upload, from main's newest commit only. Needs
