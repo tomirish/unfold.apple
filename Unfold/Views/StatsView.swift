@@ -126,10 +126,21 @@ private struct LastDays: View {
                         VStack(spacing: 0) {
                             ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                                 if index > 0 { Divider() }
-                                LabeledContent(row.name) { Text(row.value).fontWeight(.semibold).foregroundStyle(.primary) }
-                                    .padding(.vertical, 10)
-                                    .accessibilityElement(children: .ignore)
-                                    .accessibilityLabel("\(row.name), \(row.spoken)")
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(spacing: 12) {
+                                        Text(row.name)
+                                        Spacer(minLength: 0)
+                                        Text(row.value).fontWeight(.semibold)
+                                    }
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(row.name)
+                                        Text(row.value).fontWeight(.semibold)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .padding(.vertical, 10)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("\(row.name), \(row.spoken)")
                             }
                         }
                     }
@@ -379,9 +390,9 @@ private struct FinishedBooks: View {
                 .contentMargins(.horizontal, 16, for: .scrollContent)
                 .padding(.horizontal, -16)
             HStack {
-                Text("\(date(finished[0])), \(title(finished[0]))").lineLimit(1)
+                Text("\(date(finished[0])), \(title(finished[0]))").lineLimit(type.isAccessibilitySize ? 3 : 1)
                 Spacer(minLength: 12)
-                Text("back to \(date(finished[finished.count - 1]))").fixedSize()
+                if !type.isAccessibilitySize { Text("back to \(date(finished[finished.count - 1]))").fixedSize() }
             }
             .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
             .accessibilityElement(children: .ignore)
@@ -477,15 +488,19 @@ struct Card<Content: View>: View {
 struct SectionTitle<Detail: View>: View {
     let text: String
     @ViewBuilder let detail: Detail
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
-            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 12))
-        layout {
-            Text(text).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            if !type.isAccessibilitySize { Spacer(minLength: 0) }
-            detail.font(.subheadline)
+        let title = Text(text).font(.title2.bold()).accessibilityAddTraits(.isHeader), detail = detail.font(.subheadline)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                title
+                Spacer(minLength: 0)
+                detail
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                title
+                detail
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 4)
