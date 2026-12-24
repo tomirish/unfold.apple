@@ -136,7 +136,8 @@ extension WidgetContent {
     }
 }
 
-/// The folder the app shares with its widgets: one file, and up to four small covers.
+/// The folder the app shares with its widgets: one file, up to four small covers, and the color the
+/// listener picked.
 public struct WidgetFolder: Sendable {
     public static let group = "group.net.tomirish.unfold"
     public let root: URL
@@ -153,6 +154,8 @@ public struct WidgetFolder: Sendable {
 
     var file: URL { root.appending(path: "widget.json", directoryHint: .notDirectory) }
 
+    var colorFile: URL { root.appending(path: "color.json", directoryHint: .notDirectory) }
+
     private func coverURL(for bookID: String) -> URL {
         root.appending(path: "cover-\(DownloadStore.safe(bookID)).jpg", directoryHint: .notDirectory)
     }
@@ -166,9 +169,24 @@ public struct WidgetFolder: Sendable {
     public func write(_ content: WidgetContent) throws {
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
         try JSONEncoder().encode(content).write(to: file, options: Self.options)
-        let kept = [file.lastPathComponent] + content.bookIDs.map { coverURL(for: $0).lastPathComponent }
+        let kept = [file.lastPathComponent, colorFile.lastPathComponent] + content.bookIDs.map { coverURL(for: $0).lastPathComponent }
         for name in try FileManager.default.contentsOfDirectory(atPath: root.path(percentEncoded: false)) where !kept.contains(name) {
             try FileManager.default.removeItem(at: root.appending(path: name))
+        }
+    }
+
+    /// The color picked for the app. Nil when none was.
+    public func color() -> Shades? {
+        (try? Data(contentsOf: colorFile)).flatMap { try? JSONDecoder().decode(Shades.self, from: $0) }
+    }
+
+    /// Of this device, so it stays when the account goes.
+    public func writeColor(_ shades: Shades?) throws {
+        if let shades {
+            try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+            try JSONEncoder().encode(shades).write(to: colorFile, options: Self.options)
+        } else if FileManager.default.fileExists(atPath: colorFile.path(percentEncoded: false)) {
+            try FileManager.default.removeItem(at: colorFile)
         }
     }
 

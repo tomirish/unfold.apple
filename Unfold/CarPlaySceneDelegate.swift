@@ -17,6 +17,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didConnect interfaceController: CPInterfaceController) {
         interface = interfaceController
+        app.carSigns.insert(.screen)
         continueTab.tabImage = UIImage(systemName: "play.circle")
         upNextTab.tabImage = UIImage(systemName: "list.bullet")
         libraryTab.tabImage = UIImage(systemName: "books.vertical")
@@ -30,6 +31,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didDisconnectInterfaceController interfaceController: CPInterfaceController) {
         interface = nil
+        app.carSigns.remove(.screen)
     }
 
     func tabBarTemplate(_ tabBarTemplate: CPTabBarTemplate, didSelect selectedTemplate: CPTemplate) {

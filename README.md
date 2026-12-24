@@ -25,6 +25,11 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - A sleep timer (5 to 60 minutes, or the end of the chapter) that counts only while playing. The last
   30 seconds get softer. A shake in the last two minutes, also with the phone locked, brings the sound
   back and adds five minutes. The next Play goes back 30 seconds.
+- At Night, under Sleep Timer on Profile (off at first): the timer starts by itself when a book plays
+  between two times, 10 PM and 6 AM at first. It stops the book after 5 to 60 minutes or with the chapter. The
+  player says so for eight seconds. Turned off, it stays off until the next night. A timer you set is never
+  replaced. It does not start with CarPlay; a car with only Bluetooth looks like a speaker, and there it
+  does. On iPhone and iPad.
 - Bookmarks: add at the current place, rename, delete, jump.
 - Library filter (in progress, not started, finished) and sort (title, author, recently added).
 - The Library by book, series, author, narrator and list, each as a list or as covers; one search over all of it.
@@ -57,11 +62,12 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 ## Widgets
 
 - Home Screen, small and medium: the book you're on, time left at its speed, and Play or
-  Pause without opening Unfold. The card takes the cover's colour.
+  Pause without opening Unfold. The card takes the cover's colour, and the button the color picked under
+  Appearance.
 - The large one has the next three books of Up Next below, or as many as fit. A tap on one shows it in Unfold.
 - Lock Screen: how much of the book was heard, and the title with time left. StandBy too.
-- The app leaves the widgets one small file and up to four covers in an App Group. They never sign in or
-  use the network, and Sign Out empties the file.
+- The app leaves the widgets one small file, up to four covers and the picked color in an App Group. They
+  never sign in or use the network, and Sign Out empties the file.
 
 ## Slice 5: listening stats and the admin tools
 
@@ -87,7 +93,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 ## The tabs
 
-- Home, Library, Stats, Settings and Search, where the system puts them: along the bottom of a phone
+- Home, Library, Stats, Profile and Search, where the system puts them: along the bottom of a phone
   and of an unfolded one held upright, down the side of a folded one and of an unfolded one held
   wide, along the top on iPad.
 - Home: Continue Listening, then what was added last. With no connection, what is on the device.
@@ -101,12 +107,32 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   says the size and asks first.
 - The series under a book's title, in the player and on the book's page, opens that page; so does
   View Series under More in the player.
-- Settings, on one page: the account and server, Playback, the downloads and the room they take, Users
-  for admins, and the versions.
 - The current book sits in a small bar with the tabs: the time left, how far it is, the skip back,
   Play and Pause. Tap it for Now Playing. Before anything plays it is the book heard last, and a tap
   shows its page: only Play starts the sound.
 - On a wide screen the player can stay in the left half, with the menu and its pages beside it.
+
+## Profile
+
+- On top the account, its server, and three figures from Stats: the books finished and the hours heard
+  this year, and the days in a row. Without stats they are left out.
+- A tap on the circle chooses a photo in Apple's picker, so Unfold sees that photo and no other. A small
+  copy without place or camera data stays in the app's own folder, for this account and on this device
+  alone. It is never sent anywhere, and Sign Out removes it.
+- Below, a row for each page: Downloads, Bookmarks (every one in this library, by book; a tap plays from
+  there) and Recent Listening; Playback, Sleep Timer, Up Next and Appearance; Account, Users for admins, and
+  Help and About. What a setting does stands under it.
+- On a wide screen the rows stay on the left, with the open page on the right.
+
+## Appearance
+
+- A color for the buttons, bars and rows: Unfold's own (orange in dark mode, blue in light), six others, or
+  Your Own, any color from Apple's color picker. The page shows it in both modes.
+- Each has a shade for dark mode and one for light, at least 4.5 to 1 against the pages and cards. Your Own
+  keeps its hue, and is made lighter or darker only as far as that takes.
+- The app icon in six colors, on iPhone and iPad. It is a pick of its own, because iOS shows a note each
+  time the icon changes.
+- Kept on this device, also after Sign Out. The Mac and Apple TV apps keep Unfold's own color.
 
 ## Playback settings
 
@@ -124,10 +150,11 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Up Next, a button in the player and a row on Home: your own picks, to drag and to swipe off, then the
   rest of the series. At the end of a book the first of them starts, unless the sleep timer is set to the
   end of a chapter. Add to Up Next is on a book's page; or hold a cover or a row.
-- Its settings, there and in Settings: Continue the Series, Download Ahead (off, 1, 2, 3, 5 or all; 2 at
-  first), Use Mobile Data (off at first) and Remove When Finished (on at first).
-- Downloads, from Settings: by series in its order, with what is coming, paused, failed or waiting, why it
-  waits, and the room taken and left. Remove one by a swipe, or a whole series at its name.
+- Its setting, there and on Profile: Continue the Series.
+- Downloads, from Profile: by series in its order, with what is coming, paused, failed or waiting, why it
+  waits, and the room taken and left. Remove one by a swipe, or a whole series at its name. Its
+  settings are there too: Download Ahead (off, 1, 2, 3, 5 or all; 2 at first), Use Mobile Data (off at
+  first) and Remove When Finished (on at first). The Mac has them under Up Next.
 
 ## More, in the player
 
@@ -214,7 +241,8 @@ python3 scripts/record_fixtures.py http://127.0.0.1:13378 "$PWD/build/abs-books"
   several screens are shared with the Mac and Apple TV apps (`project.yml` lists which).
 - `Mac/`: the Mac app's own screens.
 - `TV/`: the Apple TV app's own screens.
-- `docs/icon/`: the icon's source drawings.
+- `docs/icon/`: the icon's source drawings. `scripts/make_icons.py` draws the icons in the other colors
+  from them.
 
 ## License
 

@@ -3,7 +3,7 @@ import UnfoldKit
 
 /// The tabs along the bottom, or along the top or side of a wide screen.
 enum MainTab: Hashable {
-    case home, library, stats, settings, search
+    case home, library, stats, profile, search
 }
 
 /// Where the person is: the tab, and what is open in each. One per signed-in window. The views are
@@ -16,6 +16,8 @@ final class Navigation {
     var homePath: [LibraryStop] = []
     var searchPath: [LibraryStop] = []
     var libraryPath: [LibraryStop] = []
+    /// What is open from Profile.
+    var profilePage: ProfilePage?
     /// Books, Series, Authors, Narrators or Lists, as it was left.
     var libraryPage: BookLayouts.Screen {
         didSet { defaults.set(libraryPage.rawValue, forKey: Self.pageKey) }

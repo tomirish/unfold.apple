@@ -115,9 +115,10 @@ struct SeriesAppTests {
         return (reading.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     }
 
-    /// The reading sometimes loses a space: "1h 23 m".
+    /// The reading sometimes loses a space, "1h 23 m", or takes a zero for a letter, "O of 4".
     private func says(_ text: String, in seen: String) -> Bool {
-        seen.replacing(" ", with: "").contains(text.replacing(" ", with: ""))
+        func plain(_ words: String) -> String { words.replacing(" ", with: "").replacing("O", with: "0") }
+        return plain(seen).contains(plain(text))
     }
 
     private func bars(in view: UIView) -> [UINavigationBar] {

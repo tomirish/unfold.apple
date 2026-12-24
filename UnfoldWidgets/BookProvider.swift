@@ -10,6 +10,8 @@ struct BookEntry: TimelineEntry {
     var cover: Cover?
     /// The covers of the books up next, by their ids.
     var nextCovers: [String: CGImage] = [:]
+    /// The color picked in the app. Nil when none was.
+    var color: Shades?
 }
 
 /// The cover and its colour, read once for a whole timeline.
@@ -45,9 +47,9 @@ struct BookProvider: TimelineProvider {
     func snapshot(isPreview: Bool) -> BookEntry {
         let content = folder?.read()
         guard isPreview, content?.book == nil else {
-            return BookEntry(date: .now, content: content, cover: cover(for: content), nextCovers: nextCovers(for: content))
+            return BookEntry(date: .now, content: content, cover: cover(for: content), nextCovers: nextCovers(for: content), color: folder?.color())
         }
-        return BookEntry(date: .now, content: .book(Self.sample))
+        return BookEntry(date: .now, content: .book(Self.sample), color: folder?.color())
     }
 
     /// The app reloads the widgets when anything changes. They also look again by themselves, in case
@@ -56,8 +58,8 @@ struct BookProvider: TimelineProvider {
         guard let content = folder?.read() else {
             return Timeline(entries: [BookEntry(date: now, content: nil)], policy: .after(now + WidgetContent.retry))
         }
-        let cover = cover(for: content), next = nextCovers(for: content)
-        return Timeline(entries: content.entries(from: now).map { BookEntry(date: $0.date, content: $0.content, cover: cover, nextCovers: next) },
+        let cover = cover(for: content), next = nextCovers(for: content), color = folder?.color()
+        return Timeline(entries: content.entries(from: now).map { BookEntry(date: $0.date, content: $0.content, cover: cover, nextCovers: next, color: color) },
                         policy: .after(now + WidgetContent.recheck))
     }
 

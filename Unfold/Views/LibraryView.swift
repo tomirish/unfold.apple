@@ -204,7 +204,7 @@ struct PlayerSidebar: View {
             HStack {
                 Button("Hide Player", systemImage: "xmark", action: close)
                 Spacer()
-                RoutePicker(tint: Color("AccentColor")).frame(width: 44, height: 44)
+                RoutePicker().frame(width: 44, height: 44)
                 Button("Expand Player", systemImage: "arrow.up.left.and.arrow.down.right") { open(nil) }
             }
             .labelStyle(.iconOnly)

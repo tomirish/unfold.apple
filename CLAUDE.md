@@ -21,6 +21,8 @@ CarPlay Audio on.
   is a release build, and its made-up books are silence.
 - `scripts/rough_run.sh`: hours of rough use before a build goes out, and what counts as a fault
   (`docs/rough-run.md`). `package` needs no simulator; `simulator` uses the real app for minutes.
+- `scripts/test_all.sh`: both of the above on a clean commit. It notes the files that passed, and the
+  upload does not test the same files again.
 - `scripts/testflight.sh`: the TestFlight upload, from main's newest commit only. Needs
   `ASC_KEY_ITEM` in `scripts/local.env`.
 - `scripts/check_profiles.sh`: whether the App Store profiles for the app and its widgets are on this
@@ -57,6 +59,9 @@ CarPlay Audio on.
   (v3.0.0). `OfflinePlayback.unfinish` holds the place and sends it after the mark.
 - `Player.move(to:because:)` is the one way the place moves other than by playing on: the history and
   the sleep timer hang on it.
+- The sleep timer at night (`NightHours`, `Player.startSleepAtNight`): `setSleep(.off)` is the listener turning
+  it off, which holds until the next From; anything else that ends a timer sets `sleep = .off`. CarPlay
+  is known by its screen or its sound (`AppModel.carSigns`), and no timer starts by itself there.
 - Time listened is wall time spent playing, not distance moved: a skip adds nothing.
 - Nothing in `MainView` or the pages may read `player.elapsed` or `CurrentBook`: each second would draw
   all the tabs again. `TabsTests` counts it (`Redraws`). `LeftText` is a view of its own for that.
@@ -64,6 +69,9 @@ CarPlay Audio on.
   a phone held wide.
 - Skip lengths come from `player.settings` (`SkipButton`), never a number in a view.
 - What the Lock Screen and the car show is made in one place, `NowPlayingCard`.
+- The colors to pick from are one table, `AppColor.shades` in `UnfoldKit`. After changing one run
+  `scripts/make_icons.py`; the default's are in `AccentColor` too (tests compare both). In a view use
+  `.tint`, or `\.accent` where a `Color` is needed: `Color.accentColor` never follows the pick.
 - The player's slider covers the chapter, and the thin line above it the whole book
   (`Player.chapterSpan`, `Player.slide`). Far moves go through the chapter list.
 - iOS leaves the keyboard out of screenshots while a password field has the focus: a Sign In picture
@@ -78,8 +86,8 @@ CarPlay Audio on.
 - **GitHub app CI.** The standard says a family app's test gate is `scripts/testflight.sh` on the
   Mac with no GitHub app CI. Unfold is public, so GitHub's Mac runners cost nothing: `test.yml`
   runs on every PR and by hand (`gh workflow run test.yml`), not on a push to main: GitHub is short of
-  Macs, and the tests on the Mac decide (2026-12-23). `secrets.yml` runs gitleaks on every push. `scripts/testflight.sh` runs
-  the tests before every upload as well.
+  Macs, and the tests on the Mac decide (2026-12-23). `secrets.yml` runs gitleaks on every push. `scripts/testflight.sh`
+  uploads nothing that has not passed every test (`scripts/test_all.sh`).
 - **Minimum iOS 26.0, not 27.1, for now.** GitHub's newest runner image has Xcode 26.6 (2026-12).
   When the runners have Xcode 27, move to iOS 27.1: `project.yml`, `UnfoldKit/Package.swift`
   (macOS 27 too), `test.yml`'s `DEVELOPER_DIR`, and drop this line (decided 2026-12-21).
@@ -87,4 +95,7 @@ CarPlay Audio on.
   library apps title a screen with what it shows, and the name doubles as the library switcher.
 - **The accent has two appearances:** deep blue `#0E779D` in light mode, coral `#FF8A5C` in dark, with
   `OnAccent` (white, or near black `#121213` on coral) for text on a filled button, because white on
-  coral fails contrast (light mode blue since 2026-12-23; the iOS style guide has it too).
+  coral fails contrast (light mode blue since 2026-12-23; the iOS style guide has it too). That is the
+  default: the listener can pick another on iPhone and iPad.
+- **The 30 bars on Stats start as a sound wave:** the one of the app's icon, so the page is Unfold's own.
+  Only the bars move, once per opening or refresh, never with Reduce Motion (`SoundWave` in UnfoldKit).

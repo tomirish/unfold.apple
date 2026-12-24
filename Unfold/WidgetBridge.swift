@@ -14,6 +14,7 @@ final class WidgetBridge {
     private let now: @MainActor () -> Date
     private var last: WidgetContent?
     private var following: Task<Void, Never>?
+    private var followingColor: Task<Void, Never>?
     /// The last play asked for from a widget that didn't work.
     private var failed: (bookID: String, reason: String)?
 
@@ -35,6 +36,18 @@ final class WidgetBridge {
                 update()
             }
         }
+        followingColor = Task { [weak self] in
+            for await picked in Observations({ [weak self] in self?.app.appearance.picked }) {
+                self?.updateColor(picked)
+                // The color picker gives many a second while a finger moves.
+                try? await Task.sleep(for: .seconds(1))
+            }
+        }
+    }
+
+    private func updateColor(_ picked: Shades?) {
+        guard folder.color() != picked, (try? folder.writeColor(picked)) != nil else { return }
+        reload()
     }
 
     /// Plays a book for a widget's button, and has the widgets' file ready before it returns: the

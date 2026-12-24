@@ -2,7 +2,7 @@ import SwiftUI
 import UnfoldKit
 
 /// What plays after this book: the listener's picks, which can be moved and taken off, then the rest of
-/// the series. Its settings are below, since they decide what is in the list.
+/// the series. Its setting is below, since it decides what is in the list.
 struct UpNextPanel: View {
     let player: Player
     let upNext: UpNextModel
@@ -21,12 +21,14 @@ struct UpNextPanel: View {
             if !upNext.fromSeries.isEmpty { series }
             if upNext.books.isEmpty { nothing }
             Section {
-                UpNextSettingsRows(upNext: upNext, ahead: ahead)
+                UpNextSettingsRows(upNext: upNext)
             } header: {
                 Text("Settings")
-            } footer: {
-                Text(UpNextSettingsRows.explanation)
             }
+            #if os(macOS)
+            // The Mac has no Downloads page to have them.
+            Section("Downloads") { DownloadSettingsRows(ahead: ahead) }
+            #endif
         }
         #if os(iOS)
         .refreshable { await upNext.refresh() }
@@ -131,21 +133,35 @@ struct DownloadMark: View {
     }
 }
 
-/// The choices behind Up Next, the same on its own screen and in Settings.
+/// What decides which book plays next, the same on its own screen and on Profile.
 struct UpNextSettingsRows: View {
     @Bindable var upNext: UpNextModel
+
+    var body: some View {
+        Toggle(isOn: $upNext.continuesSeries) {
+            Text("Continue the Series")
+            Text("After your own picks. At the end of a book the next one starts by itself, unless the sleep timer is set to the end of a chapter.")
+        }
+    }
+}
+
+/// What decides which books are kept on this device.
+struct DownloadSettingsRows: View {
     @Bindable var ahead: AheadDownloads
 
     var body: some View {
-        Toggle("Continue the Series", isOn: $upNext.continuesSeries)
-        Picker("Download Ahead", selection: $ahead.ahead) {
+        Picker(selection: $ahead.ahead) {
             ForEach(DownloadsAhead.allCases, id: \.self) { Text($0.title).tag($0) }
+        } label: {
+            Text("Download Ahead")
+            Text("The book you are in and the next ones, after five minutes of listening. 5 GB always stay free.")
         }
         Toggle("Use Mobile Data", isOn: $ahead.usesMobileData).disabled(ahead.ahead == .off)
-        Toggle("Remove When Finished", isOn: $ahead.removesFinished)
+        Toggle(isOn: $ahead.removesFinished) {
+            Text("Remove When Finished")
+            Text("A download goes once its book is finished on this device")
+        }
     }
-
-    static let explanation = "At the end of a book the next one starts by itself, unless the sleep timer is set to the end of a chapter. The book you are in and the next ones download after five minutes of listening, and 5 GB always stay free. A download goes once its book is finished on this device."
 }
 
 /// Up Next on a book's page: puts it there, or takes it off again.

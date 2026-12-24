@@ -98,7 +98,7 @@ struct SleepButton: View {
     }
 }
 
-/// What Settings has about sleep, under Playback.
+/// What Profile has about sleep.
 struct SleepSettingsRows: View {
     @AppStorage(SleepSettings.shakeKey) private var isShakeOn = true
     @AppStorage(SleepSettings.rewindKey) private var rewind = 30
@@ -108,8 +108,11 @@ struct SleepSettingsRows: View {
             Text("Shake for 5 More Minutes")
             Text("In the last two minutes of the sleep timer")
         }
-        Picker("Go Back After Sleep", selection: $rewind) {
+        Picker(selection: $rewind) {
             ForEach(SleepSettings.rewinds, id: \.self) { Text(Self.label($0)).tag($0) }
+        } label: {
+            Text("Go Back After Sleep")
+            Text("Play starts this much earlier. When you were away longer, the longer of the two rewinds counts.")
         }
     }
 

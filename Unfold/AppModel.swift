@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Network
 import Observation
@@ -21,6 +22,9 @@ final class AppModel {
     private(set) var ahead: AheadDownloads?
     /// The Library by series, author, narrator and list, and the search over all of it.
     private(set) var browse: BrowseModel?
+    /// The listening record, the same for Stats and Profile.
+    private(set) var stats: StatsModel?
+    private(set) var photo: ProfilePhoto?
     private(set) var credentials: Credentials?
     private(set) var serverVersion: String?
     private(set) var isStarting = true
@@ -34,11 +38,15 @@ final class AppModel {
     var problem: String?
     /// Signing out has begun: nothing of the account is shown outside the app from here on.
     private(set) var isSigningOut = false
+    /// What says that CarPlay is connected: Unfold on the car's screen, or the sound going there.
+    enum CarSign { case screen, sound }
+    @ObservationIgnored var carSigns: Set<CarSign> = [] { didSet { player?.isInCar = !carSigns.isEmpty } }
     let signIn: SignInModel
     let downloadStore: DownloadStore
     let downloads: DownloadsModel
     /// Of this device, whoever is signed in.
     let playback: PlaybackSettings
+    let appearance: AppearanceSettings
 
     private let transport: any HTTPTransport
     private let keeper: TokenKeeper
@@ -49,11 +57,12 @@ final class AppModel {
     private var starting: Task<Void, Never>?
 
     init(store: any SecretStore = KeychainSecretStore(), transport: any HTTPTransport = URLSessionTransport(),
-         downloadStore: DownloadStore? = nil, playback: PlaybackSettings = PlaybackSettings(),
+         downloadStore: DownloadStore? = nil, playback: PlaybackSettings = PlaybackSettings(), appearance: AppearanceSettings = AppearanceSettings(),
          engine: @escaping @MainActor () -> any AudioEngine = { AVQueueAudioEngine() }) {
         self.transport = transport
         self.makeEngine = engine
         self.playback = playback
+        self.appearance = appearance
         let keeper = TokenKeeper(store: store, transport: transport)
         self.keeper = keeper
         self.signIn = SignInModel(transport: transport)
@@ -79,8 +88,24 @@ final class AppModel {
                 if isLocked { await start() }
             }
         }
+        // The car's screen says nothing while Unfold is not on it.
+        Task { [weak self] in
+            let changes = NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification).map { _ in }
+            self?.lookForCar()
+            for await _ in changes { self?.lookForCar() }
+        }
         #endif
     }
+
+    #if os(iOS)
+    private func lookForCar() {
+        if AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: { $0.portType == .carAudio }) {
+            carSigns.insert(.sound)
+        } else {
+            carSigns.remove(.sound)
+        }
+    }
+    #endif
 
     /// Opens the saved account. Every window and the car call this; it runs once, and they all wait
     /// for the same run, so a second window never replaces the player. While the device is locked
@@ -179,12 +204,15 @@ final class AppModel {
         CoverStore.shared.empty()
         SleepSettings().forgetSleep()
         player?.history?.forgetAll()
+        await photo?.remove()
         bridge = nil
         player = nil
         finish = nil
         upNext = nil
         ahead = nil
         browse = nil
+        stats = nil
+        photo = nil
         problem = nil
         offline = nil
         library = nil
@@ -226,6 +254,7 @@ final class AppModel {
         ahead.ahead = .off
         #endif
         player.background = BackgroundTask()
+        player.isInCar = !carSigns.isEmpty
         player.playOn(with: upNext, downloads: ahead, library: library)
         library.onLoad = { [weak self, weak browse] in
             Task { await self?.keepUp() }
@@ -243,6 +272,9 @@ final class AppModel {
         self.upNext = upNext
         self.ahead = ahead
         self.browse = browse
+        self.stats = StatsModel(api: client)
+        let photo = ProfilePhoto(account: saved.account, store: downloadStore)
+        self.photo = photo
         followDownloads()
         self.bridge = NowPlayingBridge(player: player, client: client)
         startTicker()
@@ -251,6 +283,7 @@ final class AppModel {
             let version = try? await ABSClient.status(of: saved.server, transport: transport).serverVersion
             if credentials?.account == saved.account { serverVersion = version }
         }
+        Task { await photo.load() }
         Task { await offline.sendPending() }
         Task { await downloads.resume(with: client) }
     }
