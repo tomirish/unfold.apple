@@ -162,7 +162,7 @@ private struct RecentPage: View {
     var body: some View {
         Group {
             if let sessions = stats.summary?.recentSessions, !sessions.isEmpty {
-                RecentSessions(sessions: sessions)
+                RecentSessions(sessions: sessions, title: ProfilePage.recent.title)
             } else if stats.summary != nil {
                 ContentUnavailableView("No Listening Yet", systemImage: "clock.arrow.circlepath",
                                        description: Text("Listen to a book and it shows up here."))

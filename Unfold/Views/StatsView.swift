@@ -527,6 +527,7 @@ private struct YearInReview: View {
 /// The last sessions, newest first.
 struct RecentSessions: View {
     let sessions: [ListeningStats.Recent]
+    var title = "Recent Sessions"
 
     var body: some View {
         List(sessions) { session in
@@ -537,7 +538,7 @@ struct RecentSessions: View {
                 if let date = session.date { Text(CalendarDay(key: date)?.fullText ?? date) }
             }
         }
-        .navigationTitle("Recent Sessions")
+        .navigationTitle(title)
         .inlineTitle()
     }
 }

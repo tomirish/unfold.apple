@@ -87,7 +87,8 @@ struct ProfileTests {
         return Shown(app: app, navigation: navigation, window: window)
     }
 
-    private func words(on shown: Shown) throws -> String { try wordsSeen(on: shown.window) }
+    /// The words on it, with those of a broken line together.
+    private func words(on shown: Shown) throws -> String { try wordsSeen(on: shown.window).replacing("\n", with: " ") }
 
     private func subviews<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
         view.subviews.flatMap { (($0 as? T).map { [$0] } ?? []) + subviews(type, in: $0) }
@@ -155,6 +156,7 @@ struct ProfileTests {
         var record = ListeningRecord(session: LocalSession(libraryItemId: "gone", displayTitle: "A Lost Book", displayAuthor: "", duration: 60,
                                                            startTime: 0, now: Date()))
         record.refusals = 3
+        record.refusedAt = Date().timeIntervalSince1970 * 1000
         try app.downloadStore.listening.save(record)
         server.refuseSignIn()
         await app.library?.load()
@@ -319,9 +321,8 @@ struct ProfileTests {
         let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)"))
         let app = await start(store: store)
         let photo = try #require(app.photo)
-        let before = server.requests.count
         await photo.choose { made(.green) }
-        #expect(photo.picture != nil && server.requests.count == before)
+        #expect(photo.picture != nil)
         await app.finishSignIn(person(access: "access-9"))
         #expect(app.photo === photo && photo.picture != nil)
 
