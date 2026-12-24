@@ -51,6 +51,12 @@ struct NightTimerTests {
         return (player, client)
     }
 
+    private func nowPlaying(_ player: Player, _ client: ABSClient) -> some View {
+        let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)"))
+        let app = AppModel(store: InMemorySecretStore(nil), transport: SmallServer(), downloadStore: store) { SilentEngine() }
+        return NowPlayingView(player: player, client: client).environment(app)
+    }
+
     // MARK: Settings
 
     @Test(arguments: [true, false]) func theHoursShowOnceItIsOn(isDark: Bool) async throws {
@@ -95,7 +101,7 @@ struct NightTimerTests {
 
     @Test(arguments: [true, false]) func thePlayerSaysSoForAWhile(isDark: Bool) async throws {
         let (player, client) = await playing()
-        let window = try await show(NowPlayingView(player: player, client: client), isDark: isDark)
+        let window = try await show(nowPlaying(player, client), isDark: isDark)
         defer { window.isHidden = true }
         let seen = try words(on: window)
         #expect(seen.contains("Sleep timer on") && seen.contains("30 minutes, it's after 10") && seen.contains("Turn Off"), "\(seen)")
@@ -107,7 +113,7 @@ struct NightTimerTests {
 
     @Test func turnOffHoldsForTheNight() async throws {
         let (player, client) = await playing(minutes: 0)
-        let window = try await show(NowPlayingView(player: player, client: client))
+        let window = try await show(nowPlaying(player, client))
         defer { window.isHidden = true }
         #expect(try words(on: window).contains("This chapter, it's after 10"))
         let button = try #require(elements(in: window).first { $0.accessibilityLabel == "Turn Off" })
@@ -124,7 +130,7 @@ struct NightTimerTests {
     @Test func openedLaterThePlayerSaysNothing() async throws {
         let (player, client) = await playing()
         try await Task.sleep(for: .seconds(8))
-        let window = try await show(NowPlayingView(player: player, client: client))
+        let window = try await show(nowPlaying(player, client))
         defer { window.isHidden = true }
         #expect(try !words(on: window).contains("Turn Off") && player.nightStart != nil)
     }
