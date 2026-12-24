@@ -99,9 +99,11 @@ public struct BookSummary: Sendable, Identifiable, Hashable {
     public let hasCover: Bool
     /// False when the server has lost the files, or there is no audio among them.
     public let isPlayable: Bool
+    /// The room its audio takes, in bytes. 0 when the server doesn't say.
+    public let size: Int64
 
     public init(id: String, title: String, author: String, duration: Double, addedAt: Double = 0, seriesName: String = "",
-                narrator: String = "", hasCover: Bool = true, isPlayable: Bool = true) {
+                narrator: String = "", hasCover: Bool = true, isPlayable: Bool = true, size: Int64 = 0) {
         self.id = id
         self.title = title
         self.author = author
@@ -111,6 +113,7 @@ public struct BookSummary: Sendable, Identifiable, Hashable {
         self.narrator = narrator
         self.hasCover = hasCover
         self.isPlayable = isPlayable
+        self.size = size
     }
 }
 
@@ -144,7 +147,7 @@ struct RawItem: Decodable {
                     author: media.metadata.authorName ?? "", duration: media.duration ?? 0, addedAt: addedAt ?? 0,
                     seriesName: media.metadata.seriesName ?? "", narrator: media.metadata.narratorName ?? "",
                     hasCover: media.coverPath != nil,
-                    isPlayable: isMissing != true && isInvalid != true && media.duration ?? 0 > 0)
+                    isPlayable: isMissing != true && isInvalid != true && media.duration ?? 0 > 0, size: media.size ?? 0)
     }
 }
 

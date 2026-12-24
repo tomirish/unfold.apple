@@ -18,18 +18,20 @@ struct StatsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                if let summary = model.summary, !summary.isEmpty, !summary.isUnreadable {
-                    if let error = model.error { StatsNotice(error: error) { await model.load() } }
-                    pieces(summary)
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(spacing: 14) {
+                    if let summary = model.summary, !summary.isEmpty, !summary.isUnreadable {
+                        if let error = model.error { StatsNotice(error: error) { await model.load() } }
+                        pieces(summary, reader: reader)
+                    }
                 }
+                .padding(.horizontal)
+                .padding(.bottom, 24)
+                .frame(maxWidth: 1000)
+                // Full width with nothing in it too: the messages over it are as wide as it is.
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal)
-            .padding(.bottom, 24)
-            .frame(maxWidth: 1000)
-            // Full width with nothing in it too: the messages over it are as wide as it is.
-            .frame(maxWidth: .infinity)
         }
         .background(Color.page)
         .onGeometryChange(for: Bool.self) { $0.size.width >= 660 } action: { isWide = $0 }
@@ -54,24 +56,22 @@ struct StatsView: View {
         .refreshable { await model.load() }
     }
 
-    @ViewBuilder private func pieces(_ summary: ListeningSummary) -> some View {
-        if isWide, !type.isAccessibilitySize {
+    @ViewBuilder private func pieces(_ summary: ListeningSummary, reader: ScrollViewProxy) -> some View {
+        let isWide = isWide && !type.isAccessibilitySize
+        // Side by side only what is about as tall: a list there leaves the other half empty for screens.
+        if isWide, summary.showsYear {
             HStack(alignment: .top, spacing: 16) {
                 VStack(spacing: 14) { numbers(summary) }
-                if summary.showsYear || !(summary.finished ?? []).isEmpty {
-                    VStack(spacing: 14) {
-                        year(summary)
-                        YearInReview(summary: summary, client: client, library: library)
-                    }
-                }
+                VStack(spacing: 14) { year(summary) }
             }
-            MostListened(items: summary.top, client: client, columns: 2)
+            // The year's rows share the height of the numbers, so both end level.
+            .fixedSize(horizontal: false, vertical: true)
         } else {
             numbers(summary)
             year(summary)
-            MostListened(items: summary.top, client: client, columns: 1)
-            YearInReview(summary: summary, client: client, library: library)
         }
+        MostListened(items: summary.top, client: client, columns: isWide ? 2 : 1)
+        YearInReview(summary: summary, client: client, library: library, reader: reader)
         if !summary.recentSessions.isEmpty {
             NavigationLink { RecentSessions(sessions: summary.recentSessions) } label: {
                 Card {
@@ -325,7 +325,7 @@ private struct YearByDay: View {
                 .frame(width: nameWidth, alignment: .leading)
             DaySquares(month: month, today: summary.today, steps: summary.steps)
         }
-        .frame(height: rowHeight)
+        .frame(minHeight: rowHeight, idealHeight: rowHeight, maxHeight: .infinity)
         .contentShape(Rectangle())
     }
 
@@ -486,21 +486,28 @@ private struct MostListened: View {
     }
 }
 
-/// The year's hours, and a wall of the books finished in it. Not there until one is.
+/// The year's hours, and a wall of the books finished in it: two rows, and the rest when asked for. Not
+/// there until one is.
 private struct YearInReview: View {
     let summary: ListeningSummary
     let client: ABSClient
     let library: LibraryModel
+    let reader: ScrollViewProxy
+    /// A phone's, until the first layout tells.
+    @State private var width: CGFloat = 320
+    @State private var showsAll = false
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         if let finished = summary.finished, !finished.isEmpty {
-            SectionTitle("\(String(summary.year.year)) in Review")
+            let row = CoverWall.perRow(in: width, atLeast: type.isAccessibilitySize ? 120 : 68)
+            let isLong = finished.count > 2 * row
+            SectionTitle("\(String(summary.year.year)) in Review").id(Self.top)
             Card {
                 VStack(alignment: .leading, spacing: 16) {
                     TileRow(tiles: (summary.year.seconds > 0 ? [listened] : []) + [Tile(value: count(finished.count, "book"), name: "Finished")])
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: type.isAccessibilitySize ? 120 : 68), spacing: 12, alignment: .top)], spacing: 14) {
-                        ForEach(finished) { book in
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: CoverWall.gap, alignment: .top), count: row), spacing: 14) {
+                        ForEach(isLong && !showsAll ? Array(finished.prefix(2 * row)) : finished) { book in
                             VStack(spacing: 5) {
                                 SquareCover(bookID: book.id, client: client)
                                 Text(summary.day(of: book).shortText(near: summary.today)).font(.caption).foregroundStyle(.secondary)
@@ -510,10 +517,24 @@ private struct YearInReview: View {
                             .accessibilityLabel("\(title(book)), finished \(summary.day(of: book).longText(near: summary.today))")
                         }
                     }
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+                    if isLong {
+                        Button { showsAll.toggle() } label: {
+                            Text(showsAll ? "Show Less" : "Show All \(finished.count)")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
+                        // Shorter than where it was scrolled to: back to the review, not past the end. Only once
+                        // it is shorter: a jump in the same step has no effect.
+                        .onChange(of: showsAll) { if !showsAll { reader.scrollTo(Self.top, anchor: .top) } }
+                    }
                 }
             }
         }
     }
+
+    private static let top = "year in review"
 
     private var listened: Tile {
         Tile(hours: summary.year.seconds, name: "Listened")
@@ -521,6 +542,15 @@ private struct YearInReview: View {
 
     private func title(_ book: CompletedBook) -> String {
         summary.titles[book.id] ?? library.books.first { $0.id == book.id }?.title ?? "A book"
+    }
+}
+
+enum CoverWall {
+    static let gap: CGFloat = 12
+
+    /// As many covers of this width as fit beside each other, and they share what is left.
+    static func perRow(in width: CGFloat, atLeast cover: CGFloat) -> Int {
+        max(1, Int((width + gap) / (cover + gap)))
     }
 }
 
