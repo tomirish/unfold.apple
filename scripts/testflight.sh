@@ -55,8 +55,8 @@ cd "$out/unfold"
 
 # Xcode writes its whole environment into its build folder, so no build is given the 1Password token.
 # Only op, below, needs it.
-if ! scripts/test_all.sh; then
-  echo "testflight: the tests failed, so there is no build" >&2
+if ! xcodegen generate --quiet || ! scripts/test_all.sh; then
+  echo "testflight: no project or failed tests, so there is no build" >&2
   exit 1
 fi
 if [[ -n "$(git status --porcelain)" || "$(git rev-parse HEAD)" != "$commit" ]]; then
