@@ -45,7 +45,7 @@ def main():
             continue
         svg = drawing
         # The top of the wave, its foot, and the glow behind the book.
-        for orange, own in {"#ff9152": mixed(dark, 255, 0.2), "#ff5233": mixed(dark, 0, 0.18), "#ff6b3d": mixed(dark, 0, 0.1)}.items():
+        for orange, own in {"#ff8a3a": mixed(dark, 255, 0.2), "#ff5500": mixed(dark, 0, 0.18), "#ff6d10": mixed(dark, 0, 0.1)}.items():
             if orange not in svg:
                 raise SystemExit(f"{orange} is not in the drawing any more")
             svg = svg.replace(orange, own)
