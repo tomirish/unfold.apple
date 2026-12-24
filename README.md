@@ -179,11 +179,17 @@ xcodegen generate && open Unfold.xcodeproj
 ```
 
 `scripts/testflight.sh` tests, builds and uploads the iPhone and iPad app to TestFlight. It needs a
-clean checkout of main's newest commit, the team's Apple Distribution certificate and the `Unfold App
-Store` profile on the Mac, and `ASC_KEY_ITEM` in `scripts/local.env` (the script's header says what
-that is). Each successful upload writes its time to `~/.local/share/unfold/testflight-last-upload`.
+clean checkout of main's newest commit, the team's Apple Distribution certificate, the `Unfold App
+Store` and `Unfold Widgets App Store` profiles on the Mac, and `ASC_KEY_ITEM` in `scripts/local.env`
+(the script's header says what that is). Each successful upload writes its time to
+`~/.local/share/unfold/testflight-last-upload`.
 
-The tests never touch a real server. They read responses recorded from a throwaway local
+`PracticeServerTests` and `PracticeServerAppTests` write to a real practice server, and only when its
+address and passwords are in the environment (`UNFOLD_SERVER`, `UNFOLD_LISTENER_PASSWORD`,
+`UNFOLD_NODOWNLOAD_PASSWORD`, `UNFOLD_ADMIN_PASSWORD`; for xcodebuild with `TEST_RUNNER_` in front).
+Without them they are skipped, and they stop on a server that holds any other books.
+
+No other test touches a real server. They read responses recorded from a throwaway local
 Audiobookshelf seeded with generated tones:
 
 ```bash

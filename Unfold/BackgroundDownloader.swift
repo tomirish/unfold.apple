@@ -13,13 +13,14 @@ final class BackgroundDownloader: NSObject, FileFetcher, URLSessionDownloadDeleg
     @MainActor static var finishEvents: (() -> Void)?
 
     private let store: DownloadStore
+    private let name: String
     @MainActor weak var model: DownloadsModel?
     /// What the model is still working through, so the system isn't told Unfold is done too early.
     private let reports = Mutex<[Task<Void, Never>]>([])
     /// The book whose files go before the others.
     private let first = Mutex<String?>(nil)
     private lazy var session: URLSession = {
-        let configuration = URLSessionConfiguration.background(withIdentifier: Self.identifier)
+        let configuration = URLSessionConfiguration.background(withIdentifier: name)
         #if os(iOS)
         configuration.sessionSendsLaunchEvents = true
         #endif
@@ -27,8 +28,10 @@ final class BackgroundDownloader: NSObject, FileFetcher, URLSessionDownloadDeleg
         return URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
     }()
 
-    init(store: DownloadStore) {
+    /// The system answers one session for each name: a second in the same app needs its own.
+    init(store: DownloadStore, name: String = BackgroundDownloader.identifier) {
         self.store = store
+        self.name = name
         super.init()
         _ = session
     }
