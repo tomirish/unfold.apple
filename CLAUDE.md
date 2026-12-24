@@ -85,6 +85,6 @@ CarPlay Audio on.
   (macOS 27 too), `test.yml`'s `DEVELOPER_DIR`, and drop this line (decided 2026-12-21).
 - **Home is titled Home and the Library tab with the library's name, not a greeting.** Apple's
   library apps title a screen with what it shows, and the name doubles as the library switcher.
-- **The accent has two appearances:** plum `#6E2C7B` in light mode, coral `#FF8A5C` in dark, with
-  `OnAccent` (white, or deep plum `#1B0A23` on coral) for text on a filled button, because white on
-  coral fails contrast (decided 2026-12-21; the iOS style guide has it too).
+- **The accent has two appearances:** deep blue `#0E779D` in light mode, coral `#FF8A5C` in dark, with
+  `OnAccent` (white, or near black `#121213` on coral) for text on a filled button, because white on
+  coral fails contrast (light mode blue since 2026-12-23; the iOS style guide has it too).

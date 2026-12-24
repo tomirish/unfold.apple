@@ -168,7 +168,7 @@ struct TVNowPlayingView: View {
     let player: Player
     let client: ABSClient
     @Environment(\.dismiss) private var dismiss
-    @State private var tint = CoverStore.plum
+    @State private var tint = CoverStore.unknownTint
 
     var body: some View {
         HStack(spacing: 80) {

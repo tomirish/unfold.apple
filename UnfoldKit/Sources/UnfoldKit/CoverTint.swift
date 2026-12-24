@@ -9,7 +9,7 @@ public struct CoverTint: Equatable, Sendable {
     public let brightness: Double
 
     /// Unfold's own, where there is no cover.
-    public static let plum = Color(red: 0.11, green: 0.04, blue: 0.14)
+    public static let unknown = Color(red: 0.11, green: 0.11, blue: 0.12)
 
     public var color: Color { Color(hue: hue, saturation: saturation, brightness: brightness) }
 

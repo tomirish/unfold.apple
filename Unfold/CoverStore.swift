@@ -29,10 +29,10 @@ final class CoverStore {
     /// Forgets every cover, for signing out.
     func empty() { shelf.empty() }
 
-    /// The cover's own colour (`CoverTint`). Plum until the cover has been fetched.
-    func tint(for bookID: String) -> Color { shelf.tint(of: bookID)?.color ?? Self.plum }
+    /// The cover's own colour (`CoverTint`). Near black until the cover has been fetched.
+    func tint(for bookID: String) -> Color { shelf.tint(of: bookID)?.color ?? Self.unknownTint }
 
-    static let plum = CoverTint.plum
+    static let unknownTint = CoverTint.unknown
 
     static func bucket(_ pixels: Int) -> Int { CoverShelf.bucket(pixels) }
 
