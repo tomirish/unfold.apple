@@ -19,11 +19,8 @@ struct NightTimerTests {
         host.traitOverrides.preferredContentSizeCategory = size
         window.rootViewController = host
         window.makeKeyAndVisible()
-        try await Task.sleep(for: .seconds(1.5))
         return window
     }
-
-    private func words(on window: UIWindow) throws -> String { try wordsSeen(on: window).replacing("\n", with: " ") }
 
     private func subviews<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
         view.subviews.flatMap { (($0 as? T).map { [$0] } ?? []) + subviews(type, in: $0) }
@@ -54,17 +51,12 @@ struct NightTimerTests {
     @Test(arguments: [true, false]) func theHoursShowOnceItIsOn(isDark: Bool) async throws {
         let window = try await show(PlainRows { NightTimerRows() }, isDark: isDark)
         defer { window.isHidden = true }
-        let before = try words(on: window)
-        #expect(before.localizedCaseInsensitiveContains("At Night") && before.contains("Start by Itself") && before.contains("Not with CarPlay")
-            && before.contains("only Bluetooth"), "\(before)")
-        #expect(!before.contains("Until") && !before.contains("Stop After"), "\(before)")
+        try await expect(window, says: ["Start by Itself", "Not with CarPlay", "only Bluetooth"], headers: ["At Night"], not: ["Until", "Stop After"])
         let toggle = try #require(subviews(UISwitch.self, in: window).first)
         #expect(!toggle.isOn)
         toggle.setOn(true, animated: false)
         toggle.sendActions(for: .valueChanged)
-        try await Task.sleep(for: .seconds(1))
-        let after = try words(on: window)
-        for word in ["From", "Until", "Stop After", "30 Minutes"] { #expect(after.contains(word), "\(word) in \(after)") }
+        try await expect(window, says: ["From", "Until", "Stop After", "30 Minutes"])
         #expect(settings.isNightOn)
     }
 
@@ -74,14 +66,13 @@ struct NightTimerTests {
         settings.nightMinutes = 0
         let window = try await show(PlainRows { NightTimerRows() })
         defer { window.isHidden = true }
-        #expect(try words(on: window).contains("End of the Chapter"))
+        try await expect(window, says: ["End of the Chapter"])
         let pickers = subviews(UIDatePicker.self, in: window).sorted { $0.convert(CGPoint.zero, to: nil).y < $1.convert(CGPoint.zero, to: nil).y }
         try #require(pickers.count == 2)
         #expect(pickers.map { $0.date.timeIntervalSince1970 } == [1395 * 60, 0] && pickers.allSatisfy { $0.timeZone?.secondsFromGMT() == 0 })
         pickers[1].date = Date(timeIntervalSince1970: 330 * 60)
         pickers[1].sendActions(for: .valueChanged)
-        try await Task.sleep(for: .milliseconds(300))
-        #expect(settings.night == NightHours(from: 1395, until: 330))
+        #expect(try await becomes { settings.night == NightHours(from: 1395, until: 330) })
     }
 
     @Test func theLengthsHaveNames() {
@@ -95,20 +86,17 @@ struct NightTimerTests {
         let (player, client) = await playing()
         let window = try await show(nowPlaying(player, client), isDark: isDark)
         defer { window.isHidden = true }
-        let seen = try words(on: window)
-        #expect(seen.contains("Sleep timer on") && seen.contains("30 minutes, it's after 10") && seen.contains("Turn Off"), "\(seen)")
-        try await Task.sleep(for: .seconds(8))
-        #expect(try !words(on: window).contains("Turn Off") && player.nightStart != nil && player.sleep != .off)
+        try await expect(window, says: ["Sleep timer on", "30 minutes, it's after 10", "Turn Off"])
+        try await expect(window, says: ["Three Parts"], not: ["Turn Off"])
+        #expect(player.nightStart != nil && player.sleep != .off)
     }
 
-    /// A letter or two may be read wrong, so each word is looked for on its own.
     @Test(arguments: [UIContentSizeCategory.large, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .accessibilityExtraExtraExtraLarge])
     func theNoticeIsAllThereAtEverySize(size: UIContentSizeCategory) async throws {
         let (player, client) = await playing()
         let window = try await show(nowPlaying(player, client), size: size)
         defer { window.isHidden = true }
-        let seen = try words(on: window)
-        for word in ["Sleep timer on", "30 minutes", "after 10", "PM", "Turn Off"] { #expect(seen.contains(word), "\(word) in \(seen)") }
+        try await expect(window, says: ["Sleep timer on", "30 minutes, it's after 10 PM", "Turn Off"])
     }
 
     /// The colors in a window, a point to a pixel.
@@ -137,6 +125,7 @@ struct NightTimerTests {
         let (player, client) = await playing()
         let window = try await show(Color.clear.fullScreenCover(isPresented: .constant(true)) { nowPlaying(player, client) }.accent(picked))
         defer { window.isHidden = true }
+        try await Task.sleep(for: .seconds(1.5))
         let colors = try colors(on: window)
         #expect(count(shades.dark, in: colors) > 1000 && count(shades.light, in: colors) < 100,
                 "\(count(shades.dark, in: colors)) and \(count(shades.light, in: colors))")
@@ -152,6 +141,7 @@ struct NightTimerTests {
                 .frame(maxWidth: .infinity, maxHeight: .infinity).background(.black).ignoresSafeArea()
             let window = try await show(notice)
             defer { window.isHidden = true }
+            try await Task.sleep(for: .seconds(1.5))
             let colors = try colors(on: window)
             let bright = colors.count { min($0.red, $0.green, $0.blue) > 150 }
             #expect(count(shades.dark, in: colors) > 40 && count(shades.light, in: colors) == 0)
@@ -164,13 +154,11 @@ struct NightTimerTests {
         let (player, client) = await playing(minutes: 0)
         let window = try await show(nowPlaying(player, client))
         defer { window.isHidden = true }
-        let before = try words(on: window)
-        #expect(before.contains("This chapter, it's after 10") && before.contains("Turn Off"), "\(before)")
+        try await expect(window, says: ["This chapter, it's after 10", "Turn Off"])
         // What the button does: SwiftUI offers its buttons only to a real screen reader.
         player.setSleep(.off)
-        try await Task.sleep(for: .seconds(1))
+        try await expect(window, says: ["Three Parts"], not: ["Turn Off"])
         #expect(player.sleep == .off && settings.turnedOffAt != nil)
-        #expect(try !words(on: window).contains("Turn Off"))
         await player.pause()
         await player.resume()
         #expect(player.sleep == .off)
@@ -182,7 +170,8 @@ struct NightTimerTests {
         try await Task.sleep(for: .seconds(8))
         let window = try await show(nowPlaying(player, client))
         defer { window.isHidden = true }
-        #expect(try !words(on: window).contains("Turn Off") && player.nightStart != nil)
+        try await expect(window, says: ["Three Parts"], not: ["Turn Off"])
+        #expect(player.nightStart != nil)
     }
 
     @Test func theNoticeNamesTheTimeAsThePhoneDoes() async throws {

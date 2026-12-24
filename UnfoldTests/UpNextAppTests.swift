@@ -1,7 +1,6 @@
 import SwiftUI
 import Testing
 import UIKit
-import Vision
 @testable import Unfold
 @testable import UnfoldKit
 
@@ -51,15 +50,6 @@ final class SeriesServer: HTTPTransport, @unchecked Sendable {
     }
 }
 
-/// The words that can be read in a window.
-@MainActor func wordsSeen(on window: UIWindow) throws -> String {
-    let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
-    let reading = VNRecognizeTextRequest()
-    reading.usesLanguageCorrection = false
-    try VNImageRequestHandler(cgImage: try #require(picture.cgImage)).perform([reading])
-    return (reading.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
-}
-
 /// The screens of Up Next and Downloads in the whole app, in each of their states.
 @MainActor
 @Suite(.serialized)
@@ -76,15 +66,15 @@ struct UpNextAppTests {
         return (app, upNext, ahead)
     }
 
-    /// Lays a page out in a window, and answers with the words that can be read on it.
-    private func words(in page: some View, of app: AppModel) async throws -> String {
+    /// Lays a page out in a window and reads it there.
+    private func expect(_ page: some View, of app: AppModel, says wanted: [String], not unwanted: [String] = [],
+                        at place: SourceLocation = #_sourceLocation) async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.rootViewController = UIHostingController(rootView: page.environment(app))
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
-        try await Task.sleep(for: .seconds(1))
-        return try wordsSeen(on: window)
+        try await UnfoldTests.expect(window, says: wanted, not: unwanted, at: place)
     }
 
     private func panel(_ app: AppModel) throws -> some View {
@@ -94,12 +84,10 @@ struct UpNextAppTests {
     @Test func theSeriesFollowsAndAPickGoesFirst() async throws {
         let (app, upNext, _) = try await open()
         #expect(upNext.books.map(\.id) == ["n2", "n3", "n4"] && upNext.picked.isEmpty)
-        var seen = try await words(in: try panel(app), of: app)
-        #expect(seen.contains("Book n2") && !seen.contains("Your Picks"), "\(seen)")
+        try await expect(try panel(app), of: app, says: ["Book n2"], not: ["Your Picks"])
         await upNext.add(["alone"])
         #expect(server.picked == ["alone"] && upNext.books.first?.id == "alone")
-        seen = try await words(in: try panel(app), of: app)
-        #expect(seen.contains("Book alone") && seen.contains("Your Picks") && seen.contains("Book n2"), "\(seen)")
+        try await expect(try panel(app), of: app, says: ["Book alone", "Your Picks", "Book n2"])
         await upNext.remove(["alone"])
         #expect(server.picked.isEmpty && upNext.books.count == 3)
     }
@@ -109,7 +97,7 @@ struct UpNextAppTests {
         defer { upNext.continuesSeries = true }
         upNext.continuesSeries = false
         #expect(upNext.books.isEmpty)
-        #expect(try await words(in: try panel(app), of: app).contains("Nothing Up Next"))
+        try await expect(try panel(app), of: app, says: ["Nothing Up Next"])
     }
 
     @Test func withNoConnectionItSaysWhy() async throws {
@@ -117,7 +105,7 @@ struct UpNextAppTests {
         server.loseSignal()
         await upNext.add(["alone"])
         #expect(upNext.problem == ABSError.offline.message && upNext.books.map(\.id) == ["n2", "n3", "n4"])
-        #expect(try await words(in: try panel(app), of: app).contains("reach the server"))
+        try await expect(try panel(app), of: app, says: ["reach the server"])
     }
 
     @Test func theFirstSettingsAreThoseAgreed() async throws {
@@ -133,7 +121,6 @@ struct UpNextAppTests {
         ahead.check()
         await ahead.settled()
         #expect(ahead.isNotAllowed && ahead.waiting.map(\.id) == ["n1", "n2", "n3"])
-        let seen = try await words(in: NavigationStack { DownloadsView() }, of: app)
-        #expect(seen.contains("this account") && seen.contains("No Downloads"), "\(seen)")
+        try await expect(NavigationStack { DownloadsView() }, of: app, says: ["this account", "No Downloads"])
     }
 }

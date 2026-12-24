@@ -20,7 +20,10 @@ CarPlay Audio on.
   in a simulator plays muted (`AVQueueAudioEngine`); `-sound YES` at launch lets it be heard. The rough run
   is a release build, and its made-up books are silence. A new or changed test that shows a page runs alone
   first, on the Duo and on the iPhone 16 Pro:
-  `SIMULATOR="Unfold Dark" scripts/test_app.sh -only-testing:UnfoldTests/StatsPageTests`.
+  `SIMULATOR="Unfold Dark" scripts/test_app.sh -only-testing:UnfoldTests/StatsPageTests`. Such a test compares
+  the values behind the page. What only the page can show it reads with `expect(window, says:)`
+  (`UnfoldTests/Screen.swift`), which waits for it; a fixed sleep is for an animation only. VoiceOver's list is
+  empty in these tests.
 - `scripts/rough_run.sh`: hours of rough use before a build goes out, and what counts as a fault
   (`docs/rough-run.md`). `package` needs no simulator; `simulator` uses the real app for minutes: run it
   after any change to the player's controls or its menu, whose slow presses only it tests.
