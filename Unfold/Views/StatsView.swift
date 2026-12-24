@@ -62,6 +62,8 @@ struct StatsView: View {
                 VStack(spacing: 14) { numbers(summary) }
                 VStack(spacing: 14) { year(summary) }
             }
+            // The year's rows share the height of the numbers, so both end level.
+            .fixedSize(horizontal: false, vertical: true)
         } else {
             numbers(summary)
             year(summary)
@@ -312,7 +314,7 @@ private struct YearByDay: View {
                 .frame(width: nameWidth, alignment: .leading)
             DaySquares(month: month, today: summary.today, steps: summary.steps)
         }
-        .frame(height: rowHeight)
+        .frame(minHeight: rowHeight, idealHeight: rowHeight, maxHeight: .infinity)
         .contentShape(Rectangle())
     }
 
@@ -505,9 +507,12 @@ private struct YearInReview: View {
                     }
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                     if isLong {
-                        Button(showsAll ? "Show Less" : "Show All \(finished.count)") { showsAll.toggle() }
-                            .buttonStyle(.borderless)
-                            .frame(maxWidth: .infinity)
+                        Button { showsAll.toggle() } label: {
+                            Text(showsAll ? "Show Less" : "Show All \(finished.count)")
+                                .frame(maxWidth: .infinity, minHeight: 44)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.borderless)
                     }
                 }
             }
