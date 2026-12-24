@@ -25,7 +25,7 @@ struct PlayerStripTests {
             StripPart.allCases.filter { $0.isOn(speed: speed, sleep: sleep, open: open) }
         }
         #expect(on() == [] && on(1.25) == [.speed])
-        #expect(on(1, .remaining(60)) == [.sleep] && on(1, .endOfChapter) == [.sleep] && on(1, .off, .sleep) == [.sleep])
+        #expect(on(1, .remaining(60)) == [.sleep] && on(1, .endOfChapter(3)) == [.sleep] && on(1, .off, .sleep) == [.sleep])
         #expect(on(1, .off, .chapters) == [.chapters] && on(1, .off, .bookmarks) == [.bookmarks] && on(1, .off, .upNext) == [.upNext])
         // Opened from the menu above.
         #expect(on(1, .off, .details) == [] && on(1, .off, .history) == [])
