@@ -331,29 +331,33 @@ private struct HeardMost: View {
     }
 }
 
-/// The books finished in the year: a folded strip of their covers, and unfolded a wall with the dates. Not
-/// there until one is.
+/// The books finished in the year: a folded strip of their covers, and unfolded a wall with the dates. Books
+/// that fill no more than a row stand unfolded. Not there until one is finished.
 private struct FinishedBooks: View {
     let summary: ListeningSummary
     let client: ABSClient
     let library: LibraryModel
     let reader: ScrollViewProxy
     /// A phone's, until the first layout tells.
-    @State private var width: CGFloat = 320
+    @State private var width: CGFloat = 370
     @State private var showsAll = false
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let finished = summary.finished, !finished.isEmpty {
+            // Inside the card's margins.
+            let row = CoverWall.perRow(in: width - 32, atLeast: type.isAccessibilitySize ? 120 : 68)
+            let folds = finished.count > row
             SectionTitle(text: "\(count(finished.count, "Book")) Finished") {
-                if finished.count > 1 { toggle.font(.body) }
+                if folds { toggle.font(.body) }
             }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
             .id(Self.top)
-            if showsAll {
-                wall(finished)
-            } else {
+            if folds, !showsAll {
                 strip(finished)
+            } else {
+                wall(finished, row: row)
             }
         }
     }
@@ -370,20 +374,23 @@ private struct FinishedBooks: View {
 
     private func strip(_ finished: [CompletedBook]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
-            ScrollView(.horizontal) { LazyHStack(spacing: 0) { ForEach(finished) { CoverView(bookID: $0.id, client: client, size: 84) } } }
+            // To the page's edges, where it goes on.
+            FoldedStripView(bookIDs: finished.map(\.id), client: client)
+                .contentMargins(.horizontal, 16, for: .scrollContent)
+                .padding(.horizontal, -16)
             HStack {
                 Text("\(date(finished[0])), \(title(finished[0]))").lineLimit(1)
                 Spacer(minLength: 12)
-                if finished.count > 1 { Text("back to \(date(finished.last!))").fixedSize() }
+                Text("back to \(date(finished[finished.count - 1]))").fixedSize()
             }
             .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Last, \(spoken(finished[0]))")
         }
     }
 
-    private func wall(_ finished: [CompletedBook]) -> some View {
-        let row = CoverWall.perRow(in: width, atLeast: type.isAccessibilitySize ? 120 : 68)
-        return Card {
+    private func wall(_ finished: [CompletedBook], row: Int) -> some View {
+        Card {
             VStack(spacing: 16) {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: CoverWall.gap, alignment: .top), count: row), spacing: 14) {
                     ForEach(finished) { book in
@@ -395,7 +402,6 @@ private struct FinishedBooks: View {
                         .accessibilityLabel(spoken(book))
                     }
                 }
-                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                 // The one at the title is screens away from here.
                 if finished.count > 2 * row { toggle.frame(maxWidth: .infinity, minHeight: 44) }
             }
