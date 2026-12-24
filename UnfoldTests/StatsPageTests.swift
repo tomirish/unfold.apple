@@ -82,7 +82,7 @@ struct StatsPageTests {
         var last: Data?, same = 0
         let isStill = try await wait {
             let now = picture(window), data = now.pngData()
-            same = try data == last && emptyShare(now) != nil ? same + 1 : 0
+            same = try data == last && longestGap(now) != nil ? same + 1 : 0
             last = data
             return same == 4
         }
@@ -102,35 +102,47 @@ struct StatsPageTests {
         return (picture, server.covers)
     }
 
-    /// How much shorter than its neighbour a half of the page is: the longest stretch with nothing in it,
-    /// as a share of the page down to its end. Nil while there is no page yet.
-    private func emptyShare(_ picture: UIImage) throws -> Double? {
+    /// Four bytes for each pixel: red, green, blue and alpha.
+    private func pixels(_ picture: UIImage) throws -> (bytes: [UInt8], width: Int, height: Int) {
         let image = try #require(picture.cgImage), width = image.width, height = image.height
-        var pixels = [UInt8](repeating: 0, count: width * height * 4)
-        let context = try #require(CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let context = try #require(CGContext(data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
                                              space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        return (bytes, width, height)
+    }
+
+    /// How many points have the full accent, a deep blue: the closed book's cover is all of it.
+    private func accent(_ picture: UIImage) throws -> Int {
+        let bytes = try pixels(picture).bytes
+        return stride(from: 0, to: bytes.count, by: 4).count { Int(bytes[$0 + 2]) - Int(bytes[$0]) > 125 }
+    }
+
+    /// How much shorter than its neighbour a half of the page is: the longest stretch with nothing in it, in
+    /// points. Nil while there is no page yet.
+    private func longestGap(_ picture: UIImage) throws -> Int? {
+        let (pixels, width, height) = try self.pixels(picture)
         func isPage(_ x: Int, _ y: Int) -> Bool { (0..<3).allSatisfy { pixels[(y * width + x) * 4 + $0] == pixels[$0] } }
         let halves = [40..<(width / 2 - 40), (width / 2 + 40)..<(width - 40)].map { half in
             (0..<height).map { y in half.contains { !isPage($0, y) } }
         }
         let rows = (0..<height).filter { halves[0][$0] || halves[1][$0] }
         guard let top = rows.first, let bottom = rows.last, bottom - top > 300 else { return nil }
-        var worst = 0.0
+        var worst = 0
         for half in halves {
             var empty = 0
             for y in top...bottom {
                 empty = half[y] ? 0 : empty + 1
-                // The room beside a title is 50 high, and no empty half.
-                worst = max(worst, Double(empty) / Double(max(y - top, 400)))
+                worst = max(worst, empty)
             }
         }
         return worst
     }
 
     @Test(arguments: [0, 1, 7, 90], [340, 40, 4]) func noHalfOfAWidePageIsLeftEmpty(books: Int, days: Int) async throws {
-        let share = try #require(try emptyShare(try await page(days: days, books: books, width: 900).picture))
-        #expect(share < 0.15, "\(share)")
+        let gap = try #require(try longestGap(try await page(days: days, books: books, width: 900).picture))
+        // The room beside a title is about 60 high.
+        #expect(gap < 100, "\(gap)")
     }
 
     @Test func theStripAsksForTheCoversInSightAndNoMore() async throws {
@@ -143,14 +155,9 @@ struct StatsPageTests {
         let server = ListeningServer(days: 340, books: 1)
         let window = try await open(server, width: 390)
         defer { window.isHidden = true }
-        var seen: Set<Data> = []
-        let moves = try await wait {
-            let now = picture(window)
-            if try emptyShare(now) != nil, let data = now.pngData() { seen.insert(data) }
-            return seen.count > 3
-        }
-        #expect(moves)
-        let open = try await settled(window).pngData()
+        #expect(try await wait { try accent(picture(window)) > 45_000 }, "the book was never closed")
+        let lies = try await settled(window), open = lies.pngData()
+        #expect(try accent(lies) < 35_000)
 
         func refresher(_ view: UIView) -> UIRefreshControl? {
             (view as? UIScrollView)?.refreshControl ?? view.subviews.lazy.compactMap(refresher).first
