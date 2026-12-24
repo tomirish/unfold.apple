@@ -272,7 +272,6 @@ private struct BooksHeading: View {
                     button(rest)
                 }
             }
-            .frame(minHeight: 44)
             if coming > 0 { Text("Downloading \(bookCount(coming))").font(.footnote).foregroundStyle(.secondary) }
             if let reason = rest.lazy.compactMap({ reason($0.id) }).first {
                 Text(reason).font(.footnote).foregroundStyle(.secondary)
@@ -285,7 +284,8 @@ private struct BooksHeading: View {
         }
     }
 
-    private var title: some View { Text("Books").font(.title3.bold()).accessibilityAddTraits(.isHeader) }
+    /// As high as the button, so VoiceOver comes to it first.
+    private var title: some View { Text("Books").font(.title3.bold()).frame(minHeight: 44).accessibilityAddTraits(.isHeader) }
 
     @ViewBuilder private func button(_ rest: [BookSummary]) -> some View {
         if !rest.isEmpty {

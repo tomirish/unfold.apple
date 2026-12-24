@@ -38,12 +38,11 @@ struct FoldedStripView: View {
     private func panels(_ strip: FoldedStrip, open: Int?) -> some View {
         ForEach(strip.panels, id: \.index) { panel in
             let id = bookIDs[panel.index], isOpen = panel.index == open
-            Button { tap?(id) } label: {
-                FoldedCover(bookID: id, client: client, panel: panel, side: strip.side, height: strip.height, isOpen: isOpen)
-            }
-            .buttonStyle(.plain)
-            .allowsHitTesting(tap != nil)
-            .zIndex(isOpen ? 1 : 0)
+            // Not a Button: it would be one without a name.
+            FoldedCover(bookID: id, client: client, panel: panel, side: strip.side, height: strip.height, isOpen: isOpen)
+                .onTapGesture { tap?(id) }
+                .allowsHitTesting(tap != nil)
+                .zIndex(isOpen ? 1 : 0)
         }
     }
 }
