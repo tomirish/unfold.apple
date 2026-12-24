@@ -115,7 +115,7 @@ final class RoughUITests: XCTestCase {
             case 13: press("Done")
             case 14 where roll(2) == 0: press(["Home", "Library", "Stats", "Settings"][roll(4)])
             case 14:
-                XCUIDevice.shared.press(.home)
+                leave()
                 app.activate()
             default: press("Add Bookmark")
             }
@@ -149,7 +149,7 @@ final class RoughUITests: XCTestCase {
         press("Pause")
         mark("paused-on-screen")
         sleep(30)
-        XCUIDevice.shared.press(.home)
+        leave()
         mark("paused-in-background")
         sleep(30)
         mark("back")
@@ -157,7 +157,7 @@ final class RoughUITests: XCTestCase {
         _ = app.buttons["Play"].firstMatch.waitForExistence(timeout: 10)
         press("Play")
         sleep(3)
-        XCUIDevice.shared.press(.home)
+        leave()
         mark("playing-in-background")
         sleep(35)
         mark("back")
@@ -267,6 +267,10 @@ final class RoughUITests: XCTestCase {
         isMoving = true
         XCUIDevice.shared.hinge?.angle = degrees * .pi / 180
     }
+
+    /// Puts another app in front. The Home button does nothing on an iPhone Duo's simulator, and what was
+    /// measured as the background there was Unfold on screen. Unfold itself tells the stand-in when it left.
+    private func leave() { XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate() }
 
     private func isAlive() -> Bool {
         let isRunning = app.state == .runningForeground
