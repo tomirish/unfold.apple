@@ -87,3 +87,5 @@ CarPlay Audio on.
 - **The accent has two appearances:** plum `#6E2C7B` in light mode, coral `#FF8A5C` in dark, with
   `OnAccent` (white, or deep plum `#1B0A23` on coral) for text on a filled button, because white on
   coral fails contrast (decided 2026-12-21; the iOS style guide has it too).
+- **The 30 bars on Stats start as a sound wave:** the one of the app's icon, so the page is Unfold's own.
+  Only the bars move, once per opening or refresh, never with Reduce Motion (`SoundWave` in UnfoldKit).
