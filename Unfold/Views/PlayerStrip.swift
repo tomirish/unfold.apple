@@ -35,6 +35,7 @@ struct PlayerStrip: View {
     @Binding var panel: PlayerPanel?
     let compact: Bool
     @Environment(\.colorSchemeContrast) private var contrast
+    @AccessibilityFocusState private var focused: StripPart?
 
     private static let shape = RoundedRectangle(cornerRadius: 22)
 
@@ -47,6 +48,10 @@ struct PlayerStrip: View {
         }
         .clipShape(Self.shape)
         .overlay { if contrast == .increased { Self.shape.strokeBorder(.primary, lineWidth: 1) } }
+        // VoiceOver goes back to the button of a panel that was closed.
+        .onChange(of: panel) { old, new in
+            if new == nil { focused = StripPart.allCases.first { $0.panel == old } }
+        }
     }
 
     private func strip(columns: Int) -> some View {
@@ -56,6 +61,7 @@ struct PlayerStrip: View {
                     .menuStyle(.button)
                     .buttonStyle(StripButtonStyle(index: part.rawValue, isRow: columns == 1, height: compact ? 56 : 76,
                                                   isOn: part.isOn(speed: player.speed, sleep: player.sleep, open: panel)))
+                    .accessibilityFocused($focused, equals: part)
                     .accessibilityAddTraits(part.panel != nil && part.panel == panel ? .isSelected : [])
             }
         }

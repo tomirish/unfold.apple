@@ -26,6 +26,12 @@ enum PlayerPanel: String, CaseIterable, Identifiable {
         case .upNext: "text.line.first.and.arrowtriangle.forward"
         }
     }
+
+    /// Whether it can take the cover's place in a window of this size that stands up. The buttons need some
+    /// 410 points, more at the largest text sizes. Details are a text to read, which wants the whole height.
+    func fitsCoversPlace(in space: CGSize, textSize: DynamicTypeSize) -> Bool {
+        self != .details && space.height >= space.width && space.height >= 740 && !textSize.isAccessibilitySize
+    }
 }
 
 /// The skip buttons, with the length from Settings in the symbol and in the name.

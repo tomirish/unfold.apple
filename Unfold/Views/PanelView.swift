@@ -30,6 +30,51 @@ struct PanelView: View {
     }
 }
 
+/// A panel in the place of the player's cover, on the player's own colours.
+struct ListInPlace: View {
+    let panel: PlayerPanel
+    let player: Player
+    let client: ABSClient
+    let bookmarks: BookmarksModel?
+    let close: () -> Void
+    @AccessibilityFocusState private var isTitleFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(panel.title)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($isTitleFocused)
+                Spacer()
+                Button(action: close) {
+                    Image(systemName: "xmark")
+                        .font(.footnote.bold())
+                        .frame(width: 30, height: 30)
+                        .background(.primary.opacity(0.16), in: .circle)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close \(panel.title)")
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, 4)
+            .padding(.vertical, 2)
+            Divider()
+            PanelView(panel: panel, player: player, client: client, bookmarks: bookmarks, close: close)
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .id(panel)
+        }
+        .background(LinearGradient(colors: [.primary.opacity(0.13), .primary.opacity(0.08)], startPoint: .leading, endPoint: .trailing))
+        .clipShape(.rect(cornerRadius: 22))
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape, close)
+        .onChange(of: panel, initial: true) { isTitleFocused = true }
+    }
+}
+
 struct DetailsPanel: View {
     let bookID: String
     let client: ABSClient
