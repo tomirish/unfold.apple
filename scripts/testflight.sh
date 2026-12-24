@@ -55,7 +55,7 @@ cd "$out/unfold"
 
 # Xcode writes its whole environment into its build folder, so no build is given the 1Password token.
 # Only op, below, needs it.
-if ! env -u OP_SERVICE_ACCOUNT_TOKEN swift test --package-path UnfoldKit || ! scripts/test_app.sh; then
+if ! scripts/test_all.sh; then
   echo "testflight: the tests failed, so there is no build" >&2
   exit 1
 fi
