@@ -161,6 +161,39 @@ struct NextInSeriesTests {
     }
 }
 
+/// The words of the line that plays the next book of a series, and what a tap on it does.
+struct NextLineTests {
+    private let one = shelves([book("1", "One", in: "Lanterns #1")]).series[0].entries[0].book
+    private func line(_ next: UnfoldKit.Shelf.Next, _ place: MediaProgress? = nil, isPlaying: Bool = false) -> [String] {
+        let line = NextLine(next, place: place, isPlaying: isPlaying)
+        return ["\(line.word): \(line.title)", line.time ?? "", line.spoken, "\(line.tap)"]
+    }
+
+    @Test func itSaysWhichBookAndWhatATapDoes() {
+        let whole = DurationText.length(one.duration), spoken = DurationText.spoken(one.duration)
+        #expect(line(.start(one)) == ["Start: One", whole, "Play One, the start of the series, \(spoken) left", "play"])
+        #expect(line(.carryOn(one)) == ["Next: One", whole, "Play One, next in the series, \(spoken) left", "play"])
+        let left = one.duration - 600
+        #expect(line(.carryOn(one), place(600)) == ["Carry On: One", "\(DurationText.length(left)) left",
+                                                    "Carry on with One, \(DurationText.spoken(left)) left", "play"])
+        #expect(line(.again(one), place(0, finished: true)) == ["Listen Again: One", "From the beginning",
+                                                               "Listen to the series again, from the beginning of One", "askFirst"])
+    }
+
+    /// Opened and left at its very start, a book is still the next one.
+    @Test func aBookNotBegunIsNext() {
+        #expect(line(.carryOn(one), place(0))[0...1] == ["Next: One", DurationText.length(one.duration)])
+    }
+
+    @Test func theBookThatPlaysIsPaused() {
+        let left = one.duration - 600
+        #expect(line(.carryOn(one), place(600), isPlaying: true) == ["Now Playing: One", "\(DurationText.length(left)) left",
+                                                                    "Pause One, \(DurationText.spoken(left)) left", "pause"])
+        // Played again it still counts as finished at first, and must not ask.
+        #expect(line(.again(one), place(0, finished: true), isPlaying: true).last == "pause")
+    }
+}
+
 struct LibrarySearchTests {
     private let search: LibrarySearch = {
         let books = [

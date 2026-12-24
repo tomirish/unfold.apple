@@ -105,8 +105,8 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - A series' page: its covers as one folded strip that opens at the current book and slides, from edge to
   edge of the screen. The cover it stops on unfolds, a tap on a folded cover unfolds that one, and a tap
   on the open cover goes to the book. A line with a piece for each book, as long as the book is, marks the
-  open one, slides the strip with a tap or a drag, and says how much was listened to and is left. A
-  button names the book it plays, and stays with it while the strip slides. Download the Rest is for the
+  open one, slides the strip with a tap or a drag, and says how much was listened to and is left. One
+  line names the next book and plays it, and stays with it while the strip slides. Download the Rest is for the
   books still to be heard; it says the size and asks first.
 - The series under a book's title, in the player and on the book's page, opens that page; so does
   View Series under More in the player.

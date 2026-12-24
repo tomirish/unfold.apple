@@ -18,7 +18,7 @@ struct LibraryStopPage: View {
         case .shelf(let id):
             // As it is now: the library may load again while the page is open.
             if let shelf = tools.browse.shelf(id) {
-                ShelfPage(shelf: shelf, tools: tools, openPlayer: openPlayer)
+                ShelfPage(shelf: shelf, tools: tools)
             } else {
                 Gone(isWorking: tools.browse.isWorking)
             }
@@ -67,7 +67,6 @@ private struct PageHead<Picture: View, Action: View>: View {
 private struct ShelfPage: View {
     let shelf: Shelf
     let tools: LibraryTools
-    let openPlayer: () -> Void
     @Environment(Navigation.self) private var navigation
 
     var body: some View {
@@ -75,7 +74,7 @@ private struct ShelfPage: View {
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if shelf.kind == .series {
-                    SeriesHead(shelf: shelf, tools: tools, place: navigation.strip(of: shelf.id), openPlayer: openPlayer)
+                    SeriesHead(shelf: shelf, tools: tools, place: navigation.strip(of: shelf.id))
                 } else {
                     PageHead(name: shelf.name, detail: detail) { ShelfPicture(shelf: shelf, client: tools.client, size: $0) } action: {}
                 }
@@ -127,12 +126,11 @@ private struct ShelfPage: View {
 }
 
 /// A series above its books: what it is, its covers as a folded strip, how far it was heard, and the
-/// button that goes on with it.
+/// line that goes on with it.
 private struct SeriesHead: View {
     let shelf: Shelf
     let tools: LibraryTools
     let place: StripPlace
-    let openPlayer: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -140,8 +138,8 @@ private struct SeriesHead: View {
             SeriesFacts(shelf: shelf, library: tools.library).padding(.top, 2)
             SeriesStrip(shelf: shelf, tools: tools, place: place).padding(.top, 16)
             SeriesProgress(shelf: shelf, library: tools.library, place: place).padding(.top, 12)
-            SeriesButton(shelf: shelf, tools: tools, openPlayer: openPlayer).padding(.top, 10)
-            BooksHeading(shelf: shelf, tools: tools).padding(.top, 12)
+            SeriesButton(shelf: shelf, tools: tools)
+            BooksHeading(shelf: shelf, tools: tools).padding(.top, 4)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -308,33 +306,71 @@ struct AlongTheLine: UIViewRepresentable {
     }
 }
 
-/// Start, Carry On or Listen Again, and which book that is. A view of its own: it follows the places.
+/// One line that plays the next book of the series, whichever cover lies open in the strip. All of it is the
+/// button. A view of its own: it follows the places.
 private struct SeriesButton: View {
     let shelf: Shelf
     let tools: LibraryTools
-    let openPlayer: () -> Void
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
     @State private var asksAgain = false
 
     var body: some View {
         let places = tools.library.progress
         if let next = shelf.next(in: places) {
             let isPlaying = tools.player.session?.libraryItemId == next.book.id && tools.player.isPlaying
-            BigButton(title: isPlaying ? "Now Playing" : next.title, detail: "\(next.book.title) · \(tools.library.leftText(for: next.book))") {
-                if isPlaying {
-                    openPlayer()
-                } else if case .again = next {
-                    asksAgain = true
-                } else {
-                    play(next.book)
+            let line = NextLine(next, place: places[next.book.id], isPlaying: isPlaying)
+            Button {
+                switch line.tap {
+                case .play: play(next.book)
+                case .pause: Task { await tools.player.pause() }
+                case .askFirst: asksAgain = true
                 }
+            } label: {
+                HStack(spacing: 4) {
+                    words(line).frame(maxWidth: .infinity, alignment: .leading)
+                    // As in the rows below, and in one column with theirs.
+                    Image(systemName: isPlaying ? "pause.circle.fill" : "play.circle.fill")
+                        .font(.title)
+                        .foregroundStyle(.tint)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+                // Larger words fill the line's height and need air of their own.
+                .padding(.vertical, type >= .xxLarge ? 6 : 0)
+                .contentShape(.rect)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(line.spoken)
             .confirmationDialog("Listen to this series again?", isPresented: $asksAgain, titleVisibility: .visible) {
                 Button("Listen Again") { play(next.book) }
             } message: {
                 Text("“\(next.book.title)” starts from its beginning.")
             }
         }
+    }
+
+    /// The time goes under a title that leaves no room for it. Very large text gets the lines it needs.
+    @ViewBuilder private func words(_ line: NextLine) -> some View {
+        let title = Text("\(Text("\(line.word): ").foregroundStyle(.secondary))\(Text(line.title).fontWeight(.semibold))")
+        let time = line.time ?? ""
+        let below = VStack(alignment: .leading, spacing: 0) {
+            title
+            if !time.isEmpty { Text(time).font(.footnote).foregroundStyle(.secondary) }
+        }
+        Group {
+            if type.isAccessibilitySize {
+                below
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    time.isEmpty ? title : Text("\(title)\(Text(" · \(time)").foregroundStyle(.secondary))")
+                    below
+                }
+                .lineLimit(1)
+            }
+        }
+        .font(.subheadline)
+        .monospacedDigit()
+        .multilineTextAlignment(.leading)
     }
 
     private func play(_ book: BookSummary) { Task { await app.play(book.id) } }
@@ -418,31 +454,13 @@ private struct BooksHeading: View {
     }
 }
 
-private extension Shelf.Next {
-    var title: String {
-        switch self {
-        case .start: "Start"
-        case .carryOn: "Carry On"
-        case .again: "Listen Again"
-        }
-    }
-}
-
 private struct BigButton: View {
     let title: String
-    /// Which book it is about. With it the button is as wide as the page.
-    var detail: String?
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: 1) {
-                Text(title).fontWeight(detail == nil ? nil : .semibold)
-                if let detail { Text(detail).font(.footnote) }
-            }
-            .multilineTextAlignment(.center)
-            .onAccent()
-            .frame(maxWidth: detail == nil ? 320 : .infinity)
+            Text(title).multilineTextAlignment(.center).onAccent().frame(maxWidth: 320)
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
