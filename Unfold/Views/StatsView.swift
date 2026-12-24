@@ -11,10 +11,10 @@ struct StatsView: View {
     @State private var isWide = false
     @Environment(\.dynamicTypeSize) private var type
 
-    init(client: ABSClient, library: LibraryModel) {
+    init(client: ABSClient, library: LibraryModel, model: StatsModel? = nil) {
         self.client = client
         self.library = library
-        _model = State(initialValue: StatsModel(api: client))
+        _model = State(initialValue: model ?? StatsModel(api: client))
     }
 
     var body: some View {
@@ -237,6 +237,15 @@ struct Tile {
 
     init(time: Double, name: String) {
         self.init(value: DurationText.short(time), spoken: DurationText.spoken(time), name: name)
+    }
+
+    /// A long time, in whole hours once there is one.
+    init(hours time: Double, name: String) {
+        if time < 3600 {
+            self.init(time: time, name: name)
+        } else {
+            self.init(value: "\(Int(time / 3600)) h", spoken: count(Int(time / 3600), "hour"), name: name)
+        }
     }
 }
 
@@ -507,9 +516,7 @@ private struct YearInReview: View {
     }
 
     private var listened: Tile {
-        let seconds = summary.year.seconds
-        return seconds < 3600 ? Tile(time: seconds, name: "Listened")
-            : Tile(value: "\(Int(seconds / 3600)) h", spoken: count(Int(seconds / 3600), "hour"), name: "Listened")
+        Tile(hours: summary.year.seconds, name: "Listened")
     }
 
     private func title(_ book: CompletedBook) -> String {
@@ -518,7 +525,7 @@ private struct YearInReview: View {
 }
 
 /// The last sessions, newest first.
-private struct RecentSessions: View {
+struct RecentSessions: View {
     let sessions: [ListeningStats.Recent]
 
     var body: some View {

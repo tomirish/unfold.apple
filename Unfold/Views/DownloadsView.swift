@@ -30,8 +30,6 @@ struct DownloadsView: View {
                     UpNextSettingsRows(upNext: upNext, ahead: ahead)
                 } header: {
                     Text("Up Next")
-                } footer: {
-                    Text(UpNextSettingsRows.explanation)
                 }
             }
             Section {

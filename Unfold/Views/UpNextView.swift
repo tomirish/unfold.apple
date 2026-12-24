@@ -24,8 +24,6 @@ struct UpNextPanel: View {
                 UpNextSettingsRows(upNext: upNext, ahead: ahead)
             } header: {
                 Text("Settings")
-            } footer: {
-                Text(UpNextSettingsRows.explanation)
             }
         }
         #if os(iOS)
@@ -131,21 +129,28 @@ struct DownloadMark: View {
     }
 }
 
-/// The choices behind Up Next, the same on its own screen and in Settings.
+/// The choices behind Up Next, the same on its own screen, in Downloads and on Profile.
 struct UpNextSettingsRows: View {
     @Bindable var upNext: UpNextModel
     @Bindable var ahead: AheadDownloads
 
     var body: some View {
-        Toggle("Continue the Series", isOn: $upNext.continuesSeries)
-        Picker("Download Ahead", selection: $ahead.ahead) {
+        Toggle(isOn: $upNext.continuesSeries) {
+            Text("Continue the Series")
+            Text("After your own picks. At the end of a book the next one starts by itself, unless the sleep timer is set to the end of a chapter")
+        }
+        Picker(selection: $ahead.ahead) {
             ForEach(DownloadsAhead.allCases, id: \.self) { Text($0.title).tag($0) }
+        } label: {
+            Text("Download Ahead")
+            Text("The book you are in and the next ones, after five minutes of listening. 5 GB always stay free")
         }
         Toggle("Use Mobile Data", isOn: $ahead.usesMobileData).disabled(ahead.ahead == .off)
-        Toggle("Remove When Finished", isOn: $ahead.removesFinished)
+        Toggle(isOn: $ahead.removesFinished) {
+            Text("Remove When Finished")
+            Text("A download goes once its book is finished on this device")
+        }
     }
-
-    static let explanation = "At the end of a book the next one starts by itself, unless the sleep timer is set to the end of a chapter. The book you are in and the next ones download after five minutes of listening, and 5 GB always stay free. A download goes once its book is finished on this device."
 }
 
 /// Up Next on a book's page: puts it there, or takes it off again.

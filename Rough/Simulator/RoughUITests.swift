@@ -113,7 +113,7 @@ final class RoughUITests: XCTestCase {
             case 10, 11: press(roll(2) == 0 ? "Pause" : "Play")
             case 12: press(["Chapters", "Bookmarks", "Sleep Timer", "Up Next"][roll(4)])
             case 13: press("Done")
-            case 14 where roll(2) == 0: press(["Home", "Library", "Stats", "Settings"][roll(4)])
+            case 14 where roll(2) == 0: press(["Home", "Library", "Stats", "Profile"][roll(4)])
             case 14:
                 leave()
                 app.activate()
