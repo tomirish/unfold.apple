@@ -142,6 +142,7 @@ public struct YearTotal: Equatable, Sendable {
     /// January to December.
     public let months: [MonthTotal]
     public var seconds: Double { months.reduce(0) { $0 + $1.seconds } }
+    public var daysHeard: Int { months.reduce(0) { $0 + $1.daysHeard } }
 }
 
 /// The steps of colour in the year: the listener's own days cut into quarters, at times a person

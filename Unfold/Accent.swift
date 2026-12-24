@@ -1,17 +1,19 @@
 import SwiftUI
 import UnfoldKit
 
+extension EnvironmentValues {
+    /// The accent where a color is needed and `.tint` won't do. `Color.accentColor` is always the
+    /// asset catalog's, whatever was picked.
+    @Entry var accent = Color("AccentColor")
+}
+
+// The color is picked on iPhone and iPad only.
+#if os(iOS)
 extension Shades {
     /// The one of the two that goes with the mode it is seen in.
     var color: Color {
         Color(uiColor: UIColor { UIColor($0.userInterfaceStyle == .dark ? dark.color : light.color) })
     }
-}
-
-extension EnvironmentValues {
-    /// The accent where a color is needed and `.tint` won't do. `Color.accentColor` is always the
-    /// asset catalog's, whatever was picked.
-    @Entry var accent = Color("AccentColor")
 }
 
 extension View {
@@ -39,3 +41,4 @@ private struct WindowTint: UIViewRepresentable {
         }
     }
 }
+#endif

@@ -93,6 +93,7 @@ targets:
     sources:
       - Mac
       - Unfold/Assets.xcassets
+      - Unfold/Accent.swift
       - Unfold/Platform.swift
       - Unfold/AppModel.swift
       - Unfold/AVQueueAudioEngine.swift
@@ -112,6 +113,7 @@ targets:
       - Unfold/Views/StatsView.swift
       - Unfold/Views/UpNextView.swift
       - Unfold/Views/UsersView.swift
+      - Unfold/Views/YearBookView.swift
       - Unfold/Preview
     dependencies:
       - package: UnfoldKit
