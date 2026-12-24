@@ -1,6 +1,19 @@
 import SwiftUI
 import UnfoldKit
 
+/// A row side by side. At the largest text one below the other, where a long word would not fit on a
+/// line and be broken in two.
+struct RowStack<Content: View>: View {
+    var spacing: CGFloat = 12
+    @ViewBuilder let content: () -> Content
+    @Environment(\.dynamicTypeSize) private var size
+
+    var body: some View {
+        let layout = size.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: spacing))
+        layout { content() }
+    }
+}
+
 /// A book's cover, fetched with the token. Decorative: the title is always beside it.
 struct CoverView: View {
     let bookID: String

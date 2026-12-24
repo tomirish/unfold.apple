@@ -142,6 +142,20 @@ struct LibraryPagesTests {
         await shown.app.player?.stop()
     }
 
+    @Test func theDownloadsOpenFromTheLibrary() async throws {
+        let shown = try await show(BigServer(20))
+        defer { shown.window.isHidden = true }
+        shown.navigation.libraryPath = [.downloads]
+        try await Task.sleep(for: .seconds(1))
+        #expect(shown.navigation.libraryPath == [.downloads])
+        let bars = subviews(UINavigationBar.self, in: shown.window)
+        #expect(bars.contains { $0.topItem?.title == "Downloads" })
+    }
+
+    private func subviews<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
+        view.subviews.flatMap { (($0 as? T).map { [$0] } ?? []) + subviews(type, in: $0) }
+    }
+
     /// Folded and opened again: a series and the book on it are still there.
     @Test func whatIsOpenStaysWhenTheWidthChanges() async throws {
         let shown = try await show(BigServer(600))

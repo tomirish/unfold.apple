@@ -67,7 +67,8 @@ final class RoughUITests: XCTestCase {
         mark("library")
         press("Library")
         sleep(2)
-        let list = app.collectionViews.firstMatch
+        let list = app.scrollViews.containing(NSPredicate(format: "label BEGINSWITH 'Made-up Book'")).firstMatch
+        guard list.waitForExistence(timeout: 10) else { return _ = miss("library") }
         for _ in 0..<6 { list.swipeUp(velocity: .fast) }
         for _ in 0..<7 { list.swipeDown(velocity: .fast) }
     }
@@ -104,13 +105,13 @@ final class RoughUITests: XCTestCase {
             switch roll(16) {
             case 0, 1: tell("weather=\(["good", "slow", "lossy", "gone", "broken"][roll(5)])")
             case 2, 3: fold([0, 180, 90][roll(3)])
-            case 4: XCUIDevice.shared.orientation = [.portrait, .landscapeLeft, .landscapeRight][roll(3)]
+            case 4: turn([.portrait, .landscapeLeft, .landscapeRight][roll(3)])
             case 5, 6: press("Forward 30 Seconds")
             case 7: press("Back 15 Seconds")
             case 8: press("Next Chapter")
             case 9: press("Previous Chapter")
             case 10, 11: press(roll(2) == 0 ? "Pause" : "Play")
-            case 12: press(["Chapters", "Bookmarks", "Details"][roll(3)])
+            case 12: press(["Chapters", "Bookmarks", "Sleep Timer", "Up Next"][roll(4)])
             case 13: press("Done")
             case 14 where roll(2) == 0: press(["Home", "Library", "Stats", "Settings"][roll(4)])
             case 14:
@@ -122,7 +123,7 @@ final class RoughUITests: XCTestCase {
             guard app.state == .runningForeground || app.wait(for: .runningForeground, timeout: 10) else { return }
         }
         tell("weather=good")
-        XCUIDevice.shared.orientation = .portrait
+        turn(.portrait)
         fold(180)
         press("Done")
         press("Close")
@@ -231,6 +232,7 @@ final class RoughUITests: XCTestCase {
 
     /// Taps the button that can be touched, not the one behind it. One that isn't there is fine.
     private func press(_ label: String) {
+        settle(label)
         // While the screen turns or folds, a button may have no place to touch: that is no failure.
         let options = XCTExpectedFailure.Options()
         options.isStrict = false
@@ -240,7 +242,29 @@ final class RoughUITests: XCTestCase {
         }
     }
 
+    /// Waits until a button stays where it is, for three seconds at most: a fold or a turn moves it for a while.
+    private func settle(_ label: String) {
+        guard isMoving else { return }
+        isMoving = false
+        let button = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
+        var last = CGRect.null
+        for _ in 0..<10 {
+            let now = button.exists ? button.frame : .null
+            if now == last { return }
+            last = now
+            usleep(300_000)
+        }
+    }
+    /// The screen was folded or turned since the last tap.
+    private var isMoving = false
+
+    private func turn(_ way: UIDeviceOrientation) {
+        XCUIDevice.shared.orientation = way
+        isMoving = true
+    }
+
     private func fold(_ degrees: Double) {
+        isMoving = true
         XCUIDevice.shared.hinge?.angle = degrees * .pi / 180
     }
 

@@ -73,9 +73,10 @@ final class Navigation {
     }
 }
 
-/// Something opened from the Library or a search: a book, a series, author or narrator, or a list.
+/// Something opened from the Library or a search: a book, a series, author or narrator, a list, or the
+/// downloads.
 enum LibraryStop: Hashable {
-    case book(String), shelf(Shelf.ID), list(BookList.ID)
+    case book(String), shelf(Shelf.ID), list(BookList.ID), downloads
 }
 
 /// How far each page of the Library was scrolled, by what was at its top. Nothing is drawn again for it.

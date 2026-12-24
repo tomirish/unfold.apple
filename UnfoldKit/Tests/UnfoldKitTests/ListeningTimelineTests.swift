@@ -221,7 +221,7 @@ final class FakeServer: @unchecked Sendable {
     fileprivate func finish(_ book: String, _ user: String) throws {
         try lock.withLock {
             try check()
-            rows["\(user)|\(book)"]?.isFinished = true
+            rows["\(user)|\(book)", default: Row(time: 0, updatedAt: stamp)].isFinished = true
             rows["\(user)|\(book)"]?.updatedAt = stamp
         }
     }

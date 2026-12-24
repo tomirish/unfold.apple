@@ -113,8 +113,7 @@ struct DownloadRow: View {
     @Environment(\.dynamicTypeSize) private var textSize
 
     var body: some View {
-        let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading)) : AnyLayout(HStackLayout(spacing: 12))
-        layout {
+        RowStack {
             if let client { CoverView(bookID: book.id, client: client, size: 48) }
             VStack(alignment: .leading, spacing: 4) {
                 Text(book.title).font(.headline)
