@@ -70,7 +70,7 @@ struct NowPlayingView: View {
                                          largestCover: width == .regular ? 800 : 360, fold: fold, listInPlace: listInPlace)
                         }
                     }
-                    .sheet(item: Binding(get: { listInPlace == nil ? panel : nil }, set: { if listInPlace == nil { panel = $0 } })) { shown in
+                    .sheet(item: Binding(get: { listInPlace == nil ? panel : nil }, set: { if !isListInPlace { panel = $0 } })) { shown in
                         NavigationStack {
                             PanelView(panel: shown, player: player, client: client, bookmarks: bookmarks) { self.panel = nil }
                                 .navigationTitle(shown.title)
@@ -89,6 +89,8 @@ struct NowPlayingView: View {
                 }
             }
             .onGeometryChange(for: Bool.self) { listInPlace(in: $0.size) != nil } action: { isListInPlace = $0 }
+            // A pull at the top of the list would close the player, and refresh nothing.
+            .interactiveDismissDisabled(isListInPlace)
             // Renaming a bookmark brings the keyboard, and the window would count as lying on its side.
             .ignoresSafeArea(.keyboard)
             .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.18), value: width)
@@ -340,7 +342,7 @@ struct PlayerControls: View {
             : AnyLayout(HStackLayout(alignment: .top, spacing: 4))
         return layout {
             if let smallCover, let id = player.session?.libraryItemId {
-                CoverView(bookID: id, client: client, size: 54)
+                CoverView(bookID: id, client: client, size: 50)
                     .matchedGeometryEffect(id: "cover", in: smallCover)
                     .padding(.trailing, 8)
             }

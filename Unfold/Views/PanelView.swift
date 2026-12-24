@@ -30,6 +30,26 @@ struct PanelView: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The list lies on the player's own colours, so its rows have none.
+    @Entry var isInCoversPlace = false
+}
+
+/// The list of a panel.
+struct PanelList<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.isInCoversPlace) private var isInCoversPlace
+
+    var body: some View {
+        List { Group { content }.listRowBackground(isInCoversPlace ? Color.clear : nil) }
+    }
+}
+
+extension View {
+    /// Small and gray, as the system draws it in a sheet. In the cover's place it would look like one more row.
+    func panelFooter() -> some View { font(.footnote).foregroundStyle(.secondary).listRowSeparator(.hidden) }
+}
+
 /// A panel in the place of the player's cover, on the player's own colours.
 struct ListInPlace: View {
     let panel: PlayerPanel
@@ -65,6 +85,11 @@ struct ListInPlace: View {
             PanelView(panel: panel, player: player, client: client, bookmarks: bookmarks, close: close)
                 .listStyle(.plain)
                 .scrollContentBackground(.hidden)
+                .contentMargins(.horizontal, 16, for: .scrollContent)
+                .environment(\.defaultMinListHeaderHeight, 0)
+                // The player around it bounces only when it does not fit, and then this could not be pulled to refresh.
+                .scrollBounceBehavior(.always)
+                .environment(\.isInCoversPlace, true)
                 .id(panel)
         }
         .background(LinearGradient(colors: [.primary.opacity(0.13), .primary.opacity(0.08)], startPoint: .leading, endPoint: .trailing))
@@ -122,23 +147,25 @@ struct ChaptersPanel: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            List(Array(player.chapters.enumerated()), id: \.element.id) { index, chapter in
-                Button {
-                    player.seek(to: chapter.start)
-                } label: {
-                    HStack {
-                        if index == player.chapterIndex {
-                            Image(systemName: "speaker.wave.2.fill").foregroundStyle(.tint).accessibilityLabel("Playing")
-                        }
-                        TimedRow(seconds: chapter.duration) {
-                            Text(chapter.title)
-                                .fontWeight(index == player.chapterIndex ? .semibold : .regular)
-                                .foregroundStyle(index < (player.chapterIndex ?? 0) ? .secondary : .primary)
+            PanelList {
+                ForEach(Array(player.chapters.enumerated()), id: \.element.id) { index, chapter in
+                    Button {
+                        player.seek(to: chapter.start)
+                    } label: {
+                        HStack {
+                            if index == player.chapterIndex {
+                                Image(systemName: "speaker.wave.2.fill").foregroundStyle(.tint).accessibilityLabel("Playing")
+                            }
+                            TimedRow(seconds: chapter.duration) {
+                                Text(chapter.title)
+                                    .fontWeight(index == player.chapterIndex ? .semibold : .regular)
+                                    .foregroundStyle(index < (player.chapterIndex ?? 0) ? .secondary : .primary)
+                            }
                         }
                     }
+                    .rowButton()
+                    .id(chapter.id)
                 }
-                .rowButton()
-                .id(chapter.id)
             }
             .overlay {
                 if player.chapters.isEmpty { ContentUnavailableView("No Chapters", systemImage: "list.bullet") }
@@ -164,7 +191,7 @@ struct BookmarksPanel: View {
     @State private var newTitle = ""
 
     var body: some View {
-        List {
+        PanelList {
             Section {
                 Button("Add a Bookmark Here", systemImage: "bookmark.fill") {
                     Task {

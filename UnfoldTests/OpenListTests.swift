@@ -4,6 +4,14 @@ import UIKit
 @testable import Unfold
 @testable import UnfoldKit
 
+/// A book with its author, for the whole header.
+private struct BookServer: HTTPTransport {
+    func send(_ request: URLRequest) async throws -> HTTPResponse {
+        guard request.url?.path().hasSuffix("/play") == true else { return try await SmallServer().send(request) }
+        return HTTPResponse(status: 200, body: Data(#"{"id":"s1","libraryItemId":"b1","displayTitle":"Three Parts","displayAuthor":"Ben Example","currentTime":5000,"duration":36000,"audioTracks":[{"index":1,"duration":36000}],"chapters":[{"id":0,"start":0,"end":36000,"title":"One"}]}"#.utf8))
+    }
+}
+
 /// The player's lists: in the cover's place on a large window that stands up, a sheet elsewhere.
 @MainActor
 @Suite(.serialized)
@@ -21,7 +29,7 @@ struct OpenListTests {
 
     private func playing() async throws -> (AppModel, Player, ABSClient) {
         let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)"))
-        let app = AppModel(store: InMemorySecretStore(person()), transport: SmallServer(), downloadStore: store) { SilentEngine() }
+        let app = AppModel(store: InMemorySecretStore(person()), transport: BookServer(), downloadStore: store) { SilentEngine() }
         await app.start()
         let player = try #require(app.player)
         await player.play("b1")
@@ -64,16 +72,16 @@ struct OpenListTests {
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: 669, height: 951)
         let host = UIHostingController(rootView: NowPlayingView(player: player, client: client, panel: .chapters).environment(app))
-        window.traitOverrides.horizontalSizeClass = .regular
-        window.traitOverrides.verticalSizeClass = .regular
+        host.traitOverrides.horizontalSizeClass = .regular
+        host.traitOverrides.verticalSizeClass = .regular
         window.rootViewController = host
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
         let isSheet = { host.presentedViewController != nil }
         window.layoutIfNeeded()
-        #expect(!isSheet())
+        #expect(try await becomes(false, isSheet))
         for folded in [true, false, true] {
-            window.traitOverrides.horizontalSizeClass = folded ? .compact : .regular
+            host.traitOverrides.horizontalSizeClass = folded ? .compact : .regular
             window.frame.size = folded ? CGSize(width: 466, height: 678) : CGSize(width: 669, height: 951)
             #expect(try await becomes(folded, isSheet), "folded \(folded)")
         }
