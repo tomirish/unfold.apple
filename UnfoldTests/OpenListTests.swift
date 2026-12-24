@@ -8,8 +8,17 @@ import UIKit
 private struct BookServer: HTTPTransport {
     func send(_ request: URLRequest) async throws -> HTTPResponse {
         guard request.url?.path().hasSuffix("/play") == true else { return try await SmallServer().send(request) }
-        return HTTPResponse(status: 200, body: Data(#"{"id":"s1","libraryItemId":"b1","displayTitle":"Three Parts","displayAuthor":"Ben Example","currentTime":5000,"duration":36000,"audioTracks":[{"index":1,"duration":36000}],"chapters":[{"id":0,"start":0,"end":36000,"title":"One"}]}"#.utf8))
+        return HTTPResponse(status: 200, body: Data(#"{"id":"s1","libraryItemId":"b1","displayTitle":"Three Parts","displayAuthor":"Ben Example","currentTime":5000,"duration":36000,"audioTracks":[{"index":1,"duration":36000}],"chapters":[{"id":0,"start":0,"end":18000,"title":"One"},{"id":1,"start":18000,"end":36000,"title":"Two"}]}"#.utf8))
     }
+}
+
+private struct TwoMarks: BookmarkAPI {
+    func bookmarks() async throws -> [Bookmark] {
+        [100.0, 200].map { Bookmark(libraryItemId: "b1", time: $0, title: "Mark \(Int($0))", createdAt: 0) }
+    }
+    func addBookmark(to bookID: String, at time: Double, title: String) async throws -> Bookmark { throw URLError(.unsupportedURL) }
+    func renameBookmark(_ bookmark: Bookmark, to title: String) async throws {}
+    func deleteBookmark(_ bookmark: Bookmark) async throws {}
 }
 
 /// The player's lists: in the cover's place on a large window that stands up, a sheet elsewhere.
@@ -46,6 +55,59 @@ struct OpenListTests {
             PlayerControls(player: player, client: client, bookmarks: nil, panel: .constant(nil), compact: false,
                            smallCover: hasSmallCover ? fold : nil)
         }
+    }
+
+    private struct TwoPlaces: View {
+        let client: ABSClient
+        let isSmall: Bool
+        @Namespace private var places
+
+        var body: some View {
+            VStack(alignment: .leading, spacing: 0) {
+                if isSmall {
+                    Color.clear.frame(width: 200, height: 300)
+                    MovingCover(bookID: "b1", client: client, size: 50, places: places)
+                } else {
+                    MovingCover(bookID: "b1", client: client, size: 200, places: places)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(.leading, 100)
+            .background(.white)
+            .ignoresSafeArea()
+            .animation(.linear(duration: 2), value: isSmall)
+            .environment(\.colorScheme, .light)
+        }
+    }
+
+    /// At full size it would stick out on the left, and go off the screen in the player.
+    @Test func theCoverShrinksOnItsWay() async throws {
+        let (_, player, client) = try await playing()
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 400, height: 500)
+        let host = UIHostingController(rootView: TwoPlaces(client: client, isSmall: false))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(500))
+        let start = try left(of: window)
+        #expect(start == 100, "\(start)")
+        host.rootView = TwoPlaces(client: client, isSmall: true)
+        var seen: [Int] = []
+        let end = ContinuousClock.now + .seconds(3)
+        while ContinuousClock.now < end {
+            seen.append(try left(of: window))
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(seen.allSatisfy { $0 >= 98 }, "\(seen)")
+        await player.stop()
+    }
+
+    /// Where the first thing begins that is not white.
+    private func left(of window: UIWindow) throws -> Int {
+        let width = Int(window.bounds.width), pixels = try pixels(of: window)
+        return stride(from: 0, to: pixels.count, by: 4).filter { pixels[$0] < 250 }.map { $0 / 4 % width }.min() ?? width
     }
 
     /// The controls stand at the bottom, so with the same height nothing in them moves.
@@ -86,5 +148,50 @@ struct OpenListTests {
             #expect(try await becomes(folded, isSheet), "folded \(folded)")
         }
         await player.stop()
+    }
+
+    /// A place to go to is no button to read in the accent color: only the mark of the chapter that plays
+    /// has it, and the button that adds a bookmark.
+    @Test(arguments: [PlayerPanel.chapters, .bookmarks]) func theRowsOfASheetHaveTheListsOwnColor(panel: PlayerPanel) async throws {
+        let (app, player, client) = try await playing()
+        let marks = BookmarksModel(bookID: "b1", api: TwoMarks())
+        await marks.load()
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 400, height: 700)
+        window.rootViewController = UIHostingController(rootView: PanelView(panel: panel, player: player, client: client, bookmarks: marks) {}
+            .environment(app).accent(AppColor.green.shades))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await expect(window, says: panel == .chapters ? ["One", "Two"] : ["Add a Bookmark Here", "Mark 100", "Mark 200"])
+        let lines = try coloredLines(of: window)
+        #expect(!lines.isEmpty && lines.count < 30, "\(lines.count) lines, \(lines.first ?? 0) to \(lines.last ?? 0)")
+        #expect((lines.last ?? 0) - (lines.first ?? 0) < 30, "\(lines.first ?? 0) to \(lines.last ?? 0)")
+        await player.stop()
+    }
+
+    /// Four values for each point of the window.
+    private func pixels(of window: UIWindow) throws -> [UInt8] {
+        let width = Int(window.bounds.width), height = Int(window.bounds.height)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.preferredRange = .standard
+        let picture = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        var pixels = [UInt8](repeating: 0, count: width * height * 4)
+        let context = try #require(CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(try #require(picture.cgImage), in: window.bounds)
+        return pixels
+    }
+
+    /// The lines of points with a color in them, not only black, white and gray.
+    private func coloredLines(of window: UIWindow) throws -> [Int] {
+        let width = Int(window.bounds.width), pixels = try pixels(of: window)
+        return (0..<Int(window.bounds.height)).filter { y in
+            (0..<width).contains { x in
+                let pixel = pixels[(y * width + x) * 4..<(y * width + x) * 4 + 3]
+                return pixel.max()! - pixel.min()! > 60
+            }
+        }
     }
 }

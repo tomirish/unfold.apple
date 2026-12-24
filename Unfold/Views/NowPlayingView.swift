@@ -151,8 +151,7 @@ struct NowPlayingView: View {
     /// The cover on the left and the controls on the right, which scroll when they don't fit.
     @ViewBuilder private func sideBySide(in space: CGSize) -> some View {
         if let id = player.session?.libraryItemId {
-            CoverView(bookID: id, client: client, size: max(120, min(space.width / 2 - 64, space.height - 48)))
-                .matchedGeometryEffect(id: "cover", in: fold)
+            MovingCover(bookID: id, client: client, size: max(120, min(space.width / 2 - 64, space.height - 48)), places: fold)
                 .shadow(color: .black.opacity(0.45), radius: 24, y: 14)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
@@ -164,6 +163,23 @@ struct NowPlayingView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// The player's cover, which grows and shrinks on its way from one of its places to another. A `CoverView`
+/// keeps the size it was given, and would go there at that size.
+struct MovingCover: View {
+    let bookID: String
+    let client: ABSClient
+    let size: CGFloat
+    let places: Namespace.ID
+
+    var body: some View {
+        GeometryReader { space in
+            CoverView(bookID: bookID, client: client, size: size).scaleEffect(space.size.width / size, anchor: .topLeading)
+        }
+        .matchedGeometryEffect(id: "cover", in: places)
+        .frame(width: size, height: size)
     }
 }
 
@@ -192,9 +208,8 @@ struct PlayerColumn: View {
                             .frame(maxWidth: 640)
                             .transition(.opacity)
                     } else if let id = player.session?.libraryItemId {
-                        CoverView(bookID: id, client: client,
-                                  size: Self.cover(in: space.size, beside: controlsHeight, largest: largestCover))
-                            .matchedGeometryEffect(id: "cover", in: fold)
+                        MovingCover(bookID: id, client: client,
+                                    size: Self.cover(in: space.size, beside: controlsHeight, largest: largestCover), places: fold)
                             .shadow(color: .black.opacity(0.45), radius: 20, y: 12)
                     }
                     PlayerControls(player: player, client: client, bookmarks: bookmarks, panel: $panel,
@@ -342,8 +357,7 @@ struct PlayerControls: View {
             : AnyLayout(HStackLayout(alignment: .top, spacing: 4))
         return layout {
             if let smallCover, let id = player.session?.libraryItemId {
-                CoverView(bookID: id, client: client, size: 50)
-                    .matchedGeometryEffect(id: "cover", in: smallCover)
+                MovingCover(bookID: id, client: client, size: 50, places: smallCover)
                     .padding(.trailing, 8)
             }
             VStack(alignment: .leading, spacing: 4) {
