@@ -137,13 +137,13 @@ struct UpNextSettingsRows: View {
     var body: some View {
         Toggle(isOn: $upNext.continuesSeries) {
             Text("Continue the Series")
-            Text("After your own picks. At the end of a book the next one starts by itself, unless the sleep timer is set to the end of a chapter")
+            Text("After your own picks. At the end of a book the next one starts by itself, unless the sleep timer is set to the end of a chapter.")
         }
         Picker(selection: $ahead.ahead) {
             ForEach(DownloadsAhead.allCases, id: \.self) { Text($0.title).tag($0) }
         } label: {
             Text("Download Ahead")
-            Text("The book you are in and the next ones, after five minutes of listening. 5 GB always stay free")
+            Text("The book you are in and the next ones, after five minutes of listening. 5 GB always stay free.")
         }
         Toggle("Use Mobile Data", isOn: $ahead.usesMobileData).disabled(ahead.ahead == .off)
         Toggle(isOn: $ahead.removesFinished) {

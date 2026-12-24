@@ -16,13 +16,13 @@ struct ProfilePageView: View {
         switch page {
         case .downloads: DownloadsView()
         case .bookmarks: if let browse = app.browse { BookmarksPage(browse: browse, player: player, client: client) }
-        case .recent: if let stats = app.stats { RecentPage(stats: stats) }
+        case .recent: if let stats = app.stats { RecentPage(stats: stats).listStyle(.plain) }
         case .playback: PlaybackPage(settings: app.playback)
         case .sleep: PlainRows { SleepSettingsRows() }
         case .upNext:
             if let upNext = app.upNext, let ahead = app.ahead { PlainRows { UpNextSettingsRows(upNext: upNext, ahead: ahead) } }
         case .account: AccountPage()
-        case .users: UsersView(model: UsersModel(api: client, myID: app.credentials?.userID ?? ""))
+        case .users: UsersView(model: UsersModel(api: client, myID: app.credentials?.userID ?? "")).listStyle(.plain)
         case .help: HelpPage()
         }
     }
@@ -60,7 +60,7 @@ private struct PlaybackPage: View {
             }
             Toggle(isOn: $settings.isBarLocked) {
                 Text("Lock the Progress Bar")
-                Text("Here, on the Lock Screen and in the car. The skip buttons still work")
+                Text("In Unfold, on the Lock Screen and in the car. The skip buttons still work.")
             }
         }
     }

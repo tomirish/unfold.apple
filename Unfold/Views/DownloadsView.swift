@@ -13,7 +13,7 @@ struct DownloadsView: View {
     private var groups: [DownloadGroup] { DownloadGroup.groups(of: downloads.downloaded + downloads.coming) }
 
     var body: some View {
-        List {
+        PlainRows {
             if let reason = app.ahead?.waitingReason {
                 Section { Label(reason, systemImage: "exclamationmark.triangle").font(.subheadline) }
             }

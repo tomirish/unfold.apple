@@ -112,7 +112,7 @@ struct SleepSettingsRows: View {
             ForEach(SleepSettings.rewinds, id: \.self) { Text(Self.label($0)).tag($0) }
         } label: {
             Text("Go Back After Sleep")
-            Text("Play starts this much earlier. When you were away longer, the longer of the two rewinds counts")
+            Text("Play starts this much earlier. When you were away longer, the longer of the two rewinds counts.")
         }
     }
 
