@@ -125,6 +125,7 @@ private struct Samples: View {
                 .frame(maxWidth: .infinity)
                 .background(.tint, in: .capsule)
         }
+        .tint(shade.color)
         .padding(14)
         .background(Color(.systemBackground), in: .rect(cornerRadius: 16))
         .overlay { RoundedRectangle(cornerRadius: 16).stroke(.quaternary) }
