@@ -64,3 +64,54 @@ struct SoundWaveTests {
         for time in Self.moments { for index in Self.month.indices { #expect(one.bar(index, at: time) == two.bar(index, at: time)) } }
     }
 }
+
+@MainActor
+struct SoundWaveTurnTests {
+    private final class Clock {
+        var now = Date(timeIntervalSince1970: 1000)
+        var waits: [TimeInterval] = []
+    }
+
+    private func turn(_ clock: Clock) -> SoundWaveTurn {
+        SoundWaveTurn(now: { clock.now }, wait: { clock.waits.append($0); clock.now += $0 })
+    }
+
+    @Test func playsOnceAndThenStandsStill() async {
+        let clock = Clock(), turn = turn(clock)
+        #expect(!turn.isStill && turn.time(at: clock.now + 50) == 0)
+        await turn.run(moves: true)
+        #expect(turn.isStill && clock.waits == [SoundWave.length] && turn.time(at: clock.now) == SoundWave.length)
+        await turn.run(moves: true)
+        #expect(clock.waits.count == 1)
+    }
+
+    @Test func playsAgainWhenOpenedAgain() async {
+        let clock = Clock(), turn = turn(clock)
+        await turn.run(moves: true)
+        turn.play()
+        #expect(!turn.isStill && turn.number == 1 && turn.time(at: clock.now) == 0)
+        await turn.run(moves: true)
+        #expect(turn.isStill && clock.waits.count == 2)
+    }
+
+    @Test func reduceMotionStandsStillAtOnce() async {
+        let clock = Clock(), turn = turn(clock)
+        await turn.run(moves: false)
+        #expect(turn.isStill && clock.waits.isEmpty)
+    }
+
+    @Test func oneThatLeftTheScreenGoesOnWhereItWouldBe() async {
+        let clock = Clock()
+        var leaves = true
+        let turn = SoundWaveTurn(now: { clock.now }, wait: { left in
+            clock.now += min(left, 0.5)
+            if leaves { throw CancellationError() }
+            clock.waits.append(left)
+        })
+        await turn.run(moves: true)
+        #expect(!turn.isStill && turn.time(at: clock.now) == 0.5)
+        leaves = false
+        await turn.run(moves: true)
+        #expect(turn.isStill && abs(clock.waits[0] - (SoundWave.length - 0.5)) < 1e-6)
+    }
+}

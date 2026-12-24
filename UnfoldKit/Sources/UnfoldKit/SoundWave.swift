@@ -52,3 +52,51 @@ public struct SoundWave: Sendable, Equatable {
         return 1 - left * left * left
     }
 }
+
+/// When the wave plays: once each time the page is opened or loaded anew, and then the bars stand still.
+@MainActor
+@Observable
+public final class SoundWaveTurn {
+    private enum Phase: Equatable {
+        case waiting, playing(Date), still
+    }
+
+    private var phase = Phase.waiting
+    /// One more with every turn: the chart runs a turn once.
+    public private(set) var number = 0
+    public var isStill: Bool { phase == .still }
+
+    private let now: @MainActor () -> Date
+    private let wait: @MainActor (TimeInterval) async throws -> Void
+
+    public init(now: @escaping @MainActor () -> Date = { Date() },
+                wait: @escaping @MainActor (TimeInterval) async throws -> Void = { try await Task.sleep(for: .seconds($0)) }) {
+        self.now = now
+        self.wait = wait
+    }
+
+    public func play() {
+        phase = .waiting
+        number += 1
+    }
+
+    /// Starts with the chart on screen, not before. One that left the screen halfway does not start over.
+    public func run(moves: Bool) async {
+        guard moves, phase != .still else { return phase = .still }
+        let start: Date
+        if case .playing(let began) = phase { start = began } else { start = now() }
+        phase = .playing(start)
+        let left = SoundWave.length - now().timeIntervalSince(start)
+        if left > 0 { do { try await wait(left) } catch { return } }
+        if phase == .playing(start) { phase = .still }
+    }
+
+    /// Where the wave is at this moment.
+    public func time(at date: Date) -> TimeInterval {
+        switch phase {
+        case .waiting: 0
+        case .playing(let start): max(date.timeIntervalSince(start), 0)
+        case .still: SoundWave.length
+        }
+    }
+}

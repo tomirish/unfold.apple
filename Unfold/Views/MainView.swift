@@ -65,7 +65,7 @@ struct MainView: View {
             }
             Tab("Stats", systemImage: "chart.bar", value: MainTab.stats) {
                 beside(.stats) {
-                    NavigationStack { StatsView(client: client, library: library) }
+                    NavigationStack { StatsView(client: client, library: library, isOpen: navigation.tab == .stats) }
                 }
             }
             Tab("Settings", systemImage: "gearshape", value: MainTab.settings) {
