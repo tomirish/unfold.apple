@@ -71,7 +71,8 @@ CarPlay Audio on.
 - What the Lock Screen and the car show is made in one place, `NowPlayingCard`.
 - The colors to pick from are one table, `AppColor.shades` in `UnfoldKit`. After changing one run
   `scripts/make_icons.py`; the default's are in `AccentColor` too (tests compare both). In a view use
-  `.tint`, or `\.accent` where a `Color` is needed: `Color.accentColor` never follows the pick.
+  `.tint`, or `\.accent` where a `Color` is needed: `Color.accentColor` never follows the pick. With no color
+  picked `.tint` is the window's, in the window's mode: a part with a `colorScheme` of its own sets `.tint` itself.
 - The player's slider covers the chapter, and the thin line above it the whole book
   (`Player.chapterSpan`, `Player.slide`). Far moves go through the chapter list.
 - iOS leaves the keyboard out of screenshots while a password field has the focus: a Sign In picture

@@ -45,11 +45,54 @@ struct SeriesFiguresTests {
         #expect(series(0).figures(in: [:]).length == 0)
     }
 
-    @Test func theCoversStandAroundTheBookTheListenerIsAt() {
-        let shelf = series(1, 1, 1, 1, 1, 1, 1)
-        func around(_ id: String?) -> String { shelf.around(id, most: 5).map(\.id).joined() }
-        #expect(around("1") == "12345" && around("4") == "23456" && around("7") == "34567" && around(nil) == "12345")
-        #expect(series(1, 1).around("2", most: 5).map(\.id) == ["1", "2"])
+    @Test func aPieceForEachBookAsFarAsItWasHeard() {
+        let places = ["1": place(hours: 0, finished: true), "2": place(hours: 2), "4": place(hours: 1)]
+        #expect(series(10, 8, 6).pieces(in: places) == [
+            .init(length: 36_000, heard: 1), .init(length: 28_800, heard: 0.25), .init(length: 21_600, heard: 0),
+        ])
+        // Of unknown length: as long as the others on average, and full only when it is finished.
+        #expect(series(10, 0, 6, 0).pieces(in: ["2": place(hours: 3, finished: true), "4": place(hours: 1)]) == [
+            .init(length: 36_000, heard: 0), .init(length: 28_800, heard: 1), .init(length: 21_600, heard: 0), .init(length: 28_800, heard: 0),
+        ])
+        #expect(series(0, 0).pieces(in: [:]) == [.init(length: 1, heard: 0), .init(length: 1, heard: 0)])
+        #expect(series(1).pieces(in: ["1": place(hours: 5)]) == [.init(length: 3600, heard: 1)])
+    }
+
+    @Test func thePiecesFillTheLine() {
+        func spans(_ hours: Double..., width: CGFloat) -> [CGFloat] {
+            UnfoldKit.Shelf.spans(of: hours.map { .init(length: $0, heard: 0) }, width: width).flatMap { [$0.x, $0.width] }
+        }
+        // 2 for each, and the other 100 by their lengths.
+        #expect(spans(10, 30, 60, width: 112) == [0, 12, 15, 32, 50, 62])
+        #expect(spans(7, width: 300) == [0, 300])
+        #expect(spans(7, width: 0) == [] && spans(width: 300) == [])
+        for count in [2, 40, 200, 1000] {
+            let many = UnfoldKit.Shelf.spans(of: (0..<count).map { .init(length: Double($0 % 7), heard: 0) }, width: 370)
+            #expect(abs(many.last!.x + many.last!.width - 370) < 1e-6 && many.allSatisfy { $0.width > 0 }, "\(count)")
+            #expect(zip(many, many.dropFirst()).allSatisfy { $0.x + $0.width < $1.x }, "\(count)")
+        }
+    }
+
+    @Test func theFactsInOneLine() {
+        func facts(_ shelf: UnfoldKit.Shelf, _ finished: String...) -> String {
+            shelf.facts(in: Dictionary(uniqueKeysWithValues: finished.map { ($0, place(hours: 1, finished: true)) }))
+        }
+        #expect(facts(series(10, 8, 6)) == "Ada Example · 3 books · 24 h")
+        #expect(facts(series(10, 8, 6), "1", "2") == "Ada Example · 3 books, 2 finished · 24 h")
+        #expect(facts(series(10, 8.5), "1", "2") == "Ada Example · 2 books, all finished · 18 h 30 m")
+        #expect(facts(series(1)) == "Ada Example · 1 book · 1 h" && facts(series(0), "1") == "Ada Example · 1 book, finished")
+        func by(_ authors: String...) -> String {
+            let books = authors.enumerated().map { BookSummary(id: "\($0)", title: "", author: $1, duration: 7200, seriesName: "Lanterns #\($0)", isPlayable: true, size: 0) }
+            return Shelves(books: books, names: LibraryNames(), authors: []).series[0].facts(in: [:])
+        }
+        #expect(by("Ada", "Ben", "Ada") == "Ada, Ben · 3 books · 6 h")
+        #expect(by("Ada", "Ben", "Cleo") == "Several authors · 3 books · 6 h" && by("", "") == "2 books · 4 h")
+    }
+
+    @Test func theLineInWords() {
+        let places = ["1": place(hours: 0, finished: true), "2": place(hours: 2.5)]
+        #expect(series(10, 8, 6).figures(in: places).spoken(of: 3) == "1 of 3 finished, 12 hours, 30 minutes listened, 11 hours, 30 minutes left")
+        #expect(series(0, 0).figures(in: places).spoken(of: 2) == "1 of 2 finished")
     }
 }
 

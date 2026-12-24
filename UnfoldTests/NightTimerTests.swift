@@ -11,17 +11,30 @@ struct NightTimerTests {
     private let defaults = UserDefaults(suiteName: "unfold-night-\(UUID().uuidString)")!
     private var settings: SleepSettings { SleepSettings(defaults: defaults) }
 
-    private func show(_ page: some View, isDark: Bool = false) async throws -> UIWindow {
+    private func show(_ page: some View, isDark: Bool = false, size: UIContentSizeCategory = .large,
+                      settling: Duration = .seconds(1.5)) async throws -> UIWindow {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = isDark ? .dark : .light
-        window.rootViewController = UIHostingController(rootView: page.defaultAppStorage(defaults))
+        let host = UIHostingController(rootView: page.defaultAppStorage(defaults))
+        host.traitOverrides.preferredContentSizeCategory = size
+        window.rootViewController = host
         window.makeKeyAndVisible()
-        try await Task.sleep(for: .seconds(1.5))
+        try await Task.sleep(for: settling)
         return window
     }
 
     private func words(on window: UIWindow) throws -> String { try wordsSeen(on: window).replacing("\n", with: " ") }
+
+    /// Reads the screen until it says all of `parts`, for five seconds at most. Answers with the last reading.
+    private func words(on window: UIWindow, with parts: [String]) async throws -> String {
+        let end = ContinuousClock.now + .seconds(5)
+        while true {
+            let seen = try words(on: window)
+            if parts.allSatisfy({ seen.contains($0) }) || ContinuousClock.now > end { return seen }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
 
     private func subviews<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
         view.subviews.flatMap { (($0 as? T).map { [$0] } ?? []) + subviews(type, in: $0) }
@@ -99,11 +112,70 @@ struct NightTimerTests {
         #expect(try !words(on: window).contains("Turn Off") && player.nightStart != nil && player.sleep != .off)
     }
 
+    /// A letter or two may be read wrong, so each word is looked for on its own.
+    @Test(arguments: [UIContentSizeCategory.large, .extraLarge, .extraExtraLarge, .extraExtraExtraLarge, .accessibilityExtraExtraExtraLarge])
+    func theNoticeIsAllThereAtEverySize(size: UIContentSizeCategory) async throws {
+        let (player, client) = await playing()
+        let window = try await show(nowPlaying(player, client), size: size)
+        defer { window.isHidden = true }
+        let seen = try words(on: window)
+        for word in ["Sleep timer on", "30 minutes", "after 10", "PM", "Turn Off"] { #expect(seen.contains(word), "\(word) in \(seen)") }
+    }
+
+    /// The colors in a window, a point to a pixel.
+    private func colors(on window: UIWindow) throws -> [RGB] {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let picture = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        let image = try #require(picture.cgImage)
+        var pixels = [UInt8](repeating: 0, count: image.width * image.height * 4)
+        let context = try #require(CGContext(data: &pixels, width: image.width, height: image.height, bitsPerComponent: 8, bytesPerRow: image.width * 4,
+                                             space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
+        return stride(from: 0, to: pixels.count, by: 4).map {
+            RGB(red: Double(pixels[$0]) / 255, green: Double(pixels[$0 + 1]) / 255, blue: Double(pixels[$0 + 2]) / 255)
+        }
+    }
+
+    private func count(_ one: RGB, in colors: [RGB]) -> Int {
+        colors.count { abs($0.red - one.red) < 20 && abs($0.green - one.green) < 20 && abs($0.blue - one.blue) < 20 }
+    }
+
+    /// The player's buttons in light mode, opened over a page as in the app: only there the window's color
+    /// came through. The few points of the light shade are the arrow of Close, on its light round button.
+    @Test(arguments: [nil, Shades(dark: 0x7DE0A0, light: 0x7A1F6B)]) func inLightModeThePlayerHasTheAccentOfTheDark(picked: Shades?) async throws {
+        let shades = try #require(picked ?? AppColor.unfold.shades)
+        let (player, client) = await playing()
+        let window = try await show(Color.clear.fullScreenCover(isPresented: .constant(true)) { nowPlaying(player, client) }.accent(picked))
+        defer { window.isHidden = true }
+        let colors = try colors(on: window)
+        #expect(count(shades.dark, in: colors) > 1000 && count(shades.light, in: colors) < 100,
+                "\(count(shades.dark, in: colors)) and \(count(shades.light, in: colors))")
+    }
+
+    /// The player is dark in light mode too, and the notice with it: on a dark ground, its button in the
+    /// accent's shade for the dark.
+    @Test(arguments: [nil, Shades(dark: 0x7DE0A0, light: 0x7A1F6B)]) func inLightModeTheNoticeIsDark(picked: Shades?) async throws {
+        let shades = try #require(picked ?? AppColor.unfold.shades)
+        for isInBar in [true, false] {
+            let (player, _) = await playing()
+            let notice = NightNotice(player: player, isInBar: isInBar).accent(picked)
+                .frame(maxWidth: .infinity, maxHeight: .infinity).background(.black).ignoresSafeArea()
+            let window = try await show(notice)
+            defer { window.isHidden = true }
+            let colors = try colors(on: window)
+            let bright = colors.count { min($0.red, $0.green, $0.blue) > 150 }
+            #expect(count(shades.dark, in: colors) > 40 && count(shades.light, in: colors) == 0)
+            // The letters are bright. The ground is ten times as large.
+            #expect(bright > 100 && bright < 3000, "\(bright)")
+        }
+    }
+
     @Test func turnOffHoldsForTheNight() async throws {
         let (player, client) = await playing(minutes: 0)
-        let window = try await show(nowPlaying(player, client))
+        let window = try await show(nowPlaying(player, client), settling: .zero)
         defer { window.isHidden = true }
-        let before = try words(on: window)
+        let before = try await words(on: window, with: ["This chapter, it's after 10", "Turn Off"])
         #expect(before.contains("This chapter, it's after 10") && before.contains("Turn Off"), "\(before)")
         // What the button does: SwiftUI offers its buttons only to a real screen reader.
         player.setSleep(.off)

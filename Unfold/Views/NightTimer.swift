@@ -38,9 +38,11 @@ struct NightTimerRows: View {
 }
 
 /// Says in the player that the sleep timer started by itself, for eight seconds from then, with a way to
-/// turn it off for the night.
+/// turn it off for the night. Dark in light mode too, as all of the player.
 struct NightNotice: View {
     let player: Player
+    /// In the player's bar, or under it with the words on lines of their own.
+    var isInBar = true
     @State private var shown: NightStart?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accent) private var accent
@@ -48,25 +50,33 @@ struct NightNotice: View {
     var body: some View {
         ZStack {
             if let shown {
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading) {
-                        Text("Sleep timer on").font(.subheadline.weight(.semibold))
-                        Text(Self.reason(for: shown)).font(.caption).foregroundStyle(.secondary)
+                Group {
+                    if isInBar {
+                        HStack(spacing: 10) {
+                            words(shown)
+                                .lineLimit(1)
+                                // Between the two buttons of a small phone's bar there is just too little room for it.
+                                .minimumScaleFactor(0.75)
+                            turnOff
+                        }
+                        .padding(.horizontal, 14)
+                        .background(.regularMaterial, in: .capsule)
+                    } else {
+                        VStack(alignment: .leading) {
+                            words(shown)
+                            turnOff
+                        }
+                        .padding()
+                        .background(.regularMaterial, in: .rect(cornerRadius: 16))
+                        .padding(.horizontal)
+                        .playerTitle()
                     }
-                    .lineLimit(1)
-                    // Between the two buttons of a small phone's bar there is just too little room for it.
-                    .minimumScaleFactor(0.75)
-                    Button("Turn Off") { player.setSleep(.off) }
-                        .font(.subheadline.bold())
-                        .tint(accent)
-                        .frame(minHeight: 44)
                 }
-                .padding(.horizontal, 14)
-                .background(.regularMaterial, in: .capsule)
                 .accessibilityElement(children: .contain)
                 .transition(.opacity)
             }
         }
+        .environment(\.colorScheme, .dark)
         .animation(reduceMotion ? nil : .smooth, value: shown)
         .task(id: player.nightStart) {
             shown = nil
@@ -78,6 +88,20 @@ struct NightNotice: View {
             try? await Task.sleep(for: .seconds(left))
             if !Task.isCancelled { shown = nil }
         }
+    }
+
+    private func words(_ start: NightStart) -> some View {
+        VStack(alignment: .leading) {
+            Text("Sleep timer on").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+            Text(Self.reason(for: start)).font(.caption).foregroundStyle(.secondary)
+        }
+    }
+
+    private var turnOff: some View {
+        Button("Turn Off") { player.setSleep(.off) }
+            .font(.subheadline.bold())
+            .tint(accent)
+            .frame(minHeight: 44)
     }
 
     static func reason(for start: NightStart, locale: Locale = .current) -> String {
