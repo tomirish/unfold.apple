@@ -186,7 +186,7 @@ struct AppearanceAppTests {
             let window = try await window(button, height: 600)
             defer { window.isHidden = true }
             // Above the symbol, inside the circle.
-            let seen = try seen(window, at: CGPoint(x: window.bounds.midX, y: subviews(UIView.self, in: window)[0].safeAreaLayoutGuide.layoutFrame.midY - 80))
+            let page = window.safeAreaLayoutGuide.layoutFrame, seen = try seen(window, at: CGPoint(x: page.midX, y: page.midY - 80))
             #expect(isNear(seen, expected), "\(seen.hex)")
         }
     }
