@@ -115,7 +115,7 @@ final class RoughUITests: XCTestCase {
             case 13: press("Done")
             case 14 where roll(2) == 0: press(["Home", "Library", "Stats", "Settings"][roll(4)])
             case 14:
-                XCUIDevice.shared.press(.home)
+                leave()
                 app.activate()
             default: press("Add Bookmark")
             }
@@ -149,7 +149,7 @@ final class RoughUITests: XCTestCase {
         press("Pause")
         mark("paused-on-screen")
         sleep(30)
-        XCUIDevice.shared.press(.home)
+        leave()
         mark("paused-in-background")
         sleep(30)
         mark("back")
@@ -157,7 +157,7 @@ final class RoughUITests: XCTestCase {
         _ = app.buttons["Play"].firstMatch.waitForExistence(timeout: 10)
         press("Play")
         sleep(3)
-        XCUIDevice.shared.press(.home)
+        leave()
         mark("playing-in-background")
         sleep(35)
         mark("back")
@@ -230,16 +230,32 @@ final class RoughUITests: XCTestCase {
         }
     }
 
-    /// Taps the button that can be touched, not the one behind it. One that isn't there is fine.
+    /// Taps the button that can be touched, not the one behind it. One that isn't there is fine. One that
+    /// moves away under the finger is tried again, and after three times left alone, with a note.
     private func press(_ label: String) {
-        settle(label)
-        // While the screen turns or folds, a button may have no place to touch: that is no failure.
-        let options = XCTExpectedFailure.Options()
-        options.isStrict = false
-        options.issueMatcher = { $0.compactDescription.contains("hittability") || $0.compactDescription.contains("Failed to tap") }
-        XCTExpectFailure("the button moved away", options: options) {
+        isPressing = true
+        defer { isPressing = false }
+        for _ in 0..<3 {
+            settle(label)
+            hasMovedAway = false
             app.buttons.matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex.first { $0.isHittable }?.tap()
+            if !hasMovedAway { return }
+            isMoving = true
         }
+        tell("skipped=\(label.replacing(" ", with: "-"))")
+    }
+    private var isPressing = false
+    private var hasMovedAway = false
+
+    /// While the screen turns or folds, a button may have no place to touch: that is no failure as long as
+    /// Unfold runs. XCTExpectFailure is not for this: it ends the test at the first one.
+    override func record(_ issue: XCTIssue) {
+        let words = issue.compactDescription
+        guard isPressing, words.contains("hittability") || words.contains("Failed to tap"), app.state == .runningForeground else {
+            return super.record(issue)
+        }
+        hasMovedAway = true
+        print("moved away: \(words)")
     }
 
     /// Waits until a button stays where it is, for three seconds at most: a fold or a turn moves it for a while.
@@ -267,6 +283,10 @@ final class RoughUITests: XCTestCase {
         isMoving = true
         XCUIDevice.shared.hinge?.angle = degrees * .pi / 180
     }
+
+    /// Puts another app in front. The Home button does nothing on an iPhone Duo's simulator, and what was
+    /// measured as the background there was Unfold on screen. Unfold itself tells the stand-in when it left.
+    private func leave() { XCUIApplication(bundleIdentifier: "com.apple.Preferences").activate() }
 
     private func isAlive() -> Bool {
         let isRunning = app.state == .runningForeground

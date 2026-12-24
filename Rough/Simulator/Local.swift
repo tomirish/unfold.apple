@@ -1,5 +1,7 @@
 import AVFoundation
 import Foundation
+import Synchronization
+import UIKit
 import UnfoldKit
 
 // Only in the rough run's app. Names declared here win over the same names from UnfoldKit and
@@ -78,15 +80,23 @@ final class AVURLAsset: AVFoundation.AVURLAsset, @unchecked Sendable {
 
 /// Asks the main thread for an answer all the time, from a thread of its own, and tells the
 /// stand-in when one took long: how long, how much the main thread worked meanwhile, and how late
-/// this thread itself ran, which says that the Mac was busy and not Unfold.
+/// this thread itself ran, which says that the Mac was busy and not Unfold. In the background it asks
+/// once a second: every question wakes the app, and there the wake-ups are what is measured.
 enum Watchdog {
     nonisolated(unsafe) private static var main: thread_t = 0
     private static let answered = DispatchSemaphore(value: 0)
+    private static let isInBackground = Atomic(false)
 
     static func start() {
         guard main == 0 else { return }
         main = pthread_mach_thread_np(pthread_self())
         precondition(Thread.isMainThread)
+        for (name, isAway) in [(UIApplication.didEnterBackgroundNotification, true), (UIApplication.willEnterForegroundNotification, false)] {
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: nil) { _ in
+                isInBackground.store(isAway, ordering: .relaxed)
+                Local.tell("screen=\(isAway ? "left" : "back")")
+            }
+        }
         let thread = Thread { watch() }
         thread.qualityOfService = .userInteractive
         thread.start()
@@ -111,7 +121,7 @@ enum Watchdog {
             if took > 0.25 {
                 Local.tell("hang=\(Int(took * 1000))&worked=\(Int((processorTime() - worked) * 1000))&late=\(Int(late * 1000))")
             }
-            Thread.sleep(forTimeInterval: 0.05)
+            Thread.sleep(forTimeInterval: isInBackground.load(ordering: .relaxed) ? 1 : 0.05)
         }
     }
 

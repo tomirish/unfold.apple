@@ -17,7 +17,7 @@ of every feature.
 | Soft with no reason | Any second below full volume, except in the sleep timer's last 30 while it plays | A fade nothing brought back is a silent book the next morning. |
 | Watching for shakes too early | Any second with the sensor on, except in the timer's last two minutes while it plays | It costs battery. |
 | Stopped with no reason shown | 90 seconds after the last tap the book that was asked for plays, or the screen says why not. Silence for 60 seconds with a good connection counts too. | A call gives up after 15 seconds and a few of them can follow each other. After that nothing is still on its way. |
-| Busy while paused | On screen 3% of one core, in the background 0.5%. From 90 seconds after the last tap or change, at most one call, one write and one change to the screen or the Lock Screen an hour. | Battery drain is what people report most about the other app. In the background a paused app should be asleep. |
+| Busy while paused | On screen 3% of one core, in the background 0.5% and 5 wake-ups a second. From 90 seconds after the last tap or change, at most one call, one write and one change to the screen or the Lock Screen an hour. | Battery drain is what people report most about the other app. In the background a paused app should be asleep. A simulator does not put it to sleep, and keeps an audio thread of its own running that is told apart and not counted. |
 | Busy while playing | 400 calls an hour; in the background 5% of one core | One place every 15 seconds is 240 calls an hour. |
 
 ## The two layers

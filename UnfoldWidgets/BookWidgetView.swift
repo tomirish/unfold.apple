@@ -12,7 +12,7 @@ struct BookWidgetView: View {
     @Environment(\.showsWidgetContainerBackground) private var hasCard
     @Environment(\.dynamicTypeSize) private var type
 
-    private var tint: Color { entry.cover?.tint ?? CoverTint.plum }
+    private var tint: Color { entry.cover?.tint ?? CoverTint.unknown }
 
     var body: some View {
         Group {
