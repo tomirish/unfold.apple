@@ -2,15 +2,15 @@ import Charts
 import SwiftUI
 import UnfoldKit
 
-/// The signed-in person's listening: all time, the last 30 days, days in a row, the year day by day,
-/// what was heard most and the books finished. All of it is the server's record, from every device.
+/// The signed-in person's listening: the year as an open book, the books finished in it, the last 30
+/// days with every figure, and what was heard most. All of it is the server's record, from every device.
 struct StatsView: View {
     let client: ABSClient
     let library: LibraryModel
-    /// Whether its tab is the one shown: opened again, the bars play again.
+    /// Whether its tab is the one shown: opened again, the book opens again.
     let isOpen: Bool
     @State private var model: StatsModel
-    @State private var turn = SoundWaveTurn()
+    @State private var opening = BookOpening()
     @State private var isWide = false
     @Environment(\.dynamicTypeSize) private var type
 
@@ -57,29 +57,22 @@ struct StatsView: View {
         .navigationTitle("Listening")
         .inlineTitle()
         .task { await model.open() }
-        .refreshable {
-            await model.load()
-            if model.error == nil { turn.play() }
-        }
-        .onChange(of: isOpen) { if isOpen { turn.play() } }
+        .refreshable { await model.load() }
+        .onChange(of: isOpen) { if isOpen { opening.close() } }
     }
 
     @ViewBuilder private func pieces(_ summary: ListeningSummary, reader: ScrollViewProxy) -> some View {
         let isWide = isWide && !type.isAccessibilitySize
-        // Side by side only what is about as tall: a list there leaves the other half empty for screens.
-        if isWide, summary.showsYear {
-            HStack(alignment: .top, spacing: 16) {
-                VStack(spacing: 14) { numbers(summary) }
-                VStack(spacing: 14) { year(summary) }
-            }
-            // The year's rows share the height of the numbers, so both end level.
-            .fixedSize(horizontal: false, vertical: true)
-        } else {
-            numbers(summary)
+        // A new listener has no year yet: the days come first.
+        if summary.showsYear {
             year(summary)
+            FinishedBooks(summary: summary, client: client, library: library, reader: reader)
+            LastDays(summary: summary, isWide: isWide)
+        } else {
+            LastDays(summary: summary, isWide: isWide)
+            FinishedBooks(summary: summary, client: client, library: library, reader: reader)
         }
-        MostListened(items: summary.top, client: client, columns: isWide ? 2 : 1)
-        YearInReview(summary: summary, client: client, library: library, reader: reader)
+        HeardMost(items: summary.top, client: client, columns: isWide ? 2 : 1)
         if !summary.recentSessions.isEmpty {
             NavigationLink { RecentSessions(sessions: summary.recentSessions) } label: {
                 Card {
@@ -96,24 +89,13 @@ struct StatsView: View {
         }
     }
 
-    @ViewBuilder private func numbers(_ summary: ListeningSummary) -> some View {
-        AllTime(summary: summary, turn: turn)
-        Tiles(tiles: [summary.todaySeconds.map { Tile(time: $0, name: "Today") },
-                      summary.week.map { Tile(time: $0, name: "This Week") },
-                      summary.month.map { Tile(time: $0, name: "This Month") }].compactMap { $0 })
-        if let streak = summary.streak {
-            Tiles(tiles: [Tile(value: count(streak, "day"), name: "In a Row")]
-                + [summary.best.map { Tile(value: count($0.days, "day"), name: "Best, ended \($0.end.shortText(near: summary.today))") }].compactMap { $0 })
-        }
-    }
-
     @ViewBuilder private func year(_ summary: ListeningSummary) -> some View {
-        if summary.showsYear {
-            if type.isAccessibilitySize {
-                YearByMonth(summary: summary, page: monthPage(summary))
-            } else {
-                YearByDay(summary: summary, page: monthPage(summary))
-            }
+        let hours = Tile(hours: summary.year.seconds, name: ""), days = "on \(count(summary.year.daysHeard, "day"))"
+        SectionTitle(String(summary.year.year), detail: "\(hours.value) \(days)", spoken: "\(hours.spoken) \(days)")
+        if type.isAccessibilitySize {
+            YearByMonth(summary: summary, page: monthPage(summary))
+        } else {
+            YearBookView(summary: summary, opening: opening, page: monthPage(summary))
         }
     }
 
@@ -126,31 +108,64 @@ func count(_ number: Int, _ thing: String) -> String { number == 1 ? "1 \(thing)
 
 // MARK: The pieces
 
-/// The total, and a bar for each of the last 30 days.
-private struct AllTime: View {
+/// A bar for each of the last 30 days, and every figure as a plain row. Side by side where there is room,
+/// so no half is empty.
+private struct LastDays: View {
     let summary: ListeningSummary
-    let turn: SoundWaveTurn
+    let isWide: Bool
 
     var body: some View {
-        if summary.total != nil || !summary.recentDays.isEmpty {
+        let rows = figures
+        if !summary.recentDays.isEmpty || !rows.isEmpty {
+            SectionTitle(summary.recentDays.isEmpty ? "All Listening" : "Last \(summary.recentDays.count) Days", detail: summary.recentDays.isEmpty ? nil : most)
             Card {
-                VStack(alignment: .leading, spacing: 14) {
-                    if let total = summary.total {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("All Time").font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                            BigTime(seconds: total)
-                            if let since = summary.since {
-                                Text("since \(since.longText(near: summary.today))").font(.subheadline).foregroundStyle(.secondary)
+                let layout = isWide ? AnyLayout(HStackLayout(spacing: 28)) : AnyLayout(VStackLayout(spacing: 10))
+                layout {
+                    if !summary.recentDays.isEmpty { DayBars(summary: summary, fills: isWide && !rows.isEmpty) }
+                    if !rows.isEmpty {
+                        VStack(spacing: 0) {
+                            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                                if index > 0 { Divider() }
+                                ViewThatFits(in: .horizontal) {
+                                    HStack(spacing: 12) {
+                                        Text(row.name)
+                                        Spacer(minLength: 0)
+                                        Text(row.value).fontWeight(.semibold)
+                                    }
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(row.name)
+                                        Text(row.value).fontWeight(.semibold)
+                                    }
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                }
+                                .padding(.vertical, 10)
+                                .accessibilityElement(children: .ignore)
+                                .accessibilityLabel("\(row.name), \(row.spoken)")
                             }
                         }
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("All time, \(DurationText.spoken(total))"
-                            + (summary.since.map { ", since \($0.longText(near: summary.today))" } ?? ""))
                     }
-                    if !summary.recentDays.isEmpty { DayBars(summary: summary, turn: turn) }
                 }
+                .fixedSize(horizontal: false, vertical: true)
             }
         }
+    }
+
+    private var most: String {
+        summary.busiest.map { "Most: \(DurationText.length($0.seconds)), \($0.day.shortText(near: summary.today))" } ?? "No listening"
+    }
+
+    private var figures: [Tile] {
+        func time(_ seconds: Double?, _ name: String) -> Tile? {
+            seconds.map { Tile(value: DurationText.length($0), spoken: DurationText.spoken($0), name: name) }
+        }
+        let since = summary.since.map { ", since \($0.longText(near: summary.today))" } ?? ""
+        return [time(summary.todaySeconds, "Today"), time(summary.week, "This Week"), time(summary.month, "This Month"),
+                summary.streak.map { Tile(value: "\($0)", name: "Days in a Row") },
+                summary.best.map { Tile(value: count($0.days, "day"), name: "Best Run, ended \($0.end.shortText(near: summary.today))") },
+                // The year's own hours stand over its book, once there is one.
+                summary.showsYear || summary.finished?.isEmpty != false || summary.year.seconds == 0 ? nil
+                    : time(summary.year.seconds, "In \(summary.year.year)"),
+                time(summary.total, "All Time" + since)].compactMap(\.self)
     }
 }
 
@@ -175,72 +190,43 @@ struct BigTime: View {
     private func unit(_ name: String) -> Text { Text(name).font(.title2.weight(.semibold)).foregroundStyle(.secondary) }
 }
 
-/// They start as a sound wave, the one of the app's icon, and settle into the days.
 private struct DayBars: View {
     let summary: ListeningSummary
-    let turn: SoundWaveTurn
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// As tall as what stands beside it.
+    let fills: Bool
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let most = max(summary.busiest?.seconds ?? 0, 1)
         VStack(spacing: 6) {
-            TimelineView(.animation(paused: turn.isStill || reduceMotion)) { moment in
-                chart(at: turn.isStill || reduceMotion ? SoundWave.length : turn.time(at: moment.date), most: most)
+            Chart(summary.recentDays) { day in
+                BarMark(x: .value("Day", day.day.key), y: .value("Time", max(day.seconds, most / 60)),
+                        width: .ratio(summary.isNew ? 0.8 : 0.7))
+                    .foregroundStyle(day.seconds > 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
+                    .clipShape(RoundedRectangle(cornerRadius: summary.isNew ? 4 : 2))
+                    .accessibilityLabel(day.day.fullText)
+                    .accessibilityValue(day.seconds > 0 ? DurationText.spoken(day.seconds) : "no listening")
             }
-            .task(id: turn.number) { await turn.run(moves: !reduceMotion) }
-            if !summary.isNew { caption.font(.caption).foregroundStyle(.secondary).accessibilityHidden(true) }
-        }
-    }
-
-    private func chart(at time: TimeInterval, most: Double) -> some View {
-        let days = summary.recentDays
-        let wave = SoundWave(heights: days.map { max($0.seconds, most / 60) / most })
-        return Chart(Array(days.enumerated()), id: \.element.id) { index, day in
-            let bar = wave.bar(index, at: time)
-            let corner: Double = summary.isNew ? 4 : 2
-            BarMark(x: .value("Day", day.day.key), yStart: .value("Time", bar.bottom), yEnd: .value("Time", bar.top),
-                    width: .ratio(summary.isNew ? 0.8 : 0.7))
-                // A day without listening is one of the wave until it is as low as it gets.
-                .foregroundStyle(day.seconds > 0 || bar.wave > 0.02 ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
-                .clipShape(RoundedRectangle(cornerRadius: corner + (Self.round - corner) * bar.wave))
-                .accessibilityLabel(day.day.fullText)
-                .accessibilityValue(day.seconds > 0 ? DurationText.spoken(day.seconds) : "no listening")
-        }
-        .chartYAxis(.hidden)
-        .chartYScale(domain: 0...1)
-        .chartXAxis {
-            if summary.isNew {
-                AxisMarks { value in
-                    AxisValueLabel(value.as(String.self).flatMap(CalendarDay.init(key:))?.weekdayText ?? "", centered: true)
+            .chartYAxis(.hidden)
+            .chartYScale(domain: 0...most)
+            .chartXAxis {
+                if summary.isNew {
+                    AxisMarks { value in
+                        AxisValueLabel(value.as(String.self).flatMap(CalendarDay.init(key:))?.weekdayText ?? "", centered: true)
+                    }
                 }
             }
-        }
-        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-        .frame(height: 110)
-        .accessibilityLabel(spoken)
-    }
-
-    /// More than half of any bar's width: its ends are round.
-    private static let round: Double = 24
-
-    private var most: String? {
-        summary.busiest.map { "Most: \(DurationText.length($0.seconds)), \($0.day.shortText(near: summary.today))" }
-    }
-
-    @ViewBuilder private var caption: some View {
-        if type.isAccessibilitySize {
-            Text(most ?? "No listening in the last 30 days").font(.subheadline).frame(maxWidth: .infinity, alignment: .leading)
-        } else {
-            HStack {
-                Text(summary.recentDays.first?.day.shortText(near: summary.today) ?? "")
-                Spacer()
-                Text(most ?? "No listening")
-                Spacer()
-                Text("Today")
+            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+            .frame(minHeight: 100, maxHeight: fills ? .infinity : 100)
+            .accessibilityLabel(spoken)
+            if !summary.isNew, !type.isAccessibilitySize {
+                HStack {
+                    Text(summary.recentDays.first?.day.shortText(near: summary.today) ?? "")
+                    Spacer()
+                    Text("Today")
+                }
+                .font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
         }
     }
 
@@ -276,162 +262,6 @@ struct Tile {
     }
 }
 
-struct Tiles: View {
-    let tiles: [Tile]
-
-    var body: some View {
-        if !tiles.isEmpty { Card { TileRow(tiles: tiles) } }
-    }
-}
-
-/// Figures side by side, or one under another when the text is large.
-struct TileRow: View {
-    let tiles: [Tile]
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 12))
-            : AnyLayout(HStackLayout(alignment: .top, spacing: 12))
-        layout {
-            ForEach(Array(tiles.enumerated()), id: \.offset) { index, tile in
-                if index > 0 { Divider() }
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(tile.value).font(.title3.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.7)
-                    Text(tile.name).font(.subheadline).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(tile.name), \(tile.spoken)")
-            }
-        }
-        .fixedSize(horizontal: false, vertical: true)
-    }
-}
-
-/// A row for each month and a square for each day: the stronger the colour, the longer the listening.
-private struct YearByDay: View {
-    let summary: ListeningSummary
-    let page: (CalendarMonth) -> MonthView
-    @ScaledMetric(relativeTo: .caption) private var nameWidth: CGFloat = 30
-    @ScaledMetric(relativeTo: .caption) private var rowHeight: CGFloat = 22
-
-    var body: some View {
-        SectionTitle("\(String(summary.year.year)), Day by Day")
-        Card {
-            VStack(alignment: .leading, spacing: 12) {
-                VStack(spacing: 0) {
-                    HStack(spacing: 0) {
-                        Color.clear.frame(width: nameWidth)
-                        DaySquares.Ticks()
-                    }
-                    .frame(height: 16)
-                    .accessibilityHidden(true)
-                    ForEach(summary.year.months) { month in
-                        row(month)
-                    }
-                }
-                key
-            }
-            .font(.caption)
-            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
-        }
-    }
-
-    /// Opens the month. Rows are taller than their squares, to give a finger something to hit.
-    private func row(_ month: MonthTotal) -> some View {
-        NavigationLink { page(month.month) } label: { squares(month) }
-            .buttonStyle(.plain)
-            .disabled(month.month > summary.today.month)
-            .accessibilityLabel(month.spoken)
-            .accessibilityHidden(month.month > summary.today.month)
-    }
-
-    private func squares(_ month: MonthTotal) -> some View {
-        HStack(spacing: 0) {
-            Text(month.month.shortName).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
-                .frame(width: nameWidth, alignment: .leading)
-            DaySquares(month: month, today: summary.today, steps: summary.steps)
-        }
-        .frame(minHeight: rowHeight, idealHeight: rowHeight, maxHeight: .infinity)
-        .contentShape(Rectangle())
-    }
-
-    private var key: some View {
-        let names = Array(summary.steps.key.enumerated())
-        func item(_ step: Int, _ name: String) -> some View {
-            HStack(spacing: 5) {
-                RoundedRectangle(cornerRadius: 3).fill(.tint).opacity(DaySquares.strength(step + 1, of: summary.steps.count))
-                    .frame(width: 11, height: 11)
-                Text(name).foregroundStyle(.secondary).fixedSize()
-            }
-        }
-        return ViewThatFits(in: .horizontal) {
-            HStack(spacing: 0) {
-                ForEach(names, id: \.offset) { step, name in
-                    if step > 0 { Spacer(minLength: 8) }
-                    item(step, name)
-                }
-            }
-            Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 6) {
-                ForEach([0, 2], id: \.self) { start in
-                    GridRow { ForEach(names.dropFirst(start).prefix(2), id: \.offset) { item($0, $1) } }
-                }
-            }
-        }
-        .accessibilityHidden(true)
-    }
-}
-
-/// One month's days as 31 places in a line, so the days line up down the year.
-struct DaySquares: View {
-    let month: MonthTotal
-    let today: CalendarDay
-    let steps: TimeSteps
-
-    private static let gap: CGFloat = 2
-
-    static func strength(_ level: Int, of count: Int) -> Double {
-        count < 2 ? 1 : 0.34 + 0.66 * Double(level - 1) / Double(count - 1)
-    }
-
-    private static func frame(_ day: Int, in size: CGSize) -> CGRect {
-        let side = (size.width - 30 * gap) / 31
-        let height = min(side, size.height)
-        return CGRect(x: CGFloat(day - 1) * (side + gap), y: (size.height - height) / 2, width: side, height: height)
-    }
-
-    var body: some View {
-        Canvas { context, size in
-            for day in month.days {
-                let box = Path(roundedRect: Self.frame(day.day.day, in: size), cornerRadius: 2.5)
-                let level = steps.level(day.seconds)
-                if day.day > today {
-                    context.stroke(box, with: .style(.quaternary), lineWidth: 0.5)
-                } else if level == 0 {
-                    context.fill(box, with: .style(.quaternary.opacity(0.6)))
-                } else {
-                    var strong = context
-                    strong.opacity = Self.strength(level, of: steps.count)
-                    strong.fill(box, with: .style(.tint))
-                }
-            }
-        }
-    }
-
-    /// The day numbers above the squares.
-    struct Ticks: View {
-        var body: some View {
-            GeometryReader { geometry in
-                ForEach([1, 10, 20, 31], id: \.self) { day in
-                    let box = DaySquares.frame(day, in: geometry.size)
-                    Text("\(day)").font(.caption2).foregroundStyle(.secondary).fixedSize()
-                        .position(x: min(box.midX, geometry.size.width - 6), y: geometry.size.height / 2)
-                }
-            }
-        }
-    }
-}
-
 /// The year for the largest text: a bar for each month, newest first.
 private struct YearByMonth: View {
     let summary: ListeningSummary
@@ -440,7 +270,6 @@ private struct YearByMonth: View {
     var body: some View {
         let months = summary.year.months.filter { $0.month <= summary.today.month }
         let most = max(months.map(\.seconds).max() ?? 0, 1)
-        SectionTitle("\(String(summary.year.year)) by Month")
         Card {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(months.reversed()) { month in
@@ -466,7 +295,7 @@ private struct YearByMonth: View {
 }
 
 /// The five heard most, with their covers. A podcast says that it is one.
-private struct MostListened: View {
+private struct HeardMost: View {
     let items: [ListenedItem]
     let client: ABSClient
     let columns: Int
@@ -474,7 +303,7 @@ private struct MostListened: View {
 
     var body: some View {
         if let most = items.first?.seconds {
-            SectionTitle("Most Listened")
+            SectionTitle("Heard Most")
             Card {
                 // Two columns show four, so the last row is full.
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 24, alignment: .top), count: columns), spacing: 14) {
@@ -509,62 +338,91 @@ private struct MostListened: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel([item.title, item.isPodcast ? "podcast" : "", item.author, DurationText.spoken(item.seconds),
-                             share == 1 ? "most listened" : ""].filter { !$0.isEmpty }.joined(separator: ", "))
+                             share == 1 ? "heard most" : ""].filter { !$0.isEmpty }.joined(separator: ", "))
     }
 }
 
-/// The year's hours, and a wall of the books finished in it: two rows, and the rest when asked for. Not
-/// there until one is.
-private struct YearInReview: View {
+/// The books finished in the year: a folded strip of their covers, and unfolded a wall with the dates. Books
+/// that fill no more than a row stand unfolded. Not there until one is finished.
+private struct FinishedBooks: View {
     let summary: ListeningSummary
     let client: ABSClient
     let library: LibraryModel
     let reader: ScrollViewProxy
     /// A phone's, until the first layout tells.
-    @State private var width: CGFloat = 320
+    @State private var width: CGFloat = 370
     @State private var showsAll = false
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         if let finished = summary.finished, !finished.isEmpty {
-            let row = CoverWall.perRow(in: width, atLeast: type.isAccessibilitySize ? 120 : 68)
-            let isLong = finished.count > 2 * row
-            SectionTitle("\(String(summary.year.year)) in Review").id(Self.top)
-            Card {
-                VStack(alignment: .leading, spacing: 16) {
-                    TileRow(tiles: (summary.year.seconds > 0 ? [listened] : []) + [Tile(value: count(finished.count, "book"), name: "Finished")])
-                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: CoverWall.gap, alignment: .top), count: row), spacing: 14) {
-                        ForEach(isLong && !showsAll ? Array(finished.prefix(2 * row)) : finished) { book in
-                            VStack(spacing: 5) {
-                                SquareCover(bookID: book.id, client: client)
-                                Text(summary.day(of: book).shortText(near: summary.today)).font(.caption).foregroundStyle(.secondary)
-                                    .lineLimit(1).minimumScaleFactor(0.7)
-                            }
-                            .accessibilityElement(children: .ignore)
-                            .accessibilityLabel("\(title(book)), finished \(summary.day(of: book).longText(near: summary.today))")
-                        }
-                    }
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
-                    if isLong {
-                        Button { showsAll.toggle() } label: {
-                            Text(showsAll ? "Show Less" : "Show All \(finished.count)")
-                                .frame(maxWidth: .infinity, minHeight: 44)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(.borderless)
-                        // Shorter than where it was scrolled to: back to the review, not past the end. Only once
-                        // it is shorter: a jump in the same step has no effect.
-                        .onChange(of: showsAll) { if !showsAll { reader.scrollTo(Self.top, anchor: .top) } }
-                    }
-                }
+            // Inside the card's margins.
+            let row = CoverWall.perRow(in: width - 32, atLeast: type.isAccessibilitySize ? 120 : 68)
+            let folds = finished.count > row
+            SectionTitle(text: "\(count(finished.count, "Book")) Finished") {
+                if folds { toggle.font(.body) }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
+            .id(Self.top)
+            if folds, !showsAll {
+                strip(finished)
+            } else {
+                wall(finished, row: row)
             }
         }
     }
 
-    private static let top = "year in review"
+    private static let top = "finished books"
 
-    private var listened: Tile {
-        Tile(hours: summary.year.seconds, name: "Listened")
+    private var toggle: some View {
+        Button(showsAll ? "Show Less" : "Show All") { withAnimation(reduceMotion ? nil : .smooth) { showsAll.toggle() } }
+            .buttonStyle(.borderless)
+            // Shorter than where it was scrolled to: back to the strip, not past the end. Only once it is
+            // shorter: a jump in the same step has no effect.
+            .onChange(of: showsAll) { if !showsAll { reader.scrollTo(Self.top, anchor: .top) } }
+    }
+
+    private func strip(_ finished: [CompletedBook]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            // To the page's edges, where it goes on.
+            FoldedStripView(bookIDs: finished.map(\.id), client: client)
+                .contentMargins(.horizontal, 16, for: .scrollContent)
+                .padding(.horizontal, -16)
+            HStack {
+                Text("\(date(finished[0])), \(title(finished[0]))").lineLimit(type.isAccessibilitySize ? 3 : 1)
+                Spacer(minLength: 12)
+                if !type.isAccessibilitySize { Text("back to \(date(finished[finished.count - 1]))").fixedSize() }
+            }
+            .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 4)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Last, \(spoken(finished[0]))")
+        }
+    }
+
+    private func wall(_ finished: [CompletedBook], row: Int) -> some View {
+        Card {
+            VStack(spacing: 16) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: CoverWall.gap, alignment: .top), count: row), spacing: 14) {
+                    ForEach(finished) { book in
+                        VStack(spacing: 5) {
+                            SquareCover(bookID: book.id, client: client)
+                            Text(date(book)).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(spoken(book))
+                    }
+                }
+                // The one at the title is screens away from here.
+                if finished.count > 2 * row { toggle.frame(maxWidth: .infinity, minHeight: 44) }
+            }
+        }
+    }
+
+    private func date(_ book: CompletedBook) -> String { summary.day(of: book).shortText(near: summary.today) }
+
+    private func spoken(_ book: CompletedBook) -> String {
+        "\(title(book)), finished \(summary.day(of: book).longText(near: summary.today))"
     }
 
     private func title(_ book: CompletedBook) -> String {
@@ -626,17 +484,34 @@ struct Card<Content: View>: View {
     }
 }
 
-private struct SectionTitle: View {
+/// What a part of the page shows, with a word on it at the other end.
+struct SectionTitle<Detail: View>: View {
     let text: String
-    init(_ text: String) { self.text = text }
+    @ViewBuilder let detail: Detail
 
     var body: some View {
-        Text(text).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.horizontal, 16)
-            .padding(.top, 8)
-            .padding(.bottom, -6)
-            .accessibilityAddTraits(.isHeader)
+        let title = Text(text).font(.title2.bold()).accessibilityAddTraits(.isHeader), detail = detail.font(.subheadline)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                title
+                Spacer(minLength: 0)
+                detail
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                title
+                detail
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
+        .padding(.top, 10)
+        .padding(.bottom, -4)
+    }
+}
+
+extension SectionTitle where Detail == Text? {
+    init(_ text: String, detail: String? = nil, spoken: String? = nil) {
+        self.init(text: text) { detail.map { Text($0).foregroundStyle(.secondary).accessibilityLabel(spoken ?? $0) } }
     }
 }
 
