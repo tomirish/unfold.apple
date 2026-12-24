@@ -143,7 +143,11 @@ private struct ProfileRow: View {
         Button(action: open) {
             HStack {
                 Label {
-                    if let value { LabeledContent(page.title, value: value) } else { Text(page.title) }
+                    if let value {
+                        LabeledContent(page.title) { Text(value).foregroundStyle(.secondary) }
+                    } else {
+                        Text(page.title)
+                    }
                 } icon: {
                     Image(systemName: page.symbol).foregroundStyle(.tint)
                 }

@@ -87,18 +87,28 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 ## The tabs
 
-- Home, Library, Stats, Settings and Search, where the system puts them: along the bottom of a phone
+- Home, Library, Stats, Profile and Search, where the system puts them: along the bottom of a phone
   and of an unfolded one held upright, down the side of a folded one and of an unfolded one held
   wide, along the top on iPad.
 - Home: Continue Listening, then what was added last. With no connection, what is on the device.
 - Library: the list pushes the book on a narrow screen, and has it alongside on a wide one, lying or
   upright.
-- Settings, on one page: the account and server, Playback, the downloads and the room they take, Users
-  for admins, and the versions.
 - The current book sits in a small bar with the tabs: the time left, how far it is, the skip back,
   Play and Pause. Tap it for Now Playing. Before anything plays it is the book heard last, and a tap
   shows its page: only Play starts the sound.
 - On a wide screen the player can stay in the left half, with the menu and its pages beside it.
+
+## Profile
+
+- On top the account, its server, and three figures from Stats: the books finished and the hours heard
+  this year, and the days in a row. Without stats they are left out.
+- A tap on the circle chooses a photo in Apple's picker, so Unfold sees that photo and no other. A small
+  copy without place or camera data stays in the app's own folder, for this account and on this device
+  alone. It is never sent anywhere, and Sign Out removes it.
+- Below, a row for each page: Downloads, Bookmarks (every one in this library, by book; a tap plays from
+  there) and Recent Listening; Playback, Sleep Timer and Up Next; Account, Users for admins, and Help and
+  About. What a setting does stands under it.
+- On a wide screen the rows stay on the left, with the open page on the right.
 
 ## Playback settings
 
@@ -116,9 +126,9 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Up Next, a button in the player and a row on Home: your own picks, to drag and to swipe off, then the
   rest of the series. At the end of a book the first of them starts, unless the sleep timer is set to the
   end of a chapter. Add to Up Next is on a book's page; or hold a cover or a row.
-- Its settings, there and in Settings: Continue the Series, Download Ahead (off, 1, 2, 3, 5 or all; 2 at
+- Its settings, there and on Profile: Continue the Series, Download Ahead (off, 1, 2, 3, 5 or all; 2 at
   first), Use Mobile Data (off at first) and Remove When Finished (on at first).
-- Downloads, from Settings: by series in its order, with what is coming, paused, failed or waiting, why it
+- Downloads, from Profile: by series in its order, with what is coming, paused, failed or waiting, why it
   waits, and the room taken and left. Remove one by a swipe, or a whole series at its name.
 
 ## More, in the player
