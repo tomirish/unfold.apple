@@ -10,7 +10,7 @@ struct UpNextPanel: View {
     let client: ABSClient
 
     var body: some View {
-        List {
+        PanelList {
             if let problem = upNext.problem {
                 Section {
                     Label(problem, systemImage: "exclamationmark.triangle").font(.subheadline)
@@ -54,7 +54,7 @@ struct UpNextPanel: View {
         } header: {
             Text("Your Picks")
         } footer: {
-            if upNext.picked.count > 1 { Text("Hold a book and drag it to change the order.") }
+            if upNext.picked.count > 1 { Text("Hold a book and drag it to change the order.").panelFooter() }
         }
     }
 

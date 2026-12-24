@@ -5,10 +5,11 @@ import UnfoldKit
 /// Now Playing, laid out by the shape of its window. A wide one that lies on its side has the cover
 /// in the left half and the controls in the right; Details, Chapters and Bookmarks open in the right
 /// pane with the player squeezed to the left. One that stands up, large or small, has a large cover
-/// above the controls, and the panels open as sheets; a phone on its side has the cover beside the
-/// controls too. Turning, folding or unfolding keeps the open panel: a pane becomes a sheet and back. The background takes the cover's colour, so everything on it is drawn as in dark
-/// mode; the sheets lie on the system's own background and keep the system's look. A book heard to
-/// its end offers Listen Again.
+/// above the controls, and the panels open as sheets. On a large one a list takes the cover's place
+/// instead, and the buttons stay in reach. A phone on its side has the cover beside the controls too.
+/// Turning, folding or unfolding keeps the open panel: a pane becomes a sheet and back. The background
+/// takes the cover's colour, so everything on it is drawn as in dark mode; the sheets lie on the
+/// system's own background and keep the system's look. A book heard to its end offers Listen Again.
 struct NowPlayingView: View {
     let player: Player
     let client: ABSClient
@@ -25,6 +26,8 @@ struct NowPlayingView: View {
     @State private var panel: PlayerPanel?
     @State private var bookmarks: BookmarksModel?
     @State private var tint = CoverStore.unknownTint
+    /// Whether the open list is in the cover's place, for the bar, which does not know the window's size.
+    @State private var isListInPlace = false
     @Namespace private var fold
 
     init(player: Player, client: ABSClient, panel: PlayerPanel? = nil, toSidebar: (() -> Void)? = nil) {
@@ -58,15 +61,16 @@ struct NowPlayingView: View {
                         }
                     }
                 } else {
+                    let listInPlace = listInPlace(in: space.size)
                     Group {
                         if height == .compact {
                             HStack(spacing: 0) { sideBySide(in: space.size) }
                         } else {
                             PlayerColumn(player: player, client: client, bookmarks: bookmarks, panel: $panel,
-                                         largestCover: width == .regular ? 800 : 360, fold: fold)
+                                         largestCover: width == .regular ? 800 : 360, fold: fold, listInPlace: listInPlace)
                         }
                     }
-                    .sheet(item: $panel) { shown in
+                    .sheet(item: Binding(get: { listInPlace == nil ? panel : nil }, set: { if !isListInPlace { panel = $0 } })) { shown in
                         NavigationStack {
                             PanelView(panel: shown, player: player, client: client, bookmarks: bookmarks) { self.panel = nil }
                                 .navigationTitle(shown.title)
@@ -84,6 +88,9 @@ struct NowPlayingView: View {
                     }
                 }
             }
+            .onGeometryChange(for: Bool.self) { listInPlace(in: $0.size) != nil } action: { isListInPlace = $0 }
+            // A pull at the top of the list would close the player, and refresh nothing.
+            .interactiveDismissDisabled(isListInPlace)
             // Renaming a bookmark brings the keyboard, and the window would count as lying on its side.
             .ignoresSafeArea(.keyboard)
             .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.18), value: width)
@@ -114,7 +121,7 @@ struct NowPlayingView: View {
                 }
                 if hasRoomInBar { ToolbarItem(placement: .principal) { NightNotice(player: player) } }
                 // Beside the player an open panel reaches up to where this would lie on it.
-                if player.session != nil, panel == nil {
+                if player.session != nil, panel == nil || isListInPlace {
                     ToolbarItem(placement: .topBarTrailing) { RoutePicker(tint: .primary).frame(width: 36, height: 36) }
                 }
                 if width == .regular, let toSidebar {
@@ -130,6 +137,12 @@ struct NowPlayingView: View {
             // The bar would come up for a large title at times, and then it leaves out what is in its middle: the notice.
             .navigationBarTitleDisplayMode(.inline)
         }
+    }
+
+    /// The open panel, if it takes the cover's place and is no sheet.
+    private func listInPlace(in space: CGSize) -> PlayerPanel? {
+        guard let panel, width == .regular, panel.fitsCoversPlace(in: space, textSize: textSize) else { return nil }
+        return panel
     }
 
     /// Whether the night timer's notice fits between the buttons of the bar, on the smallest phone.
@@ -163,6 +176,8 @@ struct PlayerColumn: View {
     @Binding var panel: PlayerPanel?
     let largestCover: CGFloat
     let fold: Namespace.ID
+    /// The panel in the cover's place; the cover is small then, beside the title.
+    var listInPlace: PlayerPanel?
     @State private var controlsHeight: CGFloat = 380
     private static let gap: CGFloat = 12
 
@@ -170,14 +185,20 @@ struct PlayerColumn: View {
         GeometryReader { space in
             ScrollView {
                 VStack(spacing: Self.gap) {
-                    if let id = player.session?.libraryItemId {
+                    if let listInPlace {
+                        ListInPlace(panel: listInPlace, player: player, client: client, bookmarks: bookmarks) { panel = nil }
+                            .frame(height: Self.list(in: space.size, beside: controlsHeight))
+                            .padding(.horizontal)
+                            .frame(maxWidth: 640)
+                            .transition(.opacity)
+                    } else if let id = player.session?.libraryItemId {
                         CoverView(bookID: id, client: client,
                                   size: Self.cover(in: space.size, beside: controlsHeight, largest: largestCover))
                             .matchedGeometryEffect(id: "cover", in: fold)
                             .shadow(color: .black.opacity(0.45), radius: 20, y: 12)
                     }
                     PlayerControls(player: player, client: client, bookmarks: bookmarks, panel: $panel,
-                                   compact: space.size.height < 640)
+                                   compact: space.size.height < 640, smallCover: listInPlace == nil ? nil : fold)
                         .matchedGeometryEffect(id: "controls", in: fold)
                         .frame(maxWidth: 640)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
@@ -190,6 +211,10 @@ struct PlayerColumn: View {
 
     static func cover(in space: CGSize, beside controls: CGFloat, largest: CGFloat) -> CGFloat {
         max(96, min(largest, space.width - 48, space.height - controls - 2 * gap))
+    }
+
+    static func list(in space: CGSize, beside controls: CGFloat) -> CGFloat {
+        max(240, space.height - controls - 2 * gap)
     }
 }
 
@@ -256,6 +281,8 @@ struct PlayerControls: View {
     let bookmarks: BookmarksModel?
     @Binding var panel: PlayerPanel?
     let compact: Bool
+    /// Where the cover comes from, when it is small and beside the title.
+    var smallCover: Namespace.ID?
     @State private var scrub: Scrub?
     @GestureState private var isHeld = false
     @State private var bookmarkProblem: String?
@@ -314,6 +341,11 @@ struct PlayerControls: View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 4))
         return layout {
+            if let smallCover, let id = player.session?.libraryItemId {
+                CoverView(bookID: id, client: client, size: 50)
+                    .matchedGeometryEffect(id: "cover", in: smallCover)
+                    .padding(.trailing, 8)
+            }
             VStack(alignment: .leading, spacing: 4) {
                 Text(player.session?.displayTitle ?? "").font(compact ? .title3.bold() : .title2.bold())
                 if let id = player.session?.libraryItemId { SeriesLine(bookID: id) }

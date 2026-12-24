@@ -7,20 +7,22 @@ struct HistoryPanel: View {
     let history: PlaybackHistory
 
     var body: some View {
-        List(history.lines) { line in
-            Button { player.go(to: line) } label: {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(Self.text(of: line)).monospacedDigit()
-                    Text(line.at.formatted(date: Calendar.current.isDateInToday(line.at) ? .omitted : .abbreviated, time: .shortened))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
+        PanelList {
+            ForEach(history.lines) { line in
+                Button { player.go(to: line) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(Self.text(of: line)).monospacedDigit()
+                        Text(line.at.formatted(date: Calendar.current.isDateInToday(line.at) ? .omitted : .abbreviated, time: .shortened))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .contentShape(Rectangle())
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .contentShape(Rectangle())
+                .rowButton()
+                .tint(.primary)
+                .accessibilityHint("Goes to \(DurationText.clock(line.from))")
             }
-            .rowButton()
-            .tint(.primary)
-            .accessibilityHint("Goes to \(DurationText.clock(line.from))")
         }
         .overlay {
             if history.lines.isEmpty {
