@@ -46,9 +46,12 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
 - What opens over the tabs has one owner, `Navigation`: the player or a book's page, never both. The
   tabs never read the place, which changes every second; only the small bar does.
 - The widgets are told by the app and ask nobody: the file in the App Group holds the book, its
-  place, length and speed. No token, address, username or history; the Keychain
+  place, length and speed, and the title and author of the next three. No token, address, username or history; the Keychain
   item stays the app's own. A playing book is renewed every 30 minutes and offers Play an hour after
-  it was last written, so a crash never leaves it playing.
+  it was last written, so a crash never leaves it playing. A field added to the file is optional: the
+  widgets may read one an older Unfold wrote.
+- The car has four tabs. How many it takes is the system's say (`CPTabBarTemplate.maximumTabCount`), and it
+  ends an app that gives it more: with fewer places the library goes first.
 - The sleep timer alone decides how loud the sound is and whether the accelerometer is on, so every
   way out of its last stretch brings back the full sound (`SleepWatch`). The true stopping place is
   saved; the rewind after sleep comes with the next Play, is never added to another rewind, and is
