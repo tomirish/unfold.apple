@@ -21,6 +21,8 @@ CarPlay Audio on.
   is a release build, and its made-up books are silence.
 - `scripts/rough_run.sh`: hours of rough use before a build goes out, and what counts as a fault
   (`docs/rough-run.md`). `package` needs no simulator; `simulator` uses the real app for minutes.
+- `scripts/test_all.sh`: both of the above on a clean commit. It notes the files that passed, and the
+  upload does not test the same files again.
 - `scripts/testflight.sh`: the TestFlight upload, from main's newest commit only. Needs
   `ASC_KEY_ITEM` in `scripts/local.env`.
 - `scripts/check_profiles.sh`: whether the App Store profiles for the app and its widgets are on this
@@ -81,8 +83,8 @@ CarPlay Audio on.
 - **GitHub app CI.** The standard says a family app's test gate is `scripts/testflight.sh` on the
   Mac with no GitHub app CI. Unfold is public, so GitHub's Mac runners cost nothing: `test.yml`
   runs on every PR and by hand (`gh workflow run test.yml`), not on a push to main: GitHub is short of
-  Macs, and the tests on the Mac decide (2026-12-23). `secrets.yml` runs gitleaks on every push. `scripts/testflight.sh` runs
-  the tests before every upload as well.
+  Macs, and the tests on the Mac decide (2026-12-23). `secrets.yml` runs gitleaks on every push. `scripts/testflight.sh`
+  uploads nothing that has not passed every test (`scripts/test_all.sh`).
 - **Minimum iOS 26.0, not 27.1, for now.** GitHub's newest runner image has Xcode 26.6 (2026-12).
   When the runners have Xcode 27, move to iOS 27.1: `project.yml`, `UnfoldKit/Package.swift`
   (macOS 27 too), `test.yml`'s `DEVELOPER_DIR`, and drop this line (decided 2026-12-21).

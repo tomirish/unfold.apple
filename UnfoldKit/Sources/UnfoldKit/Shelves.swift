@@ -123,7 +123,8 @@ public struct Shelf: Sendable, Equatable, Identifiable {
     /// The author to ask the server a photo of. Nil when it has none.
     public let photoID: String?
 
-    public var id: String { "\(kind.rawValue) \(name)" }
+    public var id: String { Self.id(kind, name) }
+    public static func id(_ kind: Kind, _ name: String) -> String { "\(kind.rawValue) \(name)" }
     public var entries: [Entry] { groups.flatMap(\.entries) }
     public var count: Int { groups.reduce(0) { $0 + $1.entries.count } }
 
@@ -217,6 +218,41 @@ extension UpNextBook {
     }
 }
 
+// MARK: A whole series in figures
+
+extension Shelf {
+    public struct Figures: Sendable, Equatable {
+        public var finished = 0
+        /// In seconds. A finished book was listened to from end to end, and what is left is the rest.
+        public var length = 0.0
+        public var listened = 0.0
+        public var left: Double { length - listened }
+        /// The books whose length nobody knows. They are not in the times.
+        public var withoutLength = 0
+    }
+
+    public func figures(in places: [String: MediaProgress]) -> Figures {
+        entries.reduce(into: Figures()) { sum, entry in
+            let place = places[entry.id], length = entry.book.duration
+            if place?.isFinished == true { sum.finished += 1 }
+            guard length > 0 else {
+                sum.withoutLength += 1
+                return
+            }
+            sum.length += length
+            sum.listened += place.map { $0.isFinished ? length : min(max(0, $0.currentTime), length) } ?? 0
+        }
+    }
+
+    /// Up to `most` books beside each other in the order of the shelf, with this one among them, in the
+    /// middle where it can be.
+    public func around(_ bookID: String?, most: Int) -> [BookSummary] {
+        let books = entries.map(\.book), here = books.firstIndex { $0.id == bookID } ?? 0
+        let first = max(0, min(here - most / 2, books.count - most))
+        return Array(books[first...].prefix(most))
+    }
+}
+
 // MARK: All the shelves of a library
 
 /// The series, authors and narrators of a list of books, each by name. Worked out here from the books
@@ -225,6 +261,8 @@ struct Shelves: Sendable {
     private(set) var series: [Shelf]
     private(set) var authors: [Shelf]
     private(set) var narrators: [Shelf]
+    /// The series of each book with its number there, in the order the server names them.
+    let places: [String: [Shelf.Entry]]
 
     /// The same with the most books first, and by name among those with as many.
     var byCount: Shelves {
@@ -267,6 +305,7 @@ struct Shelves: Sendable {
         series = seriesNames.sort(bySeries.map { name, entries in
             Shelf(kind: .series, name: name, groups: [Shelf.Group(series: name, entries: titles.sortSeries(entries))], photoID: nil)
         }, by: \.name)
+        self.places = places
         authors = people(.author, byAuthor)
         narrators = people(.narrator, byNarrator)
     }

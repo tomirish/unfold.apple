@@ -308,6 +308,7 @@ struct PlayerControls: View {
         return layout {
             VStack(alignment: .leading, spacing: 4) {
                 Text(player.session?.displayTitle ?? "").font(compact ? .title3.bold() : .title2.bold())
+                if let id = player.session?.libraryItemId { SeriesLine(bookID: id) }
                 Text(player.session?.displayAuthor ?? "").foregroundStyle(.secondary)
             }
             .playerTitle()
