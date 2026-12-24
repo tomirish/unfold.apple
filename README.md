@@ -93,6 +93,14 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Home: Continue Listening, then what was added last. With no connection, what is on the device.
 - Library: the list pushes the book on a narrow screen, and has it alongside on a wide one, lying or
   upright.
+- On a wide screen Hide List gives the page the whole width, and Show List brings the list back where it
+  was. One setting for all pages of the Library, kept until it is changed. With the list away, Back
+  goes to it.
+- A series' page: its covers with the current book in front, its books and hours, how many are finished,
+  how much was listened to and is left, and Download the Rest for the books still to be heard, which
+  says the size and asks first.
+- The series under a book's title, in the player and on the book's page, opens that page; so does
+  View Series under More in the player.
 - Settings, on one page: the account and server, Playback, the downloads and the room they take, Users
   for admins, and the versions.
 - The current book sits in a small bar with the tabs: the time left, how far it is, the skip back,

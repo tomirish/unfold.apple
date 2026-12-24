@@ -79,6 +79,7 @@ struct BookView: View {
                 .shadow(radius: 12, y: 8)
                 .padding(.bottom, 8)
             Text(title).font(.title2.bold()).multilineTextAlignment(.center)
+            SeriesLine(bookID: bookID).multilineTextAlignment(.center)
             Text(byline).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             Text(lengthLine(length, progress)).font(.subheadline).foregroundStyle(.secondary)
             Button {
@@ -124,6 +125,37 @@ struct BookView: View {
     private func startsAt(_ progress: MediaProgress?) -> String {
         guard let progress, !progress.isFinished, progress.currentTime > 0 else { return "Starts at the beginning" }
         return "Starts at \(DurationText.clock(progress.currentTime))"
+    }
+}
+
+extension EnvironmentValues {
+    /// Shows a series. Nil where there is no page for one.
+    @Entry var openSeries: (@MainActor (Shelf.ID) -> Void)?
+}
+
+/// Under a book's title: its series and its number there. A tap shows the series. Nothing for a book in
+/// none, and the first for a book in several.
+struct SeriesLine: View {
+    let bookID: String
+    @Environment(AppModel.self) private var app
+    @Environment(\.openSeries) private var openSeries
+
+    var body: some View {
+        if let openSeries, let place = app.browse?.series(of: bookID).first, let name = place.series {
+            Button { openSeries(Shelf.id(.series, name)) } label: {
+                // The arrow is part of the line, and never stands alone on the next.
+                Text("\(name)\(place.number.map { " · Book\u{a0}\($0)" } ?? "")\u{a0}\(Image(systemName: "chevron.forward"))")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    // A finger gets more than the line, and the line no more room for it.
+                    .padding(.vertical, 12)
+                    .contentShape(.rect)
+                    .padding(.vertical, -12)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(name)\(place.number.map { ", Book \($0)" } ?? "")")
+            .accessibilityHint("Shows the series")
+        }
     }
 }
 

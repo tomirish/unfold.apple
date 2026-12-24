@@ -2,8 +2,8 @@ import SwiftUI
 import UnfoldKit
 
 /// The Library: a switch for its five pages, and what is opened from them. In a narrow window a page
-/// pushes the book; in a wide one, lying or upright, the two are side by side. The system's split view
-/// hides the pages upright.
+/// pushes the book; in a wide one, lying or upright, the two are side by side, and the list can be put
+/// away. The system's split view hides the pages upright.
 struct LibraryView: View {
     @Bindable var library: LibraryModel
     let browse: BrowseModel
@@ -13,6 +13,10 @@ struct LibraryView: View {
     /// Room for the book beside the page.
     let isWide: Bool
     let openPlayer: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    /// With nothing chosen there would be nothing without the list.
+    private var hidesList: Bool { isWide && navigation.isListHidden && !navigation.libraryPath.isEmpty }
 
     private var path: Binding<[LibraryStop]> {
         Binding(get: { isWide ? [] : navigation.libraryPath }, set: { if !isWide { navigation.libraryPath = $0 } })
@@ -27,38 +31,70 @@ struct LibraryView: View {
     var body: some View {
         let _ = Redraws.count("LibraryView")
         GeometryReader { space in
+            let half = isWide ? min(400, space.size.width / 2) : space.size.width
             HStack(spacing: 0) {
-                NavigationStack(path: path) {
-                    LibraryPages(tools: tools { navigation.libraryPath = [$0] }, navigation: navigation,
-                                 chosen: isWide ? navigation.libraryPath.first : nil)
-                        // The system keeps the room of the menu at the side free in every list, this one in the middle too.
-                        .ignoresSafeArea(isWide ? .container : [], edges: .trailing)
-                        .navigationDestination(for: LibraryStop.self) { page($0) }
+                HStack(spacing: 0) {
+                    list
+                    if isWide { Divider().ignoresSafeArea() }
                 }
-                .frame(width: isWide ? min(400, space.size.width / 2) : space.size.width)
-                if isWide {
-                    Divider().ignoresSafeArea()
-                    if let first = navigation.libraryPath.first {
-                        NavigationStack(path: rest) {
-                            page(first).navigationDestination(for: LibraryStop.self) { page($0) }
-                        }
-                        .id(first)
-                    } else {
-                        NavigationStack {
-                            if !library.continueListening.isEmpty {
-                                ContinueShelf(library: library, player: player, client: client) { navigation.libraryPath = [.book($0)] }
-                            } else {
-                                ContentUnavailableView("Choose a Book", systemImage: "book")
+                .frame(width: half)
+                .opacity(hidesList ? 0 : 1)
+                .accessibilityHidden(hidesList)
+                if isWide { chosen.frame(width: space.size.width - (hidesList ? 0 : half)) }
+            }
+            // The list stays as it is and goes off to the side.
+            .frame(width: space.size.width, alignment: .trailing)
+            .animation(reduceMotion ? nil : .smooth, value: hidesList)
+        }
+    }
+
+    private var list: some View {
+        NavigationStack(path: path) {
+            LibraryPages(tools: tools { navigation.libraryPath = [$0] }, navigation: navigation,
+                         chosen: isWide ? navigation.libraryPath.first : nil)
+                // The system keeps the room of the menu at the side free in every list, this one in the middle too.
+                .ignoresSafeArea(isWide ? .container : [], edges: .trailing)
+                .navigationDestination(for: LibraryStop.self) { page($0) }
+        }
+    }
+
+    /// What was opened from the list, beside it or in its place.
+    @ViewBuilder private var chosen: some View {
+        if let first = navigation.libraryPath.first {
+            NavigationStack(path: rest) {
+                page(first)
+                    .toolbar {
+                        // First, so it is in the same place with the list and without.
+                        listButton
+                        if hidesList {
+                            ToolbarSpacer(.fixed, placement: .topBarLeading)
+                            ToolbarItem(placement: .topBarLeading) {
+                                Button("Back", systemImage: "chevron.backward") { navigation.libraryPath = [] }
                             }
                         }
                     }
+                    .navigationDestination(for: LibraryStop.self) { page($0).toolbar { listButton } }
+            }
+            .id(first)
+        } else {
+            NavigationStack {
+                if !library.continueListening.isEmpty {
+                    ContinueShelf(library: library, player: player, client: client) { navigation.libraryPath = [.book($0)] }
+                } else {
+                    ContentUnavailableView("Choose a Book", systemImage: "book")
                 }
             }
         }
     }
 
+    private var listButton: some ToolbarContent {
+        ToolbarItem(placement: .topBarLeading) {
+            Button(navigation.isListHidden ? "Show List" : "Hide List", systemImage: "sidebar.left") { navigation.isListHidden.toggle() }
+        }
+    }
+
     private func page(_ stop: LibraryStop) -> some View {
-        LibraryStopPage(stop: stop, tools: tools { navigation.libraryPath.append($0) }, openPlayer: openPlayer)
+        LibraryStopPage(stop: stop, tools: tools { navigation.libraryPath.append($0) }, path: $navigation.libraryPath, openPlayer: openPlayer)
     }
 
     private func tools(_ open: @escaping (LibraryStop) -> Void) -> LibraryTools {
