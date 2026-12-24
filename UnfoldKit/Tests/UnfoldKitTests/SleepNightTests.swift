@@ -223,6 +223,16 @@ struct SleepNightTests {
         #expect(player.sleep == .remaining(1800) && rig.sleep.turnedOffAt == nil)
     }
 
+    /// Nothing follows the book: the timer ends with it, and nobody turned it off.
+    @Test func theEndOfTheLastBookIsNoTurningOff() async {
+        let player = await playing(22, 40, at: 178)
+        rig.engine.place = TrackPosition(track: 2, offset: 70)
+        await player.handle(.trackEnded(2))
+        #expect(player.session == nil && player.sleep == .off && player.nightStart == nil && rig.sleep.turnedOffAt == nil)
+        await player.play("another")
+        #expect(player.sleep == .remaining(1800))
+    }
+
     @Test func aTimerOfYourOwnIsNeverReplaced() async {
         let player = await playing(21, 50)
         player.setSleep(.remaining(3600))
