@@ -5,7 +5,7 @@ import UnfoldKit
 /// The pages behind the rows of Profile, in their order.
 enum ProfilePage: Hashable {
     case downloads, bookmarks, recent
-    case playback, sleep, upNext
+    case playback, sleep, upNext, appearance
     case account, users, help
 
     var title: String {
@@ -16,6 +16,7 @@ enum ProfilePage: Hashable {
         case .playback: "Playback"
         case .sleep: "Sleep Timer"
         case .upNext: "Up Next"
+        case .appearance: "Appearance"
         case .account: "Account"
         case .users: "Users"
         case .help: "Help and About"
@@ -30,6 +31,7 @@ enum ProfilePage: Hashable {
         case .playback: "play.circle"
         case .sleep: "moon.zzz"
         case .upNext: PlayerPanel.upNext.symbol
+        case .appearance: "paintpalette"
         case .account: "person.crop.circle"
         case .users: "person.2"
         case .help: "questionmark.circle"
@@ -110,6 +112,7 @@ private struct ProfileRows: View {
                 row(.playback)
                 row(.sleep)
                 row(.upNext)
+                row(.appearance)
             }
             Section {
                 row(.account)
@@ -159,7 +162,7 @@ private struct ProfileRow: View {
         }
         .foregroundStyle(.primary)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
-        .listRowBackground(isChosen ? AnyView(Color.accentColor.opacity(0.14)) : AnyView(Color(.systemBackground)))
+        .listRowBackground(isChosen ? AnyView(Rectangle().fill(.tint.opacity(0.14))) : AnyView(Color(.systemBackground)))
     }
 }
 

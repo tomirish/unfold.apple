@@ -253,6 +253,7 @@ struct PlayerControls: View {
     @State private var isBookmarked = false
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accent) private var accent
     @ScaledMetric(relativeTo: .largeTitle) private var playSize: CGFloat = 64
     @ScaledMetric(relativeTo: .subheadline) private var buttonWidth: CGFloat = 128
     @ScaledMetric(relativeTo: .subheadline) private var thirdWidth: CGFloat = 96
@@ -375,7 +376,7 @@ struct PlayerControls: View {
         .labelStyle(PlayerButtonLabel(isStacked: isStacked))
         .buttonStyle(.bordered)
         .buttonBorderShape(.roundedRectangle(radius: 14))
-        .tint(isOn ? .accentColor : .primary)
+        .tint(isOn ? accent : .primary)
         .frame(minWidth: width)
     }
 
@@ -503,15 +504,18 @@ struct PlayerControls: View {
 
 /// AirPlay and other outputs, in the colour of the buttons beside it: left alone it is the system's blue.
 struct RoutePicker: UIViewRepresentable {
-    let tint: Color
+    /// Nil for the accent.
+    var tint: Color?
+    @Environment(\.accent) private var accent
 
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
         view.prioritizesVideoDevices = false
-        view.tintColor = UIColor(tint)
-        view.activeTintColor = UIColor(Color("AccentColor"))
         return view
     }
 
-    func updateUIView(_ view: AVRoutePickerView, context: Context) {}
+    func updateUIView(_ view: AVRoutePickerView, context: Context) {
+        view.tintColor = UIColor(tint ?? accent)
+        view.activeTintColor = UIColor(accent)
+    }
 }
