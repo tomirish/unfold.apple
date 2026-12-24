@@ -7,10 +7,12 @@ extension EnvironmentValues {
 }
 
 /// The three dots in the player: what is wanted now and then of the book playing.
+///
+/// It takes a binding, not a closure: with a closure a slow press in the open menu was lost while a book played.
 struct MoreMenu: View {
     let player: Player
     let client: ABSClient
-    let open: (PlayerPanel) -> Void
+    @Binding var panel: PlayerPanel?
     @Environment(AppModel.self) private var app
     @Environment(\.closePlayer) private var closePlayer
     @Environment(\.openSeries) private var openSeries
@@ -19,9 +21,9 @@ struct MoreMenu: View {
 
     var body: some View {
         Menu("More", systemImage: "ellipsis.circle") {
-            Button(PlayerPanel.history.title, systemImage: PlayerPanel.history.symbol) { open(.history) }
+            Button(PlayerPanel.history.title, systemImage: PlayerPanel.history.symbol) { toggle(.history) }
             series
-            Button("Book Details", systemImage: PlayerPanel.details.symbol) { open(.details) }
+            Button("Book Details", systemImage: PlayerPanel.details.symbol) { toggle(.details) }
             if let id = player.session?.libraryItemId {
                 download(id)
                 Divider()
@@ -45,6 +47,8 @@ struct MoreMenu: View {
             Text(problem ?? "")
         }
     }
+
+    private func toggle(_ kind: PlayerPanel) { panel = panel == kind ? nil : kind }
 
     @ViewBuilder private var series: some View {
         let places = player.session.flatMap { app.browse?.series(of: $0.libraryItemId) } ?? []

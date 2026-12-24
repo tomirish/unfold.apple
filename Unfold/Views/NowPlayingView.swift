@@ -329,7 +329,7 @@ struct PlayerControls: View {
                 }
                 .disabled(bookmarks == nil)
                 .frame(minWidth: 44, minHeight: 44)
-                MoreMenu(player: player, client: client) { toggle($0) }
+                MoreMenu(player: player, client: client, panel: $panel)
                     .frame(minWidth: 44, minHeight: 44)
             }
             .labelStyle(.iconOnly)
