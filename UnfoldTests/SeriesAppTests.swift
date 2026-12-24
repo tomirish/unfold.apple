@@ -115,6 +115,11 @@ struct SeriesAppTests {
         return (reading.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     }
 
+    /// The reading sometimes loses a space: "1h 23 m".
+    private func says(_ text: String, in seen: String) -> Bool {
+        seen.replacing(" ", with: "").contains(text.replacing(" ", with: ""))
+    }
+
     private func bars(in view: UIView) -> [UINavigationBar] {
         view.subviews.flatMap { (($0 as? UINavigationBar).map { [$0] } ?? []) + bars(in: $0) }
     }
@@ -142,11 +147,11 @@ struct SeriesAppTests {
         shown.navigation.libraryPath = [north]
         try await Task.sleep(for: .seconds(1))
         var seen = try words(on: shown.window)
-        for text in ["4 books", "40 h", "0 of 4", "1 h 23 m", "38 h 37 m", "Download the Rest (4)"] { #expect(seen.contains(text), "\(text) in \(seen)") }
+        for text in ["4 books", "40 h", "0 of 4", "1 h 23 m", "38 h 37 m", "Download the Rest (4)"] { #expect(says(text, in: seen), "\(text) in \(seen)") }
         shown.library.note(MediaProgress(libraryItemId: "n1", currentTime: 36_000, duration: 36_000, isFinished: true))
         try await Task.sleep(for: .seconds(1))
         seen = try words(on: shown.window)
-        for text in ["1 of 4", "10 h", "30 h", "Download the Rest (3)"] { #expect(seen.contains(text), "\(text) in \(seen)") }
+        for text in ["1 of 4", "10 h", "30 h", "Download the Rest (3)"] { #expect(says(text, in: seen), "\(text) in \(seen)") }
         // Finished books are not worth the room: with nothing left to hear there is nothing to download.
         for id in ["n2", "n3", "n4"] { shown.library.note(MediaProgress(libraryItemId: id, currentTime: 0, duration: 36_000, isFinished: true)) }
         try await Task.sleep(for: .seconds(1))
