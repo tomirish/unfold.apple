@@ -18,18 +18,20 @@ struct StatsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(spacing: 14) {
-                if let summary = model.summary, !summary.isEmpty, !summary.isUnreadable {
-                    if let error = model.error { StatsNotice(error: error) { await model.load() } }
-                    pieces(summary)
+        ScrollViewReader { reader in
+            ScrollView {
+                VStack(spacing: 14) {
+                    if let summary = model.summary, !summary.isEmpty, !summary.isUnreadable {
+                        if let error = model.error { StatsNotice(error: error) { await model.load() } }
+                        pieces(summary, reader: reader)
+                    }
                 }
+                .padding(.horizontal)
+                .padding(.bottom, 24)
+                .frame(maxWidth: 1000)
+                // Full width with nothing in it too: the messages over it are as wide as it is.
+                .frame(maxWidth: .infinity)
             }
-            .padding(.horizontal)
-            .padding(.bottom, 24)
-            .frame(maxWidth: 1000)
-            // Full width with nothing in it too: the messages over it are as wide as it is.
-            .frame(maxWidth: .infinity)
         }
         .background(Color.page)
         .onGeometryChange(for: Bool.self) { $0.size.width >= 660 } action: { isWide = $0 }
@@ -54,7 +56,7 @@ struct StatsView: View {
         .refreshable { await model.load() }
     }
 
-    @ViewBuilder private func pieces(_ summary: ListeningSummary) -> some View {
+    @ViewBuilder private func pieces(_ summary: ListeningSummary, reader: ScrollViewProxy) -> some View {
         let isWide = isWide && !type.isAccessibilitySize
         // Side by side only what is about as tall: a list there leaves the other half empty for screens.
         if isWide, summary.showsYear {
@@ -69,7 +71,7 @@ struct StatsView: View {
             year(summary)
         }
         MostListened(items: summary.top, client: client, columns: isWide ? 2 : 1)
-        YearInReview(summary: summary, client: client, library: library)
+        YearInReview(summary: summary, client: client, library: library, reader: reader)
         if !summary.recentSessions.isEmpty {
             NavigationLink { RecentSessions(sessions: summary.recentSessions) } label: {
                 Card {
@@ -481,6 +483,7 @@ private struct YearInReview: View {
     let summary: ListeningSummary
     let client: ABSClient
     let library: LibraryModel
+    let reader: ScrollViewProxy
     /// A phone's, until the first layout tells.
     @State private var width: CGFloat = 320
     @State private var showsAll = false
@@ -490,7 +493,7 @@ private struct YearInReview: View {
         if let finished = summary.finished, !finished.isEmpty {
             let row = CoverWall.perRow(in: width, atLeast: type.isAccessibilitySize ? 120 : 68)
             let isLong = finished.count > 2 * row
-            SectionTitle("\(String(summary.year.year)) in Review")
+            SectionTitle("\(String(summary.year.year)) in Review").id(Self.top)
             Card {
                 VStack(alignment: .leading, spacing: 16) {
                     TileRow(tiles: (summary.year.seconds > 0 ? [listened] : []) + [Tile(value: count(finished.count, "book"), name: "Finished")])
@@ -507,7 +510,11 @@ private struct YearInReview: View {
                     }
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                     if isLong {
-                        Button { showsAll.toggle() } label: {
+                        Button {
+                            showsAll.toggle()
+                            // The page got shorter than where it was scrolled to: back to the review, not past the end.
+                            if !showsAll { reader.scrollTo(Self.top, anchor: .top) }
+                        } label: {
                             Text(showsAll ? "Show Less" : "Show All \(finished.count)")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .contentShape(Rectangle())
@@ -518,6 +525,8 @@ private struct YearInReview: View {
             }
         }
     }
+
+    private static let top = "year in review"
 
     private var listened: Tile {
         let seconds = summary.year.seconds
