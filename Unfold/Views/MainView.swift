@@ -66,11 +66,13 @@ struct MainView: View {
             }
             Tab("Stats", systemImage: "chart.bar", value: MainTab.stats) {
                 beside(.stats) {
-                    NavigationStack { StatsView(client: client, library: library) }
+                    NavigationStack { StatsView(client: client, library: library, model: app.stats) }
                 }
             }
-            Tab("Settings", systemImage: "gearshape", value: MainTab.settings) {
-                beside(.settings) { SettingsView() }
+            Tab("Profile", systemImage: "person.crop.circle", value: MainTab.profile) {
+                beside(.profile) {
+                    ProfileView(player: player, client: client, navigation: navigation, isWide: isWide && !showsPlayerBeside)
+                }
             }
             Tab(value: MainTab.search, role: .search) {
                 beside(.search) {

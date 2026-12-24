@@ -21,6 +21,9 @@ final class AppModel {
     private(set) var ahead: AheadDownloads?
     /// The Library by series, author, narrator and list, and the search over all of it.
     private(set) var browse: BrowseModel?
+    /// The listening record, the same for Stats and Profile.
+    private(set) var stats: StatsModel?
+    private(set) var photo: ProfilePhoto?
     private(set) var credentials: Credentials?
     private(set) var serverVersion: String?
     private(set) var isStarting = true
@@ -179,12 +182,15 @@ final class AppModel {
         CoverStore.shared.empty()
         SleepSettings().forgetSleep()
         player?.history?.forgetAll()
+        await photo?.remove()
         bridge = nil
         player = nil
         finish = nil
         upNext = nil
         ahead = nil
         browse = nil
+        stats = nil
+        photo = nil
         problem = nil
         offline = nil
         library = nil
@@ -243,6 +249,9 @@ final class AppModel {
         self.upNext = upNext
         self.ahead = ahead
         self.browse = browse
+        self.stats = StatsModel(api: client)
+        let photo = ProfilePhoto(account: saved.account, store: downloadStore)
+        self.photo = photo
         followDownloads()
         self.bridge = NowPlayingBridge(player: player, client: client)
         startTicker()
@@ -251,6 +260,7 @@ final class AppModel {
             let version = try? await ABSClient.status(of: saved.server, transport: transport).serverVersion
             if credentials?.account == saved.account { serverVersion = version }
         }
+        Task { await photo.load() }
         Task { await offline.sendPending() }
         Task { await downloads.resume(with: client) }
     }

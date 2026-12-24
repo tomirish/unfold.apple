@@ -13,7 +13,7 @@ struct DownloadsView: View {
     private var groups: [DownloadGroup] { DownloadGroup.groups(of: downloads.downloaded + downloads.coming) }
 
     var body: some View {
-        List {
+        PlainRows {
             if let reason = app.ahead?.waitingReason {
                 Section { Label(reason, systemImage: "exclamationmark.triangle").font(.subheadline) }
             }
@@ -25,14 +25,8 @@ struct DownloadsView: View {
             }
             ForEach(groups) { group in section(group) }
             if let ahead = app.ahead, !ahead.waiting.isEmpty { waiting(ahead) }
-            if let ahead = app.ahead, let upNext = app.upNext {
-                Section {
-                    UpNextSettingsRows(upNext: upNext, ahead: ahead)
-                } header: {
-                    Text("Up Next")
-                } footer: {
-                    Text(UpNextSettingsRows.explanation)
-                }
+            if let ahead = app.ahead {
+                Section("Settings") { DownloadSettingsRows(ahead: ahead) }
             }
             Section {
                 LabeledContent("Books on This Device", value: "\(downloads.downloaded.count)")
