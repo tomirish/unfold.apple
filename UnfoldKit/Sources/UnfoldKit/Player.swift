@@ -82,7 +82,18 @@ public final class Player {
     public private(set) var elapsed: Double = 0 { didSet { followSleep() } }
     public private(set) var failure: String?
     public private(set) var speed: Double = 1
-    public private(set) var sleep = SleepTimer.off { didSet { followSleep() } }
+    public private(set) var sleep = SleepTimer.off {
+        didSet {
+            if sleep == .off, nightStart != nil { nightStart = nil }
+            followSleep()
+        }
+    }
+    /// The timer that runs started by itself, as it was night.
+    public private(set) var nightStart: NightStart?
+    /// CarPlay is connected. No timer starts by itself there, and one that did must not stop the book.
+    @ObservationIgnored public var isInCar = false {
+        didSet { if isInCar, nightStart != nil { sleep = .off } }
+    }
     /// The last place heard has not reached the server; it is safe on this device.
     public private(set) var isPlaceOnDeviceOnly = false
     /// Where this device was before it went to the place another one had got to; `goBack` returns.
@@ -173,6 +184,8 @@ public final class Player {
     private var stop: HeardStop?
     /// Where the last Play went back to: the next one goes back no further.
     private var wentBackTo: Double?
+    /// Where the book was before this Play went back.
+    private var wentBackFrom: Double?
     private var silentSince: Date?
     private var wasSilentLong = false
     private var syncing: Task<Void, Never>?
@@ -255,7 +268,7 @@ public final class Player {
                 engine.seek(to: timeline.locate(back))
             }
         }
-        beginPlaying()
+        beginPlaying(isPressed: isPressed)
     }
 
     /// Where to play on from after a stop: a little earlier, to find the thread. The longer one counts of
@@ -270,6 +283,7 @@ public final class Player {
         }
         let seconds = SleepRules.rewind(away: away, afterSleep: afterSleep)
         guard seconds > 0 else { return place }
+        wentBackFrom = place
         let earliest = wentBackTo.flatMap { $0 <= place ? $0 : nil } ?? 0
         let back = max(earliest, place - seconds)
         wentBackTo = back
@@ -364,7 +378,7 @@ public final class Player {
                 return
             }
             load(opened, isPressed: isPressed)
-            beginPlaying()
+            beginPlaying(isPressed: isPressed)
             if let old { await api.release(old) }
             send()
         } catch {
@@ -377,7 +391,7 @@ public final class Player {
         }
     }
 
-    private func beginPlaying() {
+    private func beginPlaying(isPressed: Bool) {
         takeFiles()
         engine.play()
         pausedAt = nil
@@ -388,6 +402,10 @@ public final class Player {
         lastTick = uptime()
         isPlaying = true
         isWaiting = engine.state == .waiting
+        // Paused, what was left of a timer that started by itself was for that night.
+        if isPressed, let nightStart, nightStart.night != sleepSettings.night.night(at: now(), in: .autoupdatingCurrent) { sleep = .off }
+        startSleepAtNight(from: wentBackFrom ?? elapsed)
+        wentBackFrom = nil
     }
 
     public func pause() async {
@@ -489,13 +507,27 @@ public final class Player {
 
     private func followSleep() { sleepWatch.follow(secondsToSleep, isPlaying: isPlaying) }
 
+    /// The listener sets the timer, or turns it off: then none starts by itself for the rest of the night.
     public func setSleep(_ timer: SleepTimer) {
+        nightStart = nil
+        if timer == .off { sleepSettings.turnedOffAt = now() }
         sleep = timer
+    }
+
+    /// Starts the timer at night. `place` tells which chapter it is to stop after: Play may have gone
+    /// back from there into the one before.
+    private func startSleepAtNight(from place: Double) {
+        let hours = sleepSettings.night, minutes = sleepSettings.nightMinutes
+        guard sleepSettings.isNightOn, let night = hours.night(at: now(), in: .autoupdatingCurrent),
+              hours.startTimer(at: now(), in: .autoupdatingCurrent, timer: sleep, isInCar: isInCar, turnedOffAt: sleepSettings.turnedOffAt)
+        else { return }
+        sleep = minutes == 0 ? .endOfChapter(chapters.index(at: place) ?? 0) : .remaining(Double(minutes * 60))
+        nightStart = NightStart(at: now(), minutes: minutes, from: hours.from, night: night)
     }
 
     /// Sleep at the end of the chapter playing now (or after the book, with no chapters).
     public func sleepAtEndOfChapter() {
-        sleep = .endOfChapter(chapterIndex ?? 0)
+        setSleep(.endOfChapter(chapterIndex ?? 0))
     }
 
     public func nextChapter() {
@@ -547,7 +579,7 @@ public final class Player {
         if sinceSave >= syncEvery { await save() }
         switch sleep {
         case .off:
-            break
+            startSleepAtNight(from: elapsed)
         case .remaining(let left):
             if left - seconds <= 0 {
                 await halt(asleep: true)
