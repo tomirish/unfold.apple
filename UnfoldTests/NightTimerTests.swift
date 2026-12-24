@@ -130,14 +130,15 @@ struct NightTimerTests {
         colors.count { abs($0.red - one.red) < 20 && abs($0.green - one.green) < 20 && abs($0.blue - one.blue) < 20 }
     }
 
-    /// Its buttons too, whether a color was picked or not.
+    /// The player's buttons in light mode, opened over a page as in the app: only there the window's color
+    /// came through. The few points of the light shade are the arrow of Close, on its light round button.
     @Test(arguments: [nil, Shades(dark: 0x7DE0A0, light: 0x7A1F6B)]) func inLightModeThePlayerHasTheAccentOfTheDark(picked: Shades?) async throws {
         let shades = try #require(picked ?? AppColor.unfold.shades)
         let (player, client) = await playing()
-        let window = try await show(nowPlaying(player, client).accent(picked))
+        let window = try await show(Color.clear.fullScreenCover(isPresented: .constant(true)) { nowPlaying(player, client) }.accent(picked))
         defer { window.isHidden = true }
         let colors = try colors(on: window)
-        #expect(count(shades.dark, in: colors) > 1000 && count(shades.light, in: colors) == 0,
+        #expect(count(shades.dark, in: colors) > 1000 && count(shades.light, in: colors) < 100,
                 "\(count(shades.dark, in: colors)) and \(count(shades.light, in: colors))")
     }
 
