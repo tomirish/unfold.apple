@@ -11,7 +11,8 @@ struct NightTimerTests {
     private let defaults = UserDefaults(suiteName: "unfold-night-\(UUID().uuidString)")!
     private var settings: SleepSettings { SleepSettings(defaults: defaults) }
 
-    private func show(_ page: some View, isDark: Bool = false, size: UIContentSizeCategory = .large) async throws -> UIWindow {
+    private func show(_ page: some View, isDark: Bool = false, size: UIContentSizeCategory = .large,
+                      settling: Duration = .seconds(1.5)) async throws -> UIWindow {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = isDark ? .dark : .light
@@ -19,11 +20,21 @@ struct NightTimerTests {
         host.traitOverrides.preferredContentSizeCategory = size
         window.rootViewController = host
         window.makeKeyAndVisible()
-        try await Task.sleep(for: .seconds(1.5))
+        try await Task.sleep(for: settling)
         return window
     }
 
     private func words(on window: UIWindow) throws -> String { try wordsSeen(on: window).replacing("\n", with: " ") }
+
+    /// Reads the screen until it says all of `parts`, for five seconds at most. Answers with the last reading.
+    private func words(on window: UIWindow, with parts: [String]) async throws -> String {
+        let end = ContinuousClock.now + .seconds(5)
+        while true {
+            let seen = try words(on: window)
+            if parts.allSatisfy({ seen.contains($0) }) || ContinuousClock.now > end { return seen }
+            try await Task.sleep(for: .milliseconds(100))
+        }
+    }
 
     private func subviews<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
         view.subviews.flatMap { (($0 as? T).map { [$0] } ?? []) + subviews(type, in: $0) }
@@ -162,9 +173,9 @@ struct NightTimerTests {
 
     @Test func turnOffHoldsForTheNight() async throws {
         let (player, client) = await playing(minutes: 0)
-        let window = try await show(nowPlaying(player, client))
+        let window = try await show(nowPlaying(player, client), settling: .zero)
         defer { window.isHidden = true }
-        let before = try words(on: window)
+        let before = try await words(on: window, with: ["This chapter, it's after 10", "Turn Off"])
         #expect(before.contains("This chapter, it's after 10") && before.contains("Turn Off"), "\(before)")
         // What the button does: SwiftUI offers its buttons only to a real screen reader.
         player.setSleep(.off)
