@@ -57,10 +57,14 @@ struct PracticeServerAppTests {
         await world.app.signOut()
     }
 
-    /// The 40-hour book, held a third of the way and let go on: every byte is there in the end.
+    /// The 40-hour book, held on its way and let go on: every byte is there in the end.
     @Test func aLongDownloadIsHeldAndGoesOn() async throws {
         let world = try await world("The Long Night Almanac", at: 0)
-        let downloads = world.app.downloads, id = world.ids["The Long Night Almanac"]!
+        let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)"))
+        let downloader = BackgroundDownloader(store: store, name: "Unfold tests \(UUID().uuidString)")
+        let downloads = DownloadsModel(store: store, fetcher: downloader)
+        downloader.model = downloads
+        let id = world.ids["The Long Night Almanac"]!
         func fraction() -> Double { if case .downloading(let part) = downloads.state(of: id) { part } else { -1 } }
         let book = try await world.client.book(id)
         await downloads.download(book, client: world.client)
@@ -73,8 +77,8 @@ struct PracticeServerAppTests {
         #expect(fraction() == held)
         await downloads.goOn(id)
         #expect(await becomesTrue(within: 120) { downloads.isDownloaded(id) })
-        let kept = try #require(world.app.downloadStore.book(id))
-        #expect(world.app.downloadStore.size(of: kept) == 444_192_486)
+        let kept = try #require(store.book(id))
+        #expect(store.size(of: kept) == 444_192_486)
         downloads.delete(id)
         await world.app.signOut()
     }
