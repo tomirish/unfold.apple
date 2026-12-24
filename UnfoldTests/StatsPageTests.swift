@@ -82,7 +82,7 @@ struct StatsPageTests {
         var last: Data?, same = 0
         let isStill = try await wait {
             let now = picture(window), data = now.pngData()
-            same = data == last && (try? emptyShare(now)) != nil ? same + 1 : 0
+            same = data == last && try emptyShare(now) != nil ? same + 1 : 0
             last = data
             return same == 4
         }
@@ -103,8 +103,8 @@ struct StatsPageTests {
     }
 
     /// How much shorter than its neighbour a half of the page is: the longest stretch with nothing in it,
-    /// as a share of the page down to its end.
-    private func emptyShare(_ picture: UIImage) throws -> Double {
+    /// as a share of the page down to its end. Nil while there is no page yet.
+    private func emptyShare(_ picture: UIImage) throws -> Double? {
         let image = try #require(picture.cgImage), width = image.width, height = image.height
         var pixels = [UInt8](repeating: 0, count: width * height * 4)
         let context = try #require(CGContext(data: &pixels, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
@@ -115,21 +115,21 @@ struct StatsPageTests {
             (0..<height).map { y in half.contains { !isPage($0, y) } }
         }
         let rows = (0..<height).filter { halves[0][$0] || halves[1][$0] }
-        let top = try #require(rows.first), bottom = try #require(rows.last)
-        try #require(bottom - top > 300, "there is no page")
+        guard let top = rows.first, let bottom = rows.last, bottom - top > 300 else { return nil }
         var worst = 0.0
         for half in halves {
             var empty = 0
             for y in top...bottom {
                 empty = half[y] ? 0 : empty + 1
-                worst = max(worst, Double(empty) / Double(max(y - top, 200)))
+                // The room beside a title is 50 high, and no empty half.
+                worst = max(worst, Double(empty) / Double(max(y - top, 400)))
             }
         }
         return worst
     }
 
     @Test(arguments: [0, 1, 7, 90], [340, 40, 4]) func noHalfOfAWidePageIsLeftEmpty(books: Int, days: Int) async throws {
-        let share = try emptyShare(try await page(days: days, books: books, width: 900).picture)
+        let share = try #require(try emptyShare(try await page(days: days, books: books, width: 900).picture))
         #expect(share < 0.15, "\(share)")
     }
 
@@ -146,7 +146,7 @@ struct StatsPageTests {
         var seen: Set<Data> = []
         let moves = try await wait {
             let now = picture(window)
-            if (try? emptyShare(now)) != nil, let data = now.pngData() { seen.insert(data) }
+            if try emptyShare(now) != nil, let data = now.pngData() { seen.insert(data) }
             return seen.count > 3
         }
         #expect(moves)
