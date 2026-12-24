@@ -116,9 +116,9 @@ struct SeriesAppTests {
     }
 
     /// The reading sometimes loses a space, "1h 23 m", or takes a zero for a letter, "O of 4", or the dot
-    /// for a bullet.
+    /// between two words for a bullet or a full stop. Which dot it is doesn't matter, but there is one.
     private func says(_ text: String, in seen: String) -> Bool {
-        func plain(_ words: String) -> String { words.replacing(" ", with: "").replacing("O", with: "0").replacing("•", with: "·") }
+        func plain(_ words: String) -> String { words.replacing(" ", with: "").replacing("O", with: "0").replacing(/[•.∙⋅・]/, with: "·") }
         return plain(seen).contains(plain(text))
     }
 
