@@ -166,6 +166,8 @@ struct AccountAppTests {
         #expect(last.id == "b1" && last.title == "Three Parts" && last.left == "8 h 37 min left")
         #expect(abs(last.heard - 5000.0 / 36000) < 0.001)
         await player.play("b1")
+        // A test that was stopped may have left another one for this book.
+        player.setSpeed(1)
         engines().first?.reach(18000)
         await wait { player.elapsed == 18000 }
         let loaded = try #require(CurrentBook(player: player, library: library))
