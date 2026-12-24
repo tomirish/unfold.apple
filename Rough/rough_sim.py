@@ -4,7 +4,7 @@
 Runs the stand-in server on 127.0.0.1, the UI test that uses the app roughly, and the measuring, then
 judges it. scripts/rough_run.sh starts it, with a build of Rough/project.yml ready.
 
-    rough_sim.py --xctestrun <file> --simulator <name or UDID> [--seconds 540] [--seed 1]
+    rough_sim.py --xctestrun <file> --simulator <name or UDID> [--seconds 600] [--seed 1]
 
 Measured with Apple's own tools: the kernel's counters for the process (proc_pid_rusage: the memory
 and processor figures Activity Monitor and Xcode's gauges show), `sample` for the stack of a
@@ -262,7 +262,7 @@ class Handler(BaseHTTPRequestHandler):
                     state.stuck.set()
                 elif name == "screen":
                     state.screen.append((state.now(), value))
-                elif name in ("stopped", "missed", "skipped"):
+                elif name in ("stopped", "missed", "skipped", "lost"):
                     state.notes.append((state.now(), state.part(), name, value))
         self.answer(200, {})
 
@@ -676,10 +676,15 @@ def judge(meter, reports, is_test_ok, is_late):
     for at, part, kind, value in state.notes:
         if kind == "stopped" and value == "no-reason-shown":
             faults.append(f"stopped with no reason shown, at {at:.0f} s")
+        elif kind == "lost":
+            faults.append(
+                f"a lost choice: {value.replace('-', ' ')} slow presses in the player's menu did nothing"
+            )
         else:
             lines.append(f"note: {kind} {value} in {part} at {at:.0f} s")
     for name in (
         "calm",
+        "slow-press",
         "paused-on-screen",
         "paused-in-background",
         "playing-in-background",
@@ -705,7 +710,7 @@ def main():
     parser.add_argument(
         "--seconds",
         type=int,
-        default=540,
+        default=600,
         help="how long to use the app; the run is stopped a minute later",
     )
     parser.add_argument("--seed", type=int, default=1)

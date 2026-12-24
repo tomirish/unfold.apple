@@ -22,7 +22,8 @@ CarPlay Audio on.
   first, on the Duo and on the iPhone 16 Pro:
   `SIMULATOR="Unfold Dark" scripts/test_app.sh -only-testing:UnfoldTests/StatsPageTests`.
 - `scripts/rough_run.sh`: hours of rough use before a build goes out, and what counts as a fault
-  (`docs/rough-run.md`). `package` needs no simulator; `simulator` uses the real app for minutes.
+  (`docs/rough-run.md`). `package` needs no simulator; `simulator` uses the real app for minutes: run it
+  after any change to the player's controls or its menu, whose slow presses only it tests.
 - `scripts/test_all.sh`: both of the above on a clean commit. It notes the files that passed, and the
   upload does not test the same files again.
 - `scripts/testflight.sh`: the TestFlight upload, from main's newest commit only. Needs

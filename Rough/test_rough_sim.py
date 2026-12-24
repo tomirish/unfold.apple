@@ -54,6 +54,12 @@ class Idle(unittest.TestCase):
         self.assertEqual(self.judged(away, share=0.7, audio=0.4), [])
         self.assertEqual(len(self.judged(away, share=0.7, audio=0.1)), 1)
 
+    def test_a_lost_choice_is_a_fault_also_when_the_time_ran_out(self):
+        self.judged([])
+        state.notes = [(60, "slow-press", "lost", "4-of-4")]
+        faults = judge(Meter(Path(tempfile.gettempdir())), [], True, True)[0]
+        self.assertTrue(any("4 of 4 slow presses" in f for f in faults), faults)
+
 
 if __name__ == "__main__":
     unittest.main()
