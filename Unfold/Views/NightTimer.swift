@@ -76,6 +76,8 @@ struct NightNotice: View {
                 .transition(.opacity)
             }
         }
+        // The bar measures its middle once, mostly before there is anything to say: it has its room all the time.
+        .frame(idealWidth: isInBar ? 340 : nil, maxWidth: isInBar ? .infinity : nil, minHeight: isInBar ? 44 : nil)
         .environment(\.colorScheme, .dark)
         .animation(reduceMotion ? nil : .smooth, value: shown)
         .task(id: player.nightStart) {
