@@ -36,7 +36,10 @@ final class RoughUITests: XCTestCase {
             manyFiles("Made-up Book 45")
             manyChapters("Made-up Book 0")
             roughly()
-            if lap == 1 { calm() }
+            if lap == 1 {
+                calm()
+                slowPress()
+            }
             press("Pause")
             sleep(2)
             closePlayer()
@@ -141,6 +144,39 @@ final class RoughUITests: XCTestCase {
             tell("stopped=\(words.isEmpty ? "no-reason-shown" : "reason-shown")")
             XCTAssertFalse(words.isEmpty, "the book stopped and nothing says why")
         }
+    }
+
+    /// A slow finger in the player's menu while the book plays: each choice has to count. A lost one leaves
+    /// the menu open and nothing else happens.
+    private func slowPress() {
+        guard play("Made-up Book 0") else { return }
+        press("Play")
+        mark("slow-press")
+        let choice = app.buttons["Book Details"].firstMatch
+        let details = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Narrator'")).firstMatch
+        var tried = 0, lost = 0
+        for _ in 0..<4 {
+            press("More")
+            guard choice.waitForExistence(timeout: 5) else { _ = miss("menu"); continue }
+            sleep(1)
+            // Beside the player the same choice closes the details again.
+            let wereOpen = details.exists
+            choice.press(forDuration: 1.3)
+            sleep(1)
+            tried += 1
+            if choice.exists || details.exists == wereOpen {
+                lost += 1
+                _ = miss("slow-press")
+                // A quick tap counts, and closes the menu.
+                if choice.exists { choice.tap() }
+                sleep(1)
+            }
+            press("Done")
+            sleep(1)
+        }
+        mark("slow-press-over")
+        XCTAssert(tried > 0, "the player's menu never opened")
+        if lost > 0 { tell("lost=\(lost)-of-\(tried)") }
     }
 
     /// Paused on screen, paused in the background, and playing in the background.

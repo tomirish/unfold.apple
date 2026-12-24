@@ -17,6 +17,7 @@ of every feature.
 | Soft with no reason | Any second below full volume, except in the sleep timer's last 30 while it plays | A fade nothing brought back is a silent book the next morning. |
 | Watching for shakes too early | Any second with the sensor on, except in the timer's last two minutes while it plays | It costs battery. |
 | Stopped with no reason shown | 90 seconds after the last tap the book that was asked for plays, or the screen says why not. Silence for 60 seconds with a good connection counts too. | A call gives up after 15 seconds and a few of them can follow each other. After that nothing is still on its way. |
+| A lost choice | One. In the player's open menu, pressed for 1.3 seconds four times while the book plays | A slow finger is no mistake: 16 of 16 such presses were lost before 2026-12-24, and nothing said so. |
 | Busy while paused | On screen 3% of one core, in the background 0.5% and 5 wake-ups a second. From 90 seconds after the last tap or change, at most one call, one write and one change to the screen or the Lock Screen an hour. | Battery drain is what people report most about the other app. In the background a paused app should be asleep. A simulator does not put it to sleep, and keeps an audio thread of its own running that is told apart and not counted. |
 | Busy while playing | 400 calls an hour; in the background 5% of one core | One place every 15 seconds is 240 calls an hour. |
 
@@ -35,8 +36,9 @@ declares its own `Task.sleep`. A runtime without the hook stops it with a messag
 
 **Simulator** (`Rough/project.yml`, `Rough/rough_sim.py`). The real app under another name and id:
 `Simulator/Local.swift` only sends its calls and streams to a stand-in server on this Mac, puts two
-downloaded books on the phone, and watches the main thread. A UI test uses it roughly for nine
-minutes. The figures come from the kernel's counters for the process, the ones behind Xcode's gauges
+downloaded books on the phone, and watches the main thread. A UI test uses it roughly for ten
+minutes. The first lap has the slow presses in the player's menu, which no other test covers: run this
+layer after any change to the player's controls or its menu. The figures come from the kernel's counters for the process, the ones behind Xcode's gauges
 (`proc_pid_rusage`), from `sample` for the stack of a stuck main thread, and from the system's
 crash reports. A wait that XCUITest causes by reading the screen, or that comes while the Mac itself
 is late, is told apart and not counted.

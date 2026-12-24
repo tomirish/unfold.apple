@@ -30,6 +30,76 @@ struct PanelView: View {
     }
 }
 
+extension EnvironmentValues {
+    /// The list lies on the player's own colours, so its rows have none.
+    @Entry var isInCoversPlace = false
+}
+
+/// The list of a panel.
+struct PanelList<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.isInCoversPlace) private var isInCoversPlace
+
+    var body: some View {
+        List { Group { content }.listRowBackground(isInCoversPlace ? Color.clear : nil) }
+    }
+}
+
+extension View {
+    /// Small and gray, as the system draws it in a sheet. In the cover's place it would look like one more row.
+    func panelFooter() -> some View { font(.footnote).foregroundStyle(.secondary).listRowSeparator(.hidden) }
+}
+
+/// A panel in the place of the player's cover, on the player's own colours.
+struct ListInPlace: View {
+    let panel: PlayerPanel
+    let player: Player
+    let client: ABSClient
+    let bookmarks: BookmarksModel?
+    let close: () -> Void
+    @AccessibilityFocusState private var isTitleFocused: Bool
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text(panel.title)
+                    .font(.headline)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityFocused($isTitleFocused)
+                Spacer()
+                Button(action: close) {
+                    Image(systemName: "xmark")
+                        .font(.footnote.bold())
+                        .frame(width: 30, height: 30)
+                        .background(.primary.opacity(0.16), in: .circle)
+                        .frame(width: 44, height: 44)
+                        .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Close \(panel.title)")
+            }
+            .padding(.leading, 16)
+            .padding(.trailing, 4)
+            .padding(.vertical, 2)
+            Divider()
+            PanelView(panel: panel, player: player, client: client, bookmarks: bookmarks, close: close)
+                .listStyle(.plain)
+                .scrollContentBackground(.hidden)
+                .contentMargins(.horizontal, 16, for: .scrollContent)
+                .environment(\.defaultMinListHeaderHeight, 0)
+                // The player around it bounces only when it does not fit, and then this could not be pulled to refresh.
+                .scrollBounceBehavior(.always)
+                .environment(\.isInCoversPlace, true)
+                .id(panel)
+        }
+        .background(LinearGradient(colors: [.primary.opacity(0.13), .primary.opacity(0.08)], startPoint: .leading, endPoint: .trailing))
+        .clipShape(.rect(cornerRadius: 22))
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(.escape, close)
+        .onChange(of: panel, initial: true) { isTitleFocused = true }
+    }
+}
+
 struct DetailsPanel: View {
     let bookID: String
     let client: ABSClient
@@ -77,23 +147,25 @@ struct ChaptersPanel: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            List(Array(player.chapters.enumerated()), id: \.element.id) { index, chapter in
-                Button {
-                    player.seek(to: chapter.start)
-                } label: {
-                    HStack {
-                        if index == player.chapterIndex {
-                            Image(systemName: "speaker.wave.2.fill").foregroundStyle(.tint).accessibilityLabel("Playing")
-                        }
-                        TimedRow(seconds: chapter.duration) {
-                            Text(chapter.title)
-                                .fontWeight(index == player.chapterIndex ? .semibold : .regular)
-                                .foregroundStyle(index < (player.chapterIndex ?? 0) ? .secondary : .primary)
+            PanelList {
+                ForEach(Array(player.chapters.enumerated()), id: \.element.id) { index, chapter in
+                    Button {
+                        player.seek(to: chapter.start)
+                    } label: {
+                        HStack {
+                            if index == player.chapterIndex {
+                                Image(systemName: "speaker.wave.2.fill").foregroundStyle(.tint).accessibilityLabel("Playing")
+                            }
+                            TimedRow(seconds: chapter.duration) {
+                                Text(chapter.title)
+                                    .fontWeight(index == player.chapterIndex ? .semibold : .regular)
+                                    .foregroundStyle(index < (player.chapterIndex ?? 0) ? .secondary : .primary)
+                            }
                         }
                     }
+                    .rowButton()
+                    .id(chapter.id)
                 }
-                .rowButton()
-                .id(chapter.id)
             }
             .overlay {
                 if player.chapters.isEmpty { ContentUnavailableView("No Chapters", systemImage: "list.bullet") }
@@ -119,7 +191,7 @@ struct BookmarksPanel: View {
     @State private var newTitle = ""
 
     var body: some View {
-        List {
+        PanelList {
             Section {
                 Button("Add a Bookmark Here", systemImage: "bookmark.fill") {
                     Task {

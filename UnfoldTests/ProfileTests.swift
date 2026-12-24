@@ -83,12 +83,8 @@ struct ProfileTests {
         window.rootViewController = UIHostingController(rootView: ProfileView(player: player, client: client, navigation: navigation, isWide: isWide)
             .environment(app).environment(\.downloadStore, app.downloadStore))
         window.makeKeyAndVisible()
-        try await Task.sleep(for: .seconds(1.5))
         return Shown(app: app, navigation: navigation, window: window)
     }
-
-    /// The words on it, with those of a broken line together.
-    private func words(on shown: Shown) throws -> String { try wordsSeen(on: shown.window).replacing("\n", with: " ") }
 
     private func subviews<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
         view.subviews.flatMap { (($0 as? T).map { [$0] } ?? []) + subviews(type, in: $0) }
@@ -110,15 +106,12 @@ struct ProfileTests {
     @Test func theYearIsTheOneStatsShows() async throws {
         let shown = try await show(await start())
         defer { shown.window.isHidden = true }
+        try await expect(shown.window, says: ["demo", "books.example.com", "Books", "3 days", "In a Row", "Downloads", "Bookmarks", "Recent Listening",
+                                              "Playback", "Sleep Timer", "Up Next", "Account", "Help and About"])
         let summary = try #require(shown.app.stats?.summary)
         #expect(summary.yearInFigures.map(\.name) == ["Books This Year", "This Year", "In a Row"]
             || summary.year.year != summary.today.year)
         #expect(summary.yearInFigures.map(\.value) == ["\(summary.finished?.count ?? -1)", "\(Int(summary.year.seconds / 3600)) h", "3 days"])
-        let seen = try words(on: shown)
-        for word in ["demo", "books.example.com", "Books", "3 days", "In a Row", "Downloads", "Bookmarks", "Recent Listening", "Playback",
-                     "Sleep Timer", "Up Next", "Account", "Help and About"] {
-            #expect(seen.contains(word), "\(word) in \(seen)")
-        }
         // Stats opens with what Profile has, and asks for nothing again.
         let asked = server.requests.filter { $0.url?.path() == "/api/me/listening-stats" }.count
         await shown.app.stats?.open()
@@ -130,10 +123,8 @@ struct ProfileTests {
         if isOffline { server.loseSignal() } else { server.forgetStats() }
         let shown = try await show(await start())
         defer { shown.window.isHidden = true }
-        let seen = try words(on: shown)
+        try await expect(shown.window, says: ["demo", "Playback", "Help and About"], not: ["Year", "In a Row", "reach"])
         #expect(shown.app.stats?.summary == nil)
-        #expect(!seen.contains("Year") && !seen.contains("In a Row") && !seen.contains("reach"), "\(seen)")
-        #expect(seen.contains("demo") && seen.contains("Playback") && seen.contains("Help and About"), "\(seen)")
     }
 
     /// Stats keeps last year up until the new one has listening.
@@ -148,7 +139,7 @@ struct ProfileTests {
     @Test(arguments: [true, false]) func usersAreForAdmins(isAdmin: Bool) async throws {
         let shown = try await show(await start(isAdmin: isAdmin))
         defer { shown.window.isHidden = true }
-        #expect(try words(on: shown).contains("Users") == isAdmin)
+        try await expect(shown.window, says: isAdmin ? ["Account", "Users"] : ["Account"], not: isAdmin ? [] : ["Users"])
     }
 
     @Test func aRefusedSignInAndRefusedBooksAreOnThePageItself() async throws {
@@ -165,9 +156,8 @@ struct ProfileTests {
         app.isAskingToSignIn = false
         let shown = try await show(app)
         defer { shown.window.isHidden = true }
-        let seen = try words(on: shown)
-        #expect(app.signInNeeded && seen.contains("Sign In Again"), "\(seen)")
-        #expect(seen.localizedCaseInsensitiveContains("Not Taken by Your Server") && seen.contains("A Lost Book") && seen.contains("safe on this device"), "\(seen)")
+        #expect(app.signInNeeded)
+        try await expect(shown.window, says: ["Sign In Again", "A Lost Book", "safe on this device"], headers: ["Not Taken by Your Server"])
     }
 
     // MARK: The pages
@@ -180,11 +170,8 @@ struct ProfileTests {
         settings.newBookSpeed = 1.5
         let shown = try await show(await start(playback: settings), page: .playback)
         defer { shown.window.isHidden = true }
-        let seen = try words(on: shown)
-        for word in ["Skip Back", "45 Seconds", "Skip Forward", "60 Seconds", "Speed for New Books", "1.5", "Rewind When You Come Back", "5 to 30 seconds",
-                     "Lock the Progress Bar", "skip buttons still work"] {
-            #expect(seen.contains(word), "\(word) in \(seen)")
-        }
+        try await expect(shown.window, says: ["Skip Back", "45 Seconds", "Skip Forward", "60 Seconds", "Speed for New Books", "1.5", "Rewind When You Come Back",
+                                              "5 to 30 seconds", "after a longer break", "Lock the Progress Bar", "skip buttons still work"])
         let toggles = switches(on: shown)
         try #require(toggles.count == 2)
         #expect(toggles.map(\.isOn) == [true, false])
@@ -201,10 +188,8 @@ struct ProfileTests {
         settings.rewind = 120
         let shown = try await show(await start(), page: .sleep)
         defer { shown.window.isHidden = true }
-        let seen = try words(on: shown)
-        for word in ["Start by Itself", "Always", "Shake for 5 More Minutes", "last two minutes", "Go Back After Sleep", "2 Minutes", "the longer of the two"] {
-            #expect(seen.contains(word), "\(word) in \(seen)")
-        }
+        try await expect(shown.window, says: ["Start by Itself", "Always", "Shake for 5 More Minutes", "last two minutes", "Go Back After Sleep", "2 Minutes",
+                                              "the longer of the two"])
         try await flip(try #require(switches(on: shown).last))
         #expect(!settings.isShakeOn && !settings.isNightOn)
     }
@@ -221,9 +206,7 @@ struct ProfileTests {
         for (page, here, elsewhere, count) in [(ProfilePage.upNext, ofUpNext, ofDownloads, 1), (.downloads, ofDownloads, ofUpNext, 2)] {
             let shown = try await show(app, page: page)
             defer { shown.window.isHidden = true }
-            let seen = try words(on: shown)
-            for word in here { #expect(seen.contains(word), "\(page): \(word) in \(seen)") }
-            for word in elsewhere { #expect(!seen.contains(word), "\(page): \(word) in \(seen)") }
+            try await expect(shown.window, says: here, not: elsewhere, "\(page)")
             let toggles = switches(on: shown)
             try #require(toggles.count == count)
             for toggle in toggles { try await flip(toggle) }
@@ -243,8 +226,7 @@ struct ProfileTests {
         for (page, needed) in expected {
             let shown = try await show(app, page: page)
             defer { shown.window.isHidden = true }
-            let seen = try words(on: shown)
-            for word in needed { #expect(seen.contains(word), "\(page): \(word) in \(seen)") }
+            try await expect(shown.window, says: needed, "\(page)")
             #expect(subviews(UINavigationBar.self, in: shown.window).contains { $0.topItem?.title == page.title }, "\(page)")
         }
     }
@@ -252,8 +234,7 @@ struct ProfileTests {
     @Test func bookmarksAreThereByBookAndPlayFromTheirPlace() async throws {
         let shown = try await show(await start(), page: .bookmarks)
         defer { shown.window.isHidden = true }
-        let seen = try words(on: shown)
-        for word in ["Book b1", "The bell rings", "1:02:03", "Book b2", "First frost"] { #expect(seen.contains(word), "\(word) in \(seen)") }
+        try await expect(shown.window, says: ["Book b1", "The bell rings", "1:02:03", "Book b2", "First frost"])
         // The first book, and its bookmark.
         let list = try #require(subviews(UICollectionView.self, in: shown.window).first { $0.numberOfSections == 2 })
         #expect((0..<2).map { list.numberOfItems(inSection: $0) } == [2, 2])
@@ -269,8 +250,7 @@ struct ProfileTests {
         for page in [ProfilePage.bookmarks, .recent] {
             let shown = try await show(app, page: page)
             defer { shown.window.isHidden = true }
-            let seen = try words(on: shown)
-            #expect(seen.contains("Can't Load") && seen.contains("Try Again"), "\(page): \(seen)")
+            try await expect(shown.window, says: ["Can't Load", "Try Again"], "\(page)")
         }
     }
 
@@ -279,15 +259,13 @@ struct ProfileTests {
     @Test func heldWideTheRowsAndThePageAreSideBySide() async throws {
         let app = await start()
         var shown = try await show(app, isWide: true)
-        #expect(try words(on: shown).contains("Room Left"))
+        try await expect(shown.window, says: ["Room Left"])
         shown.window.isHidden = true
         shown = try await show(app, page: .playback, isWide: true)
         defer { shown.window.isHidden = true }
-        let seen = try words(on: shown)
-        #expect(seen.contains("Help and About") && seen.contains("Skip Back"), "\(seen)")
+        try await expect(shown.window, says: ["Help and About", "Skip Back"])
         shown.navigation.profilePage = .help
-        try await Task.sleep(for: .seconds(1))
-        #expect(try words(on: shown).contains("independent app"))
+        try await expect(shown.window, says: ["independent app"])
     }
 
     @Test func theOpenPageStaysWhenTheWidthChanges() async throws {

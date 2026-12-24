@@ -4,9 +4,9 @@
 #
 #   scripts/rough_run.sh            both layers
 #   scripts/rough_run.sh package    hours of listening in virtual time, no simulator
-#   scripts/rough_run.sh simulator  the real app in a simulator, for nine minutes
+#   scripts/rough_run.sh simulator  the real app in a simulator, for ten minutes
 #
-# SEEDS (1-24), HOURS (12), SECONDS_IN_APP (540) and SEED (1) change how much. WORKERS (at most 4)
+# SEEDS (1-24), HOURS (12), SECONDS_IN_APP (600) and SEED (1) change how much. WORKERS (at most 4)
 # caps how much of the Mac the build takes. SIMULATOR names the simulator, as in test_app.sh.
 # Exit code 1 when anything was found.
 set -euo pipefail
@@ -44,6 +44,6 @@ if [[ "$layer" != package ]]; then
   fi
   runs=("$built"/Build/Products/*.xctestrun)
   env -u OP_SERVICE_ACCOUNT_TOKEN python3 Rough/rough_sim.py --xctestrun "${runs[0]}" --simulator "$SIMULATOR" \
-    --seconds "${SECONDS_IN_APP:-540}" --seed "${SEED:-1}" || found=1
+    --seconds "${SECONDS_IN_APP:-600}" --seed "${SEED:-1}" || found=1
 fi
 exit "$found"

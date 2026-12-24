@@ -9,7 +9,7 @@ struct SleepPanel: View {
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        List {
+        PanelList {
             if let left = player.secondsToSleep { running(left) }
             Section {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible()), count: size.isAccessibilitySize ? 1 : 3)) {
@@ -34,7 +34,7 @@ struct SleepPanel: View {
             } header: {
                 Text("Time")
             } footer: {
-                Text("Counts only while the book plays.")
+                Text("Counts only while the book plays.").panelFooter()
             }
             if !player.chapterEnds().isEmpty { chapters }
         }
