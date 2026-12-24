@@ -111,7 +111,7 @@ struct AppearanceAppTests {
         let window = try await window(NavigationStack { AppearancePage(settings: settings) }.environment(app).accent(nil), height: 1700)
         defer { window.isHidden = true }
         let words = try wordsSeen(on: window).replacing("\n", with: " ")
-        for word in ["Light Mode", "#0E779D", "#FF8A5C", "Play", "easy to read"] + AppColor.allCases.map(\.name) {
+        for word in ["Light Mode", "#0E779D", "#FF6D10", "Play", "easy to read"] + AppColor.allCases.map(\.name) {
             #expect(words.contains(word), "\(word) in \(words)")
         }
         #expect(words.localizedCaseInsensitiveContains("App Icon"))
@@ -121,7 +121,7 @@ struct AppearanceAppTests {
         try await Task.sleep(for: .milliseconds(700))
         #expect(settings.color == .green)
         let after = try wordsSeen(on: window)
-        #expect(after.contains("#1A7A41") && !after.contains("#0E779D") && !after.contains("#FF8A5C"), "\(after)")
+        #expect(after.contains("#1A7A41") && !after.contains("#0E779D") && !after.contains("#FF6D10"), "\(after)")
     }
 
     @Test func theSystemKnowsEveryIcon() throws {
