@@ -150,6 +150,24 @@ struct NightTimerTests {
         }
     }
 
+    /// Play is pressed in the player: the timer starts under a notice that had nothing to say until then.
+    @Test(arguments: [true, false]) func aPlayerThatWasOpenSaysSoToo(isDark: Bool) async throws {
+        let (player, client) = await playing()
+        player.setSleep(.off)
+        settings.isNightOn = false
+        settings.turnedOffAt = nil
+        await player.pause()
+        await player.resume()
+        await player.pause()
+        let window = try await show(nowPlaying(player, client), isDark: isDark)
+        defer { window.isHidden = true }
+        try await expect(window, says: ["Three Parts"], not: ["Turn Off"])
+        #expect(player.nightStart == nil && player.sleep == .off)
+        settings.isNightOn = true
+        await player.resume()
+        try await expect(window, says: ["30 minutes, it's after 10", "Turn Off"])
+    }
+
     @Test func turnOffHoldsForTheNight() async throws {
         let (player, client) = await playing(minutes: 0)
         let window = try await show(nowPlaying(player, client))
