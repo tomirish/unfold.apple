@@ -1,24 +1,27 @@
 import CarPlay
 import UnfoldKit
 
-/// Unfold in the car (and on HomeView): Continue Listening, the library and what is downloaded,
-/// and the system Now Playing screen. Everything comes from the same models the phone uses.
+/// Unfold in the car (and on HomeView): Continue Listening, Up Next, the library and what is
+/// downloaded, and the system Now Playing screen. Everything comes from the same models the phone uses.
 @MainActor
 final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPTabBarTemplateDelegate {
     private var interface: CPInterfaceController?
     /// What each tab holds now.
     private var shown: [ObjectIdentifier: Shown] = [:]
+    private var isFollowing = false
     var app = AppModel.shared
     let continueTab = CPListTemplate(title: "Continue", sections: [])
+    let upNextTab = CPListTemplate(title: "Up Next", sections: [])
     let libraryTab = CPListTemplate(title: "Library", sections: [])
     let downloadedTab = CPListTemplate(title: "Downloaded", sections: [])
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didConnect interfaceController: CPInterfaceController) {
         interface = interfaceController
         continueTab.tabImage = UIImage(systemName: "play.circle")
+        upNextTab.tabImage = UIImage(systemName: "list.bullet")
         libraryTab.tabImage = UIImage(systemName: "books.vertical")
         downloadedTab.tabImage = UIImage(systemName: "arrow.down.circle")
-        let tabs = CPTabBarTemplate(templates: [continueTab, libraryTab, downloadedTab])
+        let tabs = CPTabBarTemplate(templates: tabs(most: CPTabBarTemplate.maximumTabCount))
         tabs.delegate = self
         interfaceController.setRootTemplate(tabs, animated: false, completion: nil)
         setUpNowPlaying()
@@ -33,13 +36,30 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         Task { await reload() }
     }
 
+    private var allTabs: [CPListTemplate] { [continueTab, upNextTab, libraryTab, downloadedTab] }
+
+    /// One tab more than the car takes ends Unfold there and then. Where there are fewer places the
+    /// library goes first: a long list is the least use to a driver.
+    func tabs(most: Int) -> [CPListTemplate] {
+        Array((allTabs.count <= most ? allTabs : [continueTab, upNextTab, downloadedTab]).prefix(most))
+    }
+
     // MARK: Lists
 
     /// The car can open Unfold with no window, so it starts the account itself.
     func fillLists() async {
         await app.start()
         followSignIn()
+        if !isFollowing { followUpNext() }
         await reload()
+    }
+
+    /// The list changes with every book that ends, and when a book is added on the phone.
+    private func followUpNext() {
+        isFollowing = true
+        withObservationTracking { showUpNext() } onChange: { [weak self] in
+            Task { @MainActor in self?.followUpNext() }
+        }
     }
 
     /// Fills the lists again each time someone signs in or out.
@@ -55,17 +75,20 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private func reload() async {
         guard let library = app.library, let client = app.client else {
             shown = [:]
-            for tab in [continueTab, libraryTab, downloadedTab] {
+            for tab in allTabs {
                 tab.emptyViewTitleVariants = [app.isLocked ? "Unlock Your iPhone" : "Sign In on iPhone"]
                 tab.emptyViewSubtitleVariants = []
                 tab.updateSections([])
             }
             return
         }
-        for tab in [continueTab, libraryTab, downloadedTab] {
+        for tab in allTabs {
             tab.emptyViewTitleVariants = ["No Books"]
             tab.emptyViewSubtitleVariants = ["Nothing here yet."]
         }
+        upNextTab.emptyViewTitleVariants = ["Nothing Up Next"]
+        upNextTab.emptyViewSubtitleVariants = ["Add books on your iPhone."]
+        showUpNext()
         // What is on the phone needs no server, so it never waits for one.
         show(CarListing.downloaded(app.downloads.downloaded, limit: CPListTemplate.maximumItemCount), in: downloadedTab, client)
         if !library.books.isEmpty { showLibrary(library, client) }
@@ -76,6 +99,14 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             libraryTab.emptyViewTitleVariants = [library.error == .offline ? "No Connection" : "Can't Load Books"]
             libraryTab.emptyViewSubtitleVariants = ["Downloaded books still play."]
         }
+    }
+
+    private func showUpNext() {
+        guard let upNext = app.upNext, let library = app.library, let client = app.client else { return }
+        let listing = CarListing.upNext(picked: upNext.picked, fromSeries: upNext.fromSeries, seriesName: upNext.seriesName,
+                                        progress: library.progress, limit: CPListTemplate.maximumItemCount,
+                                        downloaded: Set(app.downloads.downloaded.map(\.id)), isOffline: library.error == .offline)
+        show(listing, in: upNextTab, client)
     }
 
     private static let oldAfter: TimeInterval = 300
