@@ -39,8 +39,9 @@ struct StatsPageTests {
         }
     }
 
-    /// The page's picture, a point to a pixel, and the finished books' covers it asked for.
-    private func page(days: Int, books: Int, width: CGFloat) async throws -> (picture: UIImage, covers: Int) {
+    /// The page's picture, a point to a pixel, the finished books' covers it asked for, and two rows of
+    /// them: a folded iPhone Duo's buttons at the side leave the page less room.
+    private func page(days: Int, books: Int, width: CGFloat) async throws -> (picture: UIImage, covers: Int, twoRows: Int) {
         let server = ListeningServer(days: days, books: books)
         let folder = FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)")
         let app = AppModel(store: InMemorySecretStore(person()), transport: server, downloadStore: DownloadStore(root: folder)) { SilentEngine() }
@@ -64,7 +65,8 @@ struct StatsPageTests {
         let pictures = FileManager.default.temporaryDirectory.appending(path: "Unfold pictures")
         try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
         try picture.pngData()?.write(to: pictures.appending(path: "stats-\(Int(width))-\(days)-days-\(books)-books.png"))
-        return (picture, server.covers)
+        let margins: CGFloat = 64, sides = host.view.safeAreaInsets
+        return (picture, server.covers, 2 * CoverWall.perRow(in: width - margins - sides.left - sides.right, atLeast: 68))
     }
 
     /// How much shorter than its neighbour a half of the page is: the longest stretch with nothing in it,
@@ -99,9 +101,10 @@ struct StatsPageTests {
     }
 
     @Test func onlyTwoRowsOfFinishedBooksUntilAskedForMore() async throws {
-        #expect(try await page(days: 340, books: 90, width: 900).covers == 20)
-        #expect(try await page(days: 340, books: 90, width: 390).covers == 8)
-        #expect(try await page(days: 340, books: 7, width: 390).covers == 7)
+        for (books, width) in [(90, 900.0), (90, 390), (7, 390)] {
+            let page = try await page(days: 340, books: books, width: width)
+            #expect(page.covers == min(books, page.twoRows), "\(books) books, \(width) wide")
+        }
     }
 
     @Test func aRowHasAsManyCoversAsFit() {
