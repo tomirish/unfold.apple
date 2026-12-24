@@ -1,4 +1,4 @@
-import Foundation
+import SwiftUI
 import UnfoldKit
 
 /// The tabs along the bottom, or along the top or side of a wide screen.
@@ -12,12 +12,19 @@ enum MainTab: Hashable {
 @Observable
 final class Navigation {
     var tab = MainTab.home
-    /// The books opened from Home and from Search, and the one chosen in the Library.
+    /// What is open from Home, from Search and in the Library, the last one on top.
     var homePath: [String] = []
-    var searchPath: [String] = []
-    var chosenBook: String?
-    /// What is typed in Search.
-    var query = ""
+    var searchPath: [LibraryStop] = []
+    var libraryPath: [LibraryStop] = []
+    /// Books, Series, Authors, Narrators or Lists, as it was left.
+    var libraryPage: BookLayouts.Screen {
+        didSet { defaults.set(libraryPage.rawValue, forKey: Self.pageKey) }
+    }
+    let layouts: BookLayouts
+    let places = ScrollPlaces()
+    private let defaults: UserDefaults
+    static let pageKey = "libraryPage"
+    static let libraryPages: [BookLayouts.Screen] = [.books, .series, .authors, .narrators, .lists]
     /// Now Playing, over everything. This and `bookPage` are the only two things opened over the tabs,
     /// for the bar, a book's page and a tap on a widget alike, and never both at once.
     var nowPlaying: NowPlayingRequest?
@@ -27,6 +34,13 @@ final class Navigation {
     private var playerIsNext = false
     /// On a wide screen: the player keeps the left half, with the page on the right.
     var isPlayerBeside = false
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        layouts = BookLayouts(defaults: defaults)
+        let left = defaults.string(forKey: Self.pageKey).flatMap(BookLayouts.Screen.init)
+        libraryPage = left.flatMap { Self.libraryPages.contains($0) ? $0 : nil } ?? .books
+    }
 
     /// Opens Now Playing, unless the player is on the screen already. A page over the tabs goes first.
     func openPlayer(isWide: Bool) {
@@ -57,6 +71,25 @@ final class Navigation {
         nowPlaying = nil
         bookPage = nil
     }
+}
+
+/// Something opened from the Library or a search: a book, a series, author or narrator, or a list.
+enum LibraryStop: Hashable {
+    case book(String), shelf(Shelf.ID), list(BookList.ID)
+}
+
+/// How far each page of the Library was scrolled, by what was at its top. Nothing is drawn again for it.
+@MainActor
+final class ScrollPlaces {
+    private var top: [BookLayouts.Screen: String] = [:]
+
+    /// `first` is what the page begins with: there, what stands above it is to be seen as well.
+    func binding(_ page: BookLayouts.Screen, first: String?) -> Binding<String?> {
+        Binding { self.top[page] == first ? nil : self.top[page] } set: { self.top[page] = $0 }
+    }
+
+    /// The page is in another order, and begins at its top.
+    func forget(_ page: BookLayouts.Screen) { top[page] = nil }
 }
 
 /// Opens Now Playing, optionally on one of its panels.

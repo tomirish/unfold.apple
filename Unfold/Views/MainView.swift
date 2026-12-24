@@ -57,8 +57,10 @@ struct MainView: View {
             }
             Tab("Library", systemImage: "books.vertical", value: MainTab.library) {
                 beside(.library) {
-                    LibraryView(library: library, player: player, client: client, selection: $navigation.chosenBook,
-                                isWide: isWide && !showsPlayerBeside, openPlayer: openPlayer)
+                    if let browse = app.browse {
+                        LibraryView(library: library, browse: browse, player: player, client: client, navigation: navigation,
+                                    isWide: isWide && !showsPlayerBeside, openPlayer: openPlayer)
+                    }
                 }
             }
             Tab("Stats", systemImage: "chart.bar", value: MainTab.stats) {
@@ -71,7 +73,10 @@ struct MainView: View {
             }
             Tab(value: MainTab.search, role: .search) {
                 beside(.search) {
-                    SearchView(library: library, player: player, client: client, navigation: navigation, openPlayer: openPlayer)
+                    if let browse = app.browse {
+                        SearchView(library: library, browse: browse, player: player, client: client, navigation: navigation,
+                                   openPlayer: openPlayer)
+                    }
                 }
             }
         }

@@ -1,0 +1,157 @@
+import SwiftUI
+import Testing
+import UIKit
+@testable import Unfold
+@testable import UnfoldKit
+
+/// Where the Library was left.
+@MainActor
+struct LibraryPlaceTests {
+    private let defaults = UserDefaults(suiteName: "unfold-pages-\(UUID().uuidString)")!
+
+    @Test func thePageIsTheOneItWasLeftOn() {
+        let navigation = Navigation(defaults: defaults)
+        #expect(navigation.libraryPage == .books)
+        navigation.libraryPage = .narrators
+        #expect(Navigation(defaults: defaults).libraryPage == .narrators)
+        // Downloads are no page of the Library.
+        defaults.set("downloads", forKey: Navigation.pageKey)
+        #expect(Navigation(defaults: defaults).libraryPage == .books)
+    }
+
+    @Test func eachPageKeepsItsOwnPlace() {
+        let places = ScrollPlaces()
+        let books = places.binding(.books, first: "a"), series = places.binding(.series, first: "s")
+        books.wrappedValue = "m"
+        #expect(books.wrappedValue == "m" && series.wrappedValue == nil)
+        // At the top the chips above the first book are to be seen too.
+        books.wrappedValue = "a"
+        #expect(books.wrappedValue == nil)
+        books.wrappedValue = "m"
+        places.forget(.books)
+        #expect(books.wrappedValue == nil)
+    }
+}
+
+/// The pages of a large made-up library, in a window of the test's own.
+@MainActor
+@Suite(.serialized)
+struct LibraryPagesTests {
+    /// 3000 books in 500 series, by 700 authors, with a list of two.
+    private final class BigServer: HTTPTransport, @unchecked Sendable {
+        private let small = SmallServer()
+        private let lock = NSLock()
+        private var log: [String] = []
+        var covers: Int { lock.withLock { Set(log.filter { $0.hasSuffix("/cover") }).count } }
+        private let books: [String]
+        init(_ count: Int) {
+            books = (0..<count).map { n in
+                #"{"id":"n\#(n)","media":{"metadata":{"title":"The \#(n) Lantern Makers","authorName":"Author \#(n % 700)","narratorName":"Reader \#(n % 90)","seriesName":"Series \#(n % 500) #\#(n / 500 + 1)"},"duration":36000,"coverPath":"x"}}"#
+            }
+        }
+
+        func send(_ request: URLRequest) async throws -> HTTPResponse {
+            let path = request.url?.path() ?? ""
+            lock.withLock { log.append(path) }
+            func ok(_ json: String) -> HTTPResponse { HTTPResponse(status: 200, body: Data(json.utf8)) }
+            if path.hasSuffix("/items") {
+                let query = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems ?? []
+                func number(_ name: String) -> Int { query.first { $0.name == name }?.value.flatMap(Int.init) ?? 0 }
+                let from = min(books.count, number("page") * number("limit"))
+                return ok(#"{"results":[\#(books[from..<min(books.count, from + number("limit"))].joined(separator: ","))],"total":\#(books.count)}"#)
+            }
+            if path.hasSuffix("/playlists") {
+                return ok(#"{"results":[{"id":"l","name":"Winter","items":[{"libraryItemId":"n4","libraryItem":\#(books[4])},{"libraryItemId":"n9","libraryItem":\#(books[9])}]}]}"#)
+            }
+            if path.hasSuffix("/collections") { return ok(#"{"results":[]}"#) }
+            return try await small.send(request)
+        }
+    }
+
+    private struct Shown {
+        let app: AppModel
+        let navigation: Navigation
+        let window: UIWindow
+    }
+
+    private func show(_ server: BigServer) async throws -> Shown {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)")
+        let app = AppModel(store: InMemorySecretStore(person()), transport: server, downloadStore: DownloadStore(root: folder)) { SilentEngine() }
+        CoverStore.shared.empty()
+        await app.start()
+        let player = try #require(app.player), library = try #require(app.library), client = try #require(app.client)
+        library.filter = .all
+        library.sort = .title
+        await library.load()
+        await app.browse?.settled()
+        let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-pages-\(UUID().uuidString)")!)
+        navigation.tab = .library
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: MainView(library: library, player: player, client: client, tappedBook: .constant(nil),
+                                                                          navigation: navigation)
+            .environment(app).environment(\.downloadStore, app.downloadStore))
+        window.makeKeyAndVisible()
+        try await Task.sleep(for: .seconds(2))
+        return Shown(app: app, navigation: navigation, window: window)
+    }
+
+    /// The largest number of milliseconds the screen's own thread was kept by one thing.
+    private func longestWait(_ work: () async throws -> Void) async throws -> Double {
+        final class Beats { var longest = 0.0, last = ContinuousClock.now, isOver = false }
+        let beats = Beats()
+        let heart = Task { @MainActor in
+            while !beats.isOver {
+                try? await Task.sleep(for: .milliseconds(5))
+                let now = ContinuousClock.now
+                beats.longest = max(beats.longest, Double((now - beats.last).components.attoseconds) / 1e15 + Double((now - beats.last).components.seconds) * 1000)
+                beats.last = now
+            }
+        }
+        try await work()
+        beats.isOver = true
+        await heart.value
+        return beats.longest
+    }
+
+    @Test(arguments: [600, 3000]) func everyPageOpensAtOnce(count: Int) async throws {
+        let server = BigServer(count)
+        let shown = try await show(server)
+        defer { shown.window.isHidden = true }
+        for page in Navigation.libraryPages {
+            for layout in BookLayout.allCases {
+                let longest = try await longestWait {
+                    shown.navigation.layouts[page] = layout
+                    shown.navigation.libraryPage = page
+                    try await Task.sleep(for: .milliseconds(700))
+                }
+                // Half a second is a hang. This is a debug build on a Mac that does other things too.
+                #expect(longest < 500, "\(page) as \(layout): \(longest) ms")
+            }
+        }
+        // Only what was on the screen was asked for.
+        #expect(server.covers < 200, "\(server.covers)")
+    }
+
+    @Test func playOnARowStartsTheBookAndLeavesTheList() async throws {
+        let shown = try await show(BigServer(20))
+        defer { shown.window.isHidden = true }
+        await shown.app.play("n4", from: ["n4", "n9"])
+        #expect(shown.app.player?.session?.libraryItemId == "n4" && shown.app.player?.isPlaying == true)
+        #expect(shown.navigation.nowPlaying == nil && shown.navigation.libraryPath.isEmpty && shown.navigation.tab == .library)
+        await shown.app.player?.stop()
+    }
+
+    /// Folded and opened again: a series and the book on it are still there.
+    @Test func whatIsOpenStaysWhenTheWidthChanges() async throws {
+        let shown = try await show(BigServer(600))
+        defer { shown.window.isHidden = true }
+        shown.navigation.libraryPath = [.shelf("series Series 7"), .book("n7")]
+        try await Task.sleep(for: .seconds(1))
+        for size in [UIUserInterfaceSizeClass.regular, .compact, .regular] {
+            shown.window.traitOverrides.horizontalSizeClass = size
+            try await Task.sleep(for: .seconds(1))
+            #expect(shown.navigation.libraryPath == [.shelf("series Series 7"), .book("n7")])
+        }
+    }
+}
