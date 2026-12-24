@@ -34,6 +34,11 @@ final class AVQueueAudioEngine: AudioEngine {
     private var seeks = 0
 
     init() {
+        #if DEBUG && targetEnvironment(simulator)
+        // A simulator plays through the speakers of the Mac it is on, so tests are silent. The audio still
+        // plays and its time runs. Launched with `-sound YES` it is heard.
+        player.isMuted = !UserDefaults.standard.bool(forKey: "sound")
+        #endif
         playerObserver = player.observe(\.timeControlStatus) { @Sendable [weak self] _, _ in
             Task { @MainActor in self?.checkForStop() }
         }
@@ -77,6 +82,7 @@ final class AVQueueAudioEngine: AudioEngine {
     }
 
     var volume: Double { Double(player.volume) }
+    var isMuted: Bool { player.isMuted }
 
     func setVolume(_ volume: Double, over seconds: Double) {
         ramp?.cancel()
