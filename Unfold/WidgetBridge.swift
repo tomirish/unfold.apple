@@ -65,7 +65,7 @@ final class WidgetBridge {
         }
         last = content
         reload()
-        fetchCover(for: content)
+        fetchCovers(for: content)
     }
 
     /// Nil while it isn't known yet, which leaves the widgets as they are.
@@ -75,12 +75,14 @@ final class WidgetBridge {
         if let session = player.session {
             return .book(WidgetBook(id: session.libraryItemId, title: session.displayTitle ?? "", author: session.displayAuthor ?? "",
                                     place: player.elapsed, duration: player.duration, speed: player.speed,
-                                    isPlaying: player.isPlaying, written: now(), failure: reason(for: session.libraryItemId, player.failure)))
+                                    isPlaying: player.isPlaying, written: now(), failure: reason(for: session.libraryItemId, player.failure),
+                                    next: next(after: session.libraryItemId)))
         }
         if let book = library.continueListening.first {
             return .book(WidgetBook(id: book.id, title: book.title, author: book.author,
                                     place: library.progress[book.id]?.currentTime ?? 0, duration: book.duration,
-                                    speed: BookSpeeds().speed(for: book.id), isPlaying: false, written: now(), failure: reason(for: book.id)))
+                                    speed: BookSpeeds().speed(for: book.id), isPlaying: false, written: now(), failure: reason(for: book.id),
+                                    next: next(after: book.id)))
         }
         // The library hasn't answered, or not at all with no connection: the book stays as last written.
         if library.current == nil || library.isLoading || library.error != nil, var book = (last ?? folder.read())?.book,
@@ -88,22 +90,37 @@ final class WidgetBridge {
             book.isPlaying = false
             book.written = now()
             book.failure = reason(for: book.id)
+            book.next = next(after: book.id)
             return .book(book)
         }
         return .nothingStarted
+    }
+
+    private func next(after bookID: String) -> [WidgetNext] {
+        (app.upNext?.books ?? []).filter { $0.id != bookID }.prefix(WidgetNext.most).map { WidgetNext(id: $0.id, title: $0.title, author: $0.author) }
     }
 
     private func reason(for bookID: String, _ failure: String? = nil) -> String? {
         (failure ?? failed.flatMap { $0.bookID == bookID ? $0.reason : nil }).map(WidgetBook.short)
     }
 
-    /// The cover, if the folder misses it. One that can't be fetched now is asked for with the next change.
-    private func fetchCover(for content: WidgetContent) {
-        guard let client = app.client, let id = content.book?.id, folder.cover(for: id) == nil else { return }
-        Task {
-            guard let cover = await CoverStore.shared.image(for: id, pixels: 600, client: client, saved: app.downloadStore) else { return }
-            try? folder.writeCover(Self.small(cover), for: id)
-            reload()
+    /// The covers the folder misses: the book's own first, then the next ones, each with one word to the
+    /// widgets. One that can't be fetched now is asked for with the next change.
+    private func fetchCovers(for content: WidgetContent) {
+        guard let client = app.client else { return }
+        let first = content.bookIDs.prefix(1), rest = content.bookIDs.dropFirst()
+        for ids in [first, rest] {
+            let missing = ids.filter { folder.cover(for: $0) == nil }
+            guard !missing.isEmpty else { continue }
+            Task {
+                var isNew = false
+                for id in missing {
+                    guard let cover = await CoverStore.shared.image(for: id, pixels: 600, client: client, saved: app.downloadStore) else { continue }
+                    try? folder.writeCover(Self.small(cover), for: id)
+                    isNew = true
+                }
+                if isNew { reload() }
+            }
         }
     }
 

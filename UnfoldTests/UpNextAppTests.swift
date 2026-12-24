@@ -6,12 +6,12 @@ import Vision
 @testable import UnfoldKit
 
 /// Four books of a series and one outside it, with the playlist Up Next is kept in.
-private final class SeriesServer: HTTPTransport, @unchecked Sendable {
+final class SeriesServer: HTTPTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var picks: [String] = []
     private var isLost = false
     var picked: [String] { lock.withLock { picks } }
-    func loseSignal() { lock.withLock { isLost = true } }
+    func loseSignal(_ lost: Bool = true) { lock.withLock { isLost = lost } }
 
     private static let ids = ["n1", "n2", "n3", "n4", "alone"]
     private func book(_ id: String) -> String {

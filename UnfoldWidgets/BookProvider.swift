@@ -8,6 +8,8 @@ struct BookEntry: TimelineEntry {
     /// unlock after a restart.
     let content: WidgetContent?
     var cover: Cover?
+    /// The covers of the books up next, by their ids.
+    var nextCovers: [String: CGImage] = [:]
 }
 
 /// The cover and its colour, read once for a whole timeline.
@@ -42,7 +44,9 @@ struct BookProvider: TimelineProvider {
 
     func snapshot(isPreview: Bool) -> BookEntry {
         let content = folder?.read()
-        guard isPreview, content?.book == nil else { return BookEntry(date: .now, content: content, cover: cover(for: content)) }
+        guard isPreview, content?.book == nil else {
+            return BookEntry(date: .now, content: content, cover: cover(for: content), nextCovers: nextCovers(for: content))
+        }
         return BookEntry(date: .now, content: .book(Self.sample))
     }
 
@@ -52,8 +56,8 @@ struct BookProvider: TimelineProvider {
         guard let content = folder?.read() else {
             return Timeline(entries: [BookEntry(date: now, content: nil)], policy: .after(now + WidgetContent.retry))
         }
-        let cover = cover(for: content)
-        return Timeline(entries: content.entries(from: now).map { BookEntry(date: $0.date, content: $0.content, cover: cover) },
+        let cover = cover(for: content), next = nextCovers(for: content)
+        return Timeline(entries: content.entries(from: now).map { BookEntry(date: $0.date, content: $0.content, cover: cover, nextCovers: next) },
                         policy: .after(now + WidgetContent.recheck))
     }
 
@@ -61,7 +65,17 @@ struct BookProvider: TimelineProvider {
         content?.book.flatMap { folder?.cover(for: $0.id) }.flatMap(Cover.init)
     }
 
+    /// Small ones: their places are, and a widget has little memory.
+    private func nextCovers(for content: WidgetContent?) -> [String: CGImage] {
+        (content?.book?.next ?? []).reduce(into: [:]) { covers, book in
+            covers[book.id] = folder?.cover(for: book.id).flatMap { CoverTint.picture($0, pixels: 160) }
+        }
+    }
+
     /// For the widget gallery, before a book was started.
     private static let sample = WidgetBook(id: "", title: "The Long Road North", author: "A. R. Hale", place: 30_420,
-                                           duration: 66_120, speed: 1, isPlaying: false, written: .now)
+                                           duration: 66_120, speed: 1, isPlaying: false, written: .now,
+                                           next: [WidgetNext(id: "1", title: "The Pass in Winter", author: "A. R. Hale"),
+                                                  WidgetNext(id: "2", title: "Northbound", author: "A. R. Hale"),
+                                                  WidgetNext(id: "3", title: "Field Notes", author: "June Okafor")])
 }

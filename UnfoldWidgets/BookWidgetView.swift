@@ -22,6 +22,7 @@ struct BookWidgetView: View {
                 case .accessoryRectangular: WideBook(book: book)
                 case .systemSmall where (!hasCard && mode != .accented) || type.isAccessibilitySize: BigTimeBook(book: book, cover: entry.cover, tint: tint)
                 case .systemSmall: SmallBook(book: book, cover: entry.cover, tint: tint)
+                case .systemLarge: LargeBook(book: book, cover: entry.cover, nextCovers: entry.nextCovers, tint: tint)
                 default: MediumBook(book: book, cover: entry.cover, tint: tint)
                 }
             } else {
@@ -41,7 +42,8 @@ struct BookWidgetView: View {
 /// The cover, square, as large as its place. The mark stands in when there is none, or when the
 /// person hides what is private while the phone is locked.
 struct CoverImage: View {
-    let cover: Cover?
+    let cover: CGImage?
+    var corner: CGFloat = 10
     @Environment(\.redactionReasons) private var reasons
 
     var body: some View {
@@ -50,13 +52,13 @@ struct CoverImage: View {
             .overlay {
                 if let cover, !reasons.contains(.privacy) {
                     // A book's cover keeps its colours on a tinted Home Screen.
-                    Image(decorative: cover.image, scale: 1).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill()
+                    Image(decorative: cover, scale: 1).resizable().widgetAccentedRenderingMode(.fullColor).scaledToFill()
                         .privacySensitive()
                 } else {
-                    Rectangle().fill(.quaternary).overlay { Mark().fill(.secondary).padding(20) }.unredacted()
+                    Rectangle().fill(.quaternary).overlay { Mark().fill(.secondary).padding(corner * 1.6) }.unredacted()
                 }
             }
-            .clipShape(.rect(cornerRadius: 10))
+            .clipShape(.rect(cornerRadius: corner))
             .accessibilityHidden(true)
     }
 }
@@ -132,7 +134,7 @@ private struct SmallBook: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            CoverImage(cover: cover)
+            CoverImage(cover: cover?.image)
             HStack(spacing: 6) {
                 TimeLeft(book: book)
                     .font(.footnote.weight(.semibold))
@@ -152,7 +154,7 @@ private struct MediumBook: View {
 
     var body: some View {
         HStack(spacing: 14) {
-            CoverImage(cover: cover)
+            CoverImage(cover: cover?.image)
             ViewThatFits(in: .vertical) {
                 words(hasAuthor: true)
                 words(hasAuthor: false)
@@ -189,6 +191,91 @@ private struct MediumBook: View {
     }
 }
 
+/// The book on top, and what plays after it. With larger text there are fewer of those, never half a one.
+private struct LargeBook: View {
+    let book: WidgetBook
+    let cover: Cover?
+    let nextCovers: [String: CGImage]
+    let tint: Color
+
+    private var next: [WidgetNext] { book.next ?? [] }
+
+    var body: some View {
+        if next.isEmpty {
+            alone
+        } else {
+            ViewThatFits(in: .vertical) {
+                ForEach((1...next.count).reversed(), id: \.self) { count in with(next.prefix(count)) }
+                alone
+            }
+        }
+    }
+
+    private func with(_ next: ArraySlice<WidgetNext>) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 14) {
+                CoverImage(cover: cover?.image).frame(width: 132)
+                words.frame(maxWidth: .infinity, minHeight: 132, alignment: .leading)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 10)
+            Text("Up Next").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).padding(.bottom, 6)
+            VStack(alignment: .leading, spacing: 8) {
+                ForEach(next) { NextBook(book: $0, cover: nextCovers[$0.id]) }
+            }
+            // The first of one or two stays where the first of three would be.
+            if next.count < WidgetNext.most, next.count == self.next.count { Spacer(minLength: 0) }
+        }
+    }
+
+    private var words: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            PrivateText.title(book).font(.headline).lineLimit(3)
+            PrivateText.author(book).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+            TimeLeft(book: book).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
+            Spacer(minLength: 6)
+            PlayButton(book: book, tint: tint)
+        }
+    }
+
+    /// Nothing follows, or nobody has said so yet: the book has the card to itself.
+    private var alone: some View {
+        VStack(alignment: .leading, spacing: 10) {
+            CoverImage(cover: cover?.image)
+            PrivateText.title(book).font(.headline).lineLimit(2).minimumScaleFactor(0.7)
+            HStack {
+                TimeLeft(book: book).font(.subheadline).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.6)
+                Spacer()
+                PlayButton(book: book, tint: tint)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+    }
+}
+
+/// One of the books up next. A tap shows it in Unfold.
+private struct NextBook: View {
+    let book: WidgetNext
+    let cover: CGImage?
+
+    var body: some View {
+        if let url = WidgetLink.url(for: book.id) { Link(destination: url) { row } } else { row }
+    }
+
+    private var row: some View {
+        HStack(spacing: 10) {
+            CoverImage(cover: cover, corner: 6).frame(width: 40)
+            VStack(alignment: .leading, spacing: 0) {
+                PrivateText(text: book.title, instead: "A book").font(.subheadline.weight(.medium)).lineLimit(1)
+                if !book.author.isEmpty { PrivateText(text: book.author, instead: "Audiobook").font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .accessibilityElement(children: .combine)
+    }
+}
+
 /// In StandBy, read from across the room, and with the largest text: time left gets the space.
 private struct BigTimeBook: View {
     let book: WidgetBook
@@ -198,7 +285,7 @@ private struct BigTimeBook: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack {
-                CoverImage(cover: cover)
+                CoverImage(cover: cover?.image)
                 Spacer()
                 PlayButton(book: book, tint: tint, round: 48)
             }

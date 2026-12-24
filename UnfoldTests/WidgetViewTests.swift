@@ -53,16 +53,30 @@ struct WidgetAnswerTests {
         #expect(provider.snapshot(isPreview: false).content == .signedOut)
     }
 
+    /// The next books' covers are small: their places are.
+    @Test func theNextBooksHaveTheirCovers() throws {
+        var book = book()
+        book.next = ["n1", "n2", "n3"].map { WidgetNext(id: $0, title: "Next \($0)", author: "Ben Example") }
+        try folder.write(.book(book))
+        for id in ["b1", "n1", "n3"] { try folder.writeCover(picture(480, 480), for: id) }
+        for entry in [provider.snapshot(isPreview: false), try #require(provider.timeline(from: .now).entries.first)] {
+            #expect(entry.cover != nil && Set(entry.nextCovers.keys) == ["n1", "n3"])
+            #expect(entry.nextCovers.values.allSatisfy { $0.width == 160 })
+        }
+    }
+
     /// The system ends a widget at 30 MB. A cover from an older Unfold, or a strange one, is no reason.
     @Test func aHugeCoverStaysSmallInMemory() throws {
-        try folder.write(.book(book(isPlaying: true)))
-        try folder.writeCover(picture(6000, 6000), for: "b1")
+        var book = book(isPlaying: true)
+        book.next = ["n1", "n2", "n3"].map { WidgetNext(id: $0, title: "Next", author: "") }
+        try folder.write(.book(book))
+        for id in ["b1", "n1", "n2", "n3"] { try folder.writeCover(picture(6000, 6000), for: id) }
         let before = Self.footprint()
         let timeline = provider.timeline(from: .now)
         let used = Self.footprint() - before
         print("WIDGETMEMORY \(used / 1024) KB for \(timeline.entries.count) entries")
         #expect(timeline.entries.count == 13)
-        #expect(timeline.entries.allSatisfy { ($0.cover?.image.width ?? 0) <= 480 && $0.cover != nil })
+        #expect(timeline.entries.allSatisfy { ($0.cover?.image.width ?? 0) <= 480 && $0.cover != nil && $0.nextCovers.count == 3 })
         #expect(used < 15_000_000)
     }
 
