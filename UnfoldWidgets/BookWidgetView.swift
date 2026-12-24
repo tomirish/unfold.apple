@@ -212,19 +212,20 @@ private struct LargeBook: View {
     }
 
     private func with(_ next: ArraySlice<WidgetNext>) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+        // One or two follow the book closely, and leave what is free below them.
+        let isShort = next.count < WidgetNext.most && next.count == self.next.count
+        return VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 14) {
                 CoverImage(cover: cover?.image).frame(width: 132)
                 words.frame(maxWidth: .infinity, minHeight: 132, alignment: .leading)
             }
             .fixedSize(horizontal: false, vertical: true)
-            Spacer(minLength: 10)
+            Spacer(minLength: 10).frame(maxHeight: isShort ? 20 : nil)
             Text("Up Next").font(.footnote.weight(.semibold)).foregroundStyle(.secondary).padding(.bottom, 6)
             VStack(alignment: .leading, spacing: 8) {
                 ForEach(next) { NextBook(book: $0, cover: nextCovers[$0.id]) }
             }
-            // The first of one or two stays where the first of three would be.
-            if next.count < WidgetNext.most, next.count == self.next.count { Spacer(minLength: 0) }
+            if isShort { Spacer(minLength: 0) }
         }
     }
 
@@ -259,7 +260,7 @@ private struct NextBook: View {
     let cover: CGImage?
 
     var body: some View {
-        if let url = WidgetLink.url(for: book.id) { Link(destination: url) { row } } else { row }
+        if let url = WidgetLink.url(for: book.id) { Link(destination: url) { row }.tint(.white) } else { row }
     }
 
     private var row: some View {
