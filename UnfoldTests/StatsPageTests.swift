@@ -39,10 +39,7 @@ struct StatsPageTests {
         }
     }
 
-    /// The page's picture, a point to a pixel, the finished books' covers it asked for, and two rows of
-    /// them: a folded iPhone Duo's buttons at the side leave the page less room.
-    private func page(days: Int, books: Int, width: CGFloat) async throws -> (picture: UIImage, covers: Int, twoRows: Int) {
-        let server = ListeningServer(days: days, books: books)
+    private func open(_ server: ListeningServer, width: CGFloat) async throws -> UIWindow {
         let folder = FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)")
         let app = AppModel(store: InMemorySecretStore(person()), transport: server, downloadStore: DownloadStore(root: folder)) { SilentEngine() }
         CoverStore.shared.empty()
@@ -56,16 +53,29 @@ struct StatsPageTests {
         host.traitOverrides.preferredContentSizeCategory = .large
         window.rootViewController = host
         window.isHidden = false
-        defer { window.isHidden = true }
-        try await Task.sleep(for: .seconds(2))
+        return window
+    }
+
+    /// A point to a pixel.
+    private func picture(_ window: UIWindow) -> UIImage {
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         // Taller than the screen: the layers are drawn, for a picture of the screen would be empty.
-        let picture = UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { window.layer.render(in: $0.cgContext) }
+        return UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { window.layer.render(in: $0.cgContext) }
+    }
+
+    /// The page's picture once it stands still, the finished books' covers it asked for, and two rows of
+    /// them: a folded iPhone Duo's buttons at the side leave the page less room.
+    private func page(days: Int, books: Int, width: CGFloat) async throws -> (picture: UIImage, covers: Int, twoRows: Int) {
+        let server = ListeningServer(days: days, books: books)
+        let window = try await open(server, width: width)
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .seconds(2.5))
+        let picture = picture(window)
         let pictures = FileManager.default.temporaryDirectory.appending(path: "Unfold pictures")
         try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
         try picture.pngData()?.write(to: pictures.appending(path: "stats-\(Int(width))-\(days)-days-\(books)-books.png"))
-        let margins: CGFloat = 64, sides = host.view.safeAreaInsets
+        let margins: CGFloat = 64, sides = window.rootViewController?.view.safeAreaInsets ?? .zero
         return (picture, server.covers, 2 * CoverWall.perRow(in: width - margins - sides.left - sides.right, atLeast: 68))
     }
 
@@ -106,6 +116,32 @@ struct StatsPageTests {
             // Before its first layout the page takes a phone's width: two rows of four.
             #expect(page.covers == min(books, max(8, page.twoRows)), "\(books) books, \(width) wide")
         }
+    }
+
+    /// Opened, the bars are a wave and then stand still; a pull to refresh plays it once more.
+    @Test func theBarsMoveWhenOpenedAndAfterARefreshOnly() async throws {
+        let window = try await open(ListeningServer(days: 340, books: 1), width: 390)
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .seconds(0.5))
+        let wave = picture(window).pngData()
+        try await Task.sleep(for: .seconds(2.5))
+        let days = picture(window).pngData()
+        #expect(wave != days)
+        try await Task.sleep(for: .seconds(1))
+        #expect(picture(window).pngData() == days)
+
+        func refresher(_ view: UIView) -> UIRefreshControl? {
+            (view as? UIScrollView)?.refreshControl ?? view.subviews.lazy.compactMap(refresher).first
+        }
+        try #require(refresher(window)).sendActions(for: .valueChanged)
+        var moved = false
+        for _ in 0..<12 {
+            try await Task.sleep(for: .seconds(0.1))
+            if picture(window).pngData() != days { moved = true }
+        }
+        #expect(moved)
+        try await Task.sleep(for: .seconds(3))
+        #expect(picture(window).pngData() == days)
     }
 
     @Test func aRowHasAsManyCoversAsFit() {

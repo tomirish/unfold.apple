@@ -7,13 +7,17 @@ import UnfoldKit
 struct StatsView: View {
     let client: ABSClient
     let library: LibraryModel
+    /// Whether its tab is the one shown: opened again, the bars play again.
+    let isOpen: Bool
     @State private var model: StatsModel
+    @State private var turn = SoundWaveTurn()
     @State private var isWide = false
     @Environment(\.dynamicTypeSize) private var type
 
-    init(client: ABSClient, library: LibraryModel, model: StatsModel? = nil) {
+    init(client: ABSClient, library: LibraryModel, model: StatsModel? = nil, isOpen: Bool = true) {
         self.client = client
         self.library = library
+        self.isOpen = isOpen
         _model = State(initialValue: model ?? StatsModel(api: client))
     }
 
@@ -53,7 +57,11 @@ struct StatsView: View {
         .navigationTitle("Listening")
         .inlineTitle()
         .task { await model.open() }
-        .refreshable { await model.load() }
+        .refreshable {
+            await model.load()
+            if model.error == nil { turn.play() }
+        }
+        .onChange(of: isOpen) { if isOpen { turn.play() } }
     }
 
     @ViewBuilder private func pieces(_ summary: ListeningSummary, reader: ScrollViewProxy) -> some View {
@@ -89,7 +97,7 @@ struct StatsView: View {
     }
 
     @ViewBuilder private func numbers(_ summary: ListeningSummary) -> some View {
-        AllTime(summary: summary)
+        AllTime(summary: summary, turn: turn)
         Tiles(tiles: [summary.todaySeconds.map { Tile(time: $0, name: "Today") },
                       summary.week.map { Tile(time: $0, name: "This Week") },
                       summary.month.map { Tile(time: $0, name: "This Month") }].compactMap { $0 })
@@ -121,6 +129,7 @@ func count(_ number: Int, _ thing: String) -> String { number == 1 ? "1 \(thing)
 /// The total, and a bar for each of the last 30 days.
 private struct AllTime: View {
     let summary: ListeningSummary
+    let turn: SoundWaveTurn
 
     var body: some View {
         if summary.total != nil || !summary.recentDays.isEmpty {
@@ -138,7 +147,7 @@ private struct AllTime: View {
                         .accessibilityLabel("All time, \(DurationText.spoken(total))"
                             + (summary.since.map { ", since \($0.longText(near: summary.today))" } ?? ""))
                     }
-                    if !summary.recentDays.isEmpty { DayBars(summary: summary) }
+                    if !summary.recentDays.isEmpty { DayBars(summary: summary, turn: turn) }
                 }
             }
         }
@@ -166,36 +175,54 @@ struct BigTime: View {
     private func unit(_ name: String) -> Text { Text(name).font(.title2.weight(.semibold)).foregroundStyle(.secondary) }
 }
 
+/// They start as a sound wave, the one of the app's icon, and settle into the days.
 private struct DayBars: View {
     let summary: ListeningSummary
+    let turn: SoundWaveTurn
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         let most = max(summary.busiest?.seconds ?? 0, 1)
         VStack(spacing: 6) {
-            Chart(summary.recentDays) { day in
-                BarMark(x: .value("Day", day.day.key), y: .value("Time", max(day.seconds, most / 60)),
-                        width: .ratio(summary.isNew ? 0.8 : 0.7))
-                    .foregroundStyle(day.seconds > 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
-                    .clipShape(RoundedRectangle(cornerRadius: summary.isNew ? 4 : 2))
-                    .accessibilityLabel(day.day.fullText)
-                    .accessibilityValue(day.seconds > 0 ? DurationText.spoken(day.seconds) : "no listening")
+            TimelineView(.animation(paused: turn.isStill || reduceMotion)) { moment in
+                chart(at: turn.isStill || reduceMotion ? SoundWave.length : turn.time(at: moment.date), most: most)
             }
-            .chartYAxis(.hidden)
-            .chartYScale(domain: 0...most)
-            .chartXAxis {
-                if summary.isNew {
-                    AxisMarks { value in
-                        AxisValueLabel(value.as(String.self).flatMap(CalendarDay.init(key:))?.weekdayText ?? "", centered: true)
-                    }
-                }
-            }
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            .frame(height: 110)
-            .accessibilityLabel(spoken)
+            .task(id: turn.number) { await turn.run(moves: !reduceMotion) }
             if !summary.isNew { caption.font(.caption).foregroundStyle(.secondary).accessibilityHidden(true) }
         }
     }
+
+    private func chart(at time: TimeInterval, most: Double) -> some View {
+        let days = summary.recentDays
+        let wave = SoundWave(heights: days.map { max($0.seconds, most / 60) / most })
+        return Chart(Array(days.enumerated()), id: \.element.id) { index, day in
+            let bar = wave.bar(index, at: time)
+            let corner: Double = summary.isNew ? 4 : 2
+            BarMark(x: .value("Day", day.day.key), yStart: .value("Time", bar.bottom), yEnd: .value("Time", bar.top),
+                    width: .ratio(summary.isNew ? 0.8 : 0.7))
+                // A day without listening is one of the wave until it is as low as it gets.
+                .foregroundStyle(day.seconds > 0 || bar.wave > 0.02 ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
+                .clipShape(RoundedRectangle(cornerRadius: corner + (Self.round - corner) * bar.wave))
+                .accessibilityLabel(day.day.fullText)
+                .accessibilityValue(day.seconds > 0 ? DurationText.spoken(day.seconds) : "no listening")
+        }
+        .chartYAxis(.hidden)
+        .chartYScale(domain: 0...1)
+        .chartXAxis {
+            if summary.isNew {
+                AxisMarks { value in
+                    AxisValueLabel(value.as(String.self).flatMap(CalendarDay.init(key:))?.weekdayText ?? "", centered: true)
+                }
+            }
+        }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+        .frame(height: 110)
+        .accessibilityLabel(spoken)
+    }
+
+    /// More than half of any bar's width: its ends are round.
+    private static let round: Double = 24
 
     private var most: String? {
         summary.busiest.map { "Most: \(DurationText.length($0.seconds)), \($0.day.shortText(near: summary.today))" }
