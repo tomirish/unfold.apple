@@ -66,6 +66,8 @@ struct ListInPlace: View {
                     .font(.headline)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityFocused($isTitleFocused)
+                    // Before the button, which is higher.
+                    .accessibilitySortPriority(1)
                 Spacer()
                 Button(action: close) {
                     Image(systemName: "xmark")
@@ -144,6 +146,7 @@ struct TimedRow<Title: View>: View {
 
 struct ChaptersPanel: View {
     let player: Player
+    @Environment(\.accent) private var accent
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -154,7 +157,7 @@ struct ChaptersPanel: View {
                     } label: {
                         HStack {
                             if index == player.chapterIndex {
-                                Image(systemName: "speaker.wave.2.fill").foregroundStyle(.tint).accessibilityLabel("Playing")
+                                Image(systemName: "speaker.wave.2.fill").foregroundStyle(accent).accessibilityLabel("Playing")
                             }
                             TimedRow(seconds: chapter.duration) {
                                 Text(chapter.title)
@@ -164,6 +167,7 @@ struct ChaptersPanel: View {
                         }
                     }
                     .rowButton()
+                    .tint(.primary)
                     .id(chapter.id)
                 }
             }
@@ -210,6 +214,7 @@ struct BookmarksPanel: View {
                         TimedRow(seconds: mark.time) { Text(mark.title) }
                     }
                     .rowButton()
+                    .tint(.primary)
                     .swipeActions {
                         Button("Delete", role: .destructive) { Task { await bookmarks.delete(mark) } }
                         Button("Rename") {

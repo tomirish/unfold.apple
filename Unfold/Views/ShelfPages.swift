@@ -277,6 +277,7 @@ private struct BooksHeading: View {
                 Text(reason).font(.footnote).foregroundStyle(.secondary)
             }
         }
+        .accessibilityElement(children: .contain)
         .alert("Couldn't Download All", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK") {}
         } message: {
@@ -284,8 +285,10 @@ private struct BooksHeading: View {
         }
     }
 
-    /// As high as the button, so VoiceOver comes to it first.
-    private var title: some View { Text("Books").font(.title3.bold()).frame(minHeight: 44).accessibilityAddTraits(.isHeader) }
+    /// As high as the button, so nothing moves when that goes. VoiceOver comes to the title first.
+    private var title: some View {
+        Text("Books").font(.title3.bold()).frame(minHeight: 44).accessibilityAddTraits(.isHeader).accessibilitySortPriority(1)
+    }
 
     @ViewBuilder private func button(_ rest: [BookSummary]) -> some View {
         if !rest.isEmpty {
