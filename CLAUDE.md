@@ -73,7 +73,8 @@ CarPlay Audio on.
 - What the Lock Screen and the car show is made in one place, `NowPlayingCard`.
 - The colors to pick from are one table, `AppColor.shades` in `UnfoldKit`. After changing one run
   `scripts/make_icons.py`; the default's are in `AccentColor` too (tests compare both). In a view use
-  `.tint`, or `\.accent` where a `Color` is needed: `Color.accentColor` never follows the pick.
+  `.tint`, or `\.accent` where a `Color` is needed: `Color.accentColor` never follows the pick. With no color
+  picked `.tint` is the window's, in the window's mode: a part with a `colorScheme` of its own sets `.tint` itself.
 - The player's slider covers the chapter, and the thin line above it the whole book
   (`Player.chapterSpan`, `Player.slide`). Far moves go through the chapter list.
 - iOS leaves the keyboard out of screenshots while a password field has the focus: a Sign In picture
@@ -95,9 +96,9 @@ CarPlay Audio on.
   (macOS 27 too), `test.yml`'s `DEVELOPER_DIR`, and drop this line (decided 2026-12-21).
 - **Home is titled Home and the Library tab with the library's name, not a greeting.** Apple's
   library apps title a screen with what it shows, and the name doubles as the library switcher.
-- **The accent has two appearances:** deep blue `#0E779D` in light mode, coral `#FF8A5C` in dark, with
-  `OnAccent` (white, or near black `#121213` on coral) for text on a filled button, because white on
-  coral fails contrast (light mode blue since 2026-12-23; the iOS style guide has it too). That is the
+- **The accent has two appearances:** deep blue `#0E779D` in light mode, orange `#FF6D10` in dark, with
+  `OnAccent` (white, or near black `#121213` on orange) for text on a filled button, because white on
+  orange fails contrast (light mode blue since 2026-12-23; the iOS style guide has it too). That is the
   default: the listener can pick another on iPhone and iPad.
 - **The 30 bars on Stats start as a sound wave:** the one of the app's icon, so the page is Unfold's own.
   Only the bars move, once per opening or refresh, never with Reduce Motion (`SoundWave` in UnfoldKit).

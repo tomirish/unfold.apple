@@ -1,9 +1,9 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
 <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d1d1f"/><stop offset="1" stop-color="#050505"/></linearGradient>
-<radialGradient id="gl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff6b3d" stop-opacity="0.24"/><stop offset="1" stop-color="#ff6b3d" stop-opacity="0"/></radialGradient>
+<radialGradient id="gl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff6d10" stop-opacity="0.24"/><stop offset="1" stop-color="#ff6d10" stop-opacity="0"/></radialGradient>
 <linearGradient id="pl" gradientUnits="userSpaceOnUse" x1="228" y1="0" x2="516" y2="0"><stop offset="0" stop-color="#46464a"/><stop offset="1" stop-color="#38383b"/></linearGradient>
 <linearGradient id="pr" gradientUnits="userSpaceOnUse" x1="508" y1="0" x2="796" y2="0"><stop offset="0" stop-color="#2c2c2f"/><stop offset="1" stop-color="#3b3b3f"/></linearGradient>
-<linearGradient id="wv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9152"/><stop offset="1" stop-color="#ff5233"/></linearGradient>
+<linearGradient id="wv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff8a3a"/><stop offset="1" stop-color="#ff5500"/></linearGradient>
 <radialGradient id="sh" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity="0.6"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
 </defs>
 <rect width="1024" height="1024" fill="url(#bg)"/>

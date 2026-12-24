@@ -4,7 +4,7 @@ import SwiftUI
 
 /// A color as three whole numbers, the way a hex color is written.
 public struct RGB: Codable, Equatable, Hashable, Sendable {
-    /// Red, green and blue, as in 0xFF8A5C.
+    /// Red, green and blue, as in 0xFF6D10.
     let value: UInt32
 
     init(_ value: UInt32) { self.value = value & 0xFFFFFF }
@@ -94,8 +94,8 @@ public enum AppColor: String, CaseIterable, Sendable {
     /// the asset catalog too, as the accent. Nil for the listener's own.
     public var shades: Shades? {
         switch self {
-        case .unfold: Shades(dark: 0xFF8A5C, light: 0x0E779D)
-        case .orange: Shades(dark: 0xFF8A5C, light: 0xB5431A)
+        case .unfold: Shades(dark: 0xFF6D10, light: 0x0E779D)
+        case .orange: Shades(dark: 0xFF6D10, light: 0xB5431A)
         case .blue: Shades(dark: 0x77CCEA, light: 0x0E779D)
         case .green: Shades(dark: 0x7DDB9C, light: 0x1A7A41)
         case .yellow: Shades(dark: 0xFFD166, light: 0x845C00)
@@ -128,7 +128,7 @@ public final class AppearanceSettings {
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         color = defaults.string(forKey: Self.colorKey).flatMap(AppColor.init) ?? .unfold
-        own = (defaults.object(forKey: Self.ownKey) as? Int).flatMap(UInt32.init(exactly:)).map(RGB.init) ?? RGB(0xFF8A5C)
+        own = (defaults.object(forKey: Self.ownKey) as? Int).flatMap(UInt32.init(exactly:)).map(RGB.init) ?? RGB(0xFF6D10)
     }
 
     /// Any color at all, for Your Own.
