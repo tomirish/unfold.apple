@@ -20,6 +20,8 @@ struct NowPlayingView: View {
     @Environment(\.downloadStore) private var store
     @Environment(\.displayScale) private var scale
     @Environment(\.colorScheme) private var systemLook
+    @Environment(\.dynamicTypeSize) private var textSize
+    @Environment(\.accent) private var accent
     @State private var panel: PlayerPanel?
     @State private var bookmarks: BookmarksModel?
     @State private var tint = CoverStore.unknownTint
@@ -90,7 +92,10 @@ struct NowPlayingView: View {
                 LinearGradient(colors: [tint, tint.mix(with: .black, by: 0.55)], startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea()
             }
+            .overlay(alignment: .topLeading) { if !hasRoomInBar { NightNotice(player: player, isInBar: false) } }
             .environment(\.colorScheme, .dark)
+            // With no color picked the buttons take the window's, and that is the one for the system's look.
+            .tint(accent)
             .environment(\.closePlayer) { dismiss() }
             .onChange(of: player.finished != nil) { panel = nil }
             .task(id: player.session?.libraryItemId) {
@@ -107,7 +112,7 @@ struct NowPlayingView: View {
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Close", systemImage: "chevron.down") { dismiss() }
                 }
-                ToolbarItem(placement: .principal) { NightNotice(player: player) }
+                if hasRoomInBar { ToolbarItem(placement: .principal) { NightNotice(player: player) } }
                 // Beside the player an open panel reaches up to where this would lie on it.
                 if player.session != nil, panel == nil {
                     ToolbarItem(placement: .topBarTrailing) { RoutePicker(tint: .primary).frame(width: 36, height: 36) }
@@ -124,6 +129,9 @@ struct NowPlayingView: View {
             .toolbarBackground(.hidden, for: .navigationBar)
         }
     }
+
+    /// Whether the night timer's notice fits between the buttons of the bar, on the smallest phone.
+    private var hasRoomInBar: Bool { textSize <= .xLarge }
 
     /// The cover on the left and the controls on the right, which scroll when they don't fit.
     @ViewBuilder private func sideBySide(in space: CGSize) -> some View {
