@@ -68,15 +68,14 @@ private struct ShelfPage: View {
     let shelf: Shelf
     let tools: LibraryTools
     let openPlayer: () -> Void
-    /// Of a series' strip.
-    @State private var place = StripPlace()
+    @Environment(Navigation.self) private var navigation
 
     var body: some View {
         let isOfOne = shelf.authorLines.count < 2
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if shelf.kind == .series {
-                    SeriesHead(shelf: shelf, tools: tools, place: place, openPlayer: openPlayer)
+                    SeriesHead(shelf: shelf, tools: tools, place: navigation.strip(of: shelf.id), openPlayer: openPlayer)
                 } else {
                     PageHead(name: shelf.name, detail: detail) { ShelfPicture(shelf: shelf, client: tools.client, size: $0) } action: {}
                 }
@@ -217,19 +216,21 @@ private struct SeriesProgress: View {
                     let entry = shelf.entries[open], name = entry.book.title
                     let title = entry.number.map { "Book \($0) · \(name)" } ?? name
                     let state = library.progress[entry.id]?.isFinished == true ? "Finished" : library.leftText(for: entry.book)
-                    // One below the other where the times are.
+                    // One below the other where the times are, the title whole where there is room.
                     ViewThatFits(in: .vertical) {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(title)
-                            Text(state)
+                        ForEach([nil, 1], id: \.self) { lines in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(title).lineLimit(lines)
+                                Text(state).lineLimit(1)
+                            }
                         }
                         HStack(spacing: 12) {
                             Text(title)
                             Spacer(minLength: 0)
                             Text(state).layoutPriority(1)
                         }
+                        .lineLimit(1)
                     }
-                    .lineLimit(1)
                 }
             }
     }
@@ -250,7 +251,7 @@ private struct SeriesProgress: View {
 }
 
 /// A finger along a line, or a tap on it. Up and down still scroll the page, which a SwiftUI drag would stop.
-private struct AlongTheLine: UIViewRepresentable {
+struct AlongTheLine: UIViewRepresentable {
     let moved: (CGFloat) -> Void
     let ended: (CGFloat) -> Void
 

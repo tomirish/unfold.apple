@@ -4,13 +4,6 @@ import UIKit
 @testable import Unfold
 @testable import UnfoldKit
 
-/// Waits until something is so, for ten seconds at most.
-@MainActor private func becomes(_ isSo: () -> Bool) async throws -> Bool {
-    let end = ContinuousClock.now + .seconds(10)
-    while !isSo(), ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(20)) }
-    return isSo()
-}
-
 /// The strips on a screen, told by the colors of its covers: each is of one color of its own.
 @MainActor
 @Suite(.serialized)
@@ -35,6 +28,13 @@ struct FoldedStripViewTests {
     private nonisolated static let colors: [String: UIColor] = ["r": .init(red: 1, green: 0, blue: 0, alpha: 1), "g": .init(red: 0, green: 1, blue: 0, alpha: 1), "b": .init(red: 0, green: 0, blue: 1, alpha: 1)]
     private let server = CoverServer()
 
+    @Observable final class Page { var width: CGFloat = 402 }
+    private struct Resized: View {
+        let page: Page
+        let strip: (CGFloat) -> AnyView
+        var body: some View { strip(page.width).frame(maxWidth: .infinity, alignment: .leading) }
+    }
+
     private var client: ABSClient {
         ABSClient(server: person().server, keeper: TokenKeeper(store: InMemorySecretStore(person()), transport: server), transport: server)
     }
@@ -54,6 +54,8 @@ struct FoldedStripViewTests {
         CoverStore.shared.empty()
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene), host = UIHostingController(rootView: page)
+        // Without the room a Duo keeps free at its side.
+        host.safeAreaRegions = []
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 300)
         window.overrideUserInterfaceStyle = .light
         window.rootViewController = host
@@ -123,10 +125,10 @@ struct FoldedStripViewTests {
         #expect(place.open == 3)
         place.go(to: 3.5, glides: false)
         // Half way both are half open: 111 points each.
-        #expect(await shows(1, window, x: 58))
-        #expect(await shows(1, window, x: 158))
-        #expect(await shows(2, window, x: 168))
-        #expect(await shows(2, window, x: 268))
+        #expect(await shows(1, window, x: 20))
+        #expect(await shows(1, window, x: 122))
+        #expect(await shows(2, window, x: 132))
+        #expect(await shows(2, window, x: 233))
     }
 
     @Test func itFollowsTheNextBookUntilItWasMoved() async throws {
@@ -150,6 +152,22 @@ struct FoldedStripViewTests {
         host.rootView = strip(ids, next: 6, place: place, width: 700)
         #expect(try await becomes { abs(scroll.contentOffset.x - (21.0 * 110 + 220 - 668) * 9 / 21) < 0.5 })
         #expect(place.open == 9)
+    }
+
+    /// Beside a list that is put away the page grows in an animation, and at the last book the old strip has
+    /// no room for the new place. The animation may leave it a point short, of the 89 from book to book.
+    @Test(arguments: [20, 21], [false, true]) func aBookNearTheEndStaysOpenInAPageOfAnotherSize(book: Int, animated: Bool) async throws {
+        let ids = reds(22, but: [:]), page = Page(), place = StripPlace()
+        let (window, _) = try show(AnyView(Resized(page: page) { width in strip(ids, next: book, place: place, width: width) }))
+        defer { window.isHidden = true }
+        window.frame.size.width = 700
+        let scroll = try scroll(window)
+        for width in [700.0, 402, 560, 402, 700] as [CGFloat] {
+            withAnimation(animated ? .smooth : nil) { page.width = width }
+            let there = SlidingStrip(count: 22, width: width - 32).offset(at: CGFloat(book))
+            #expect(try await becomes { abs(scroll.bounds.width - width) < 0.5 && abs(scroll.contentOffset.x - there) < 2 },
+                    "\(width): \(scroll.contentOffset.x) of \(there)")
+        }
     }
 
     @Test func aSeriesThatFitsStaysWhereItIsAndUnfoldsInPlace() async throws {

@@ -1,8 +1,8 @@
 import SwiftUI
 import UnfoldKit
 
-/// Which book of a series lies open in the strip above its books. The page holds it, so that it is still
-/// there when the page has another size or comes back into view. Only small views read it.
+/// Which book of a series lies open in the strip above its books. `Navigation` holds it: the page is
+/// made anew when a Duo is folded or opened. Only small views read it.
 @MainActor
 @Observable
 final class StripPlace {
@@ -125,8 +125,11 @@ struct SlidingStripView: View {
         }
         // Until it was touched it follows the book the button plays.
         .onChange(of: next) { if place.open == nil { go(to: CGFloat(next), glides: false) } }
-        // The page has another size, or the series another book: the same one stays open.
-        .onChange(of: strip) { go(to: CGFloat(open), glides: false) }
+        // The page has another size, or the series another book: the same one stays open. Only when the
+        // scroll view has the size too, or the strip stops where the old one ended.
+        .onScrollGeometryChange(for: CGSize.self, of: { CGSize(width: $0.contentSize.width, height: $0.containerSize.width) }) { _, _ in
+            go(to: CGFloat(open), glides: false)
+        }
     }
 
     private func go(to book: CGFloat, glides: Bool) {
