@@ -103,7 +103,8 @@ struct StatsPageTests {
     @Test func onlyTwoRowsOfFinishedBooksUntilAskedForMore() async throws {
         for (books, width) in [(90, 900.0), (90, 390), (7, 390)] {
             let page = try await page(days: 340, books: books, width: width)
-            #expect(page.covers == min(books, page.twoRows), "\(books) books, \(width) wide")
+            // Before its first layout the page takes a phone's width: two rows of four.
+            #expect(page.covers == min(books, max(8, page.twoRows)), "\(books) books, \(width) wide")
         }
     }
 
