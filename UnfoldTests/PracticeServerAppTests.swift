@@ -57,6 +57,28 @@ struct PracticeServerAppTests {
         await world.app.signOut()
     }
 
+    /// The 40-hour book, held a third of the way and let go on: every byte is there in the end.
+    @Test func aLongDownloadIsHeldAndGoesOn() async throws {
+        let world = try await world("The Long Night Almanac", at: 0)
+        let downloads = world.app.downloads, id = world.ids["The Long Night Almanac"]!
+        func fraction() -> Double { if case .downloading(let part) = downloads.state(of: id) { part } else { -1 } }
+        let book = try await world.client.book(id)
+        await downloads.download(book, client: world.client)
+        #expect(await becomesTrue(within: 60) { fraction() > 0.05 })
+        await downloads.pause(id)
+        try await Task.sleep(for: .seconds(1))
+        let held = fraction()
+        #expect(downloads.isPaused(id) && held > 0 && held < 1, "\(held)")
+        try await Task.sleep(for: .seconds(3))
+        #expect(fraction() == held)
+        await downloads.goOn(id)
+        #expect(await becomesTrue(within: 120) { downloads.isDownloaded(id) })
+        let kept = try #require(world.app.downloadStore.book(id))
+        #expect(world.app.downloadStore.size(of: kept) == 444_192_486)
+        downloads.delete(id)
+        await world.app.signOut()
+    }
+
     /// The server has lost the second of its three files. AVFoundation finds that out in the middle of
     /// playing: the place must be the end of the first file, and no further.
     @Test func whereAFileIsGoneTheBookStopsAndSaysSo() async throws {
