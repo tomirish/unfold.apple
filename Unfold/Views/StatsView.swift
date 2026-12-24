@@ -537,16 +537,15 @@ private struct YearInReview: View {
                     }
                     .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                     if isLong {
-                        Button {
-                            showsAll.toggle()
-                            // The page got shorter than where it was scrolled to: back to the review, not past the end.
-                            if !showsAll { reader.scrollTo(Self.top, anchor: .top) }
-                        } label: {
+                        Button { showsAll.toggle() } label: {
                             Text(showsAll ? "Show Less" : "Show All \(finished.count)")
                                 .frame(maxWidth: .infinity, minHeight: 44)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.borderless)
+                        // Shorter than where it was scrolled to: back to the review, not past the end. Only once
+                        // it is shorter: a jump in the same step has no effect.
+                        .onChange(of: showsAll) { if !showsAll { reader.scrollTo(Self.top, anchor: .top) } }
                     }
                 }
             }
