@@ -58,7 +58,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 - Home Screen, small and medium: the book you're on, time left at its speed, and Play or
   Pause without opening Unfold. The card takes the cover's colour.
-- The large one has the next three books of Up Next below. A tap on one shows it in Unfold.
+- The large one has the next three books of Up Next below, or as many as fit. A tap on one shows it in Unfold.
 - Lock Screen: how much of the book was heard, and the title with time left. StandBy too.
 - The app leaves the widgets one small file and up to four covers in an App Group. They never sign in or
   use the network, and Sign Out empties the file.
