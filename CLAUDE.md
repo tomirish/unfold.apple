@@ -57,6 +57,9 @@ CarPlay Audio on.
   (v3.0.0). `OfflinePlayback.unfinish` holds the place and sends it after the mark.
 - `Player.move(to:because:)` is the one way the place moves other than by playing on: the history and
   the sleep timer hang on it.
+- The sleep timer at night (`NightHours`, `Player.startSleepAtNight`): `setSleep(.off)` is the listener turning
+  it off, which holds until the next From; anything else that ends a timer sets `sleep = .off`. CarPlay
+  is known by its screen or its sound (`AppModel.carSigns`), and no timer starts by itself there.
 - Time listened is wall time spent playing, not distance moved: a skip adds nothing.
 - Nothing in `MainView` or the pages may read `player.elapsed` or `CurrentBook`: each second would draw
   all the tabs again. `TabsTests` counts it (`Redraws`). `LeftText` is a view of its own for that.

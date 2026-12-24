@@ -25,6 +25,11 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - A sleep timer (5 to 60 minutes, or the end of the chapter) that counts only while playing. The last
   30 seconds get softer. A shake in the last two minutes, also with the phone locked, brings the sound
   back and adds five minutes. The next Play goes back 30 seconds.
+- At Night, under Sleep Timer on Profile (off at first): the timer starts by itself when a book plays
+  between two times, 10 PM and 6 AM at first. It stops the book after 5 to 60 minutes or with the chapter. The
+  player says so for eight seconds. Turned off, it stays off until the next night. A timer you set is never
+  replaced. It does not start with CarPlay; a car with only Bluetooth looks like a speaker, and there it
+  does. On iPhone and iPad.
 - Bookmarks: add at the current place, rename, delete, jump.
 - Library filter (in progress, not started, finished) and sort (title, author, recently added).
 - The Library by book, series, author, narrator and list, each as a list or as covers; one search over all of it.

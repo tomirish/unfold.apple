@@ -1,3 +1,4 @@
+import AVFoundation
 import Foundation
 import Network
 import Observation
@@ -37,6 +38,9 @@ final class AppModel {
     var problem: String?
     /// Signing out has begun: nothing of the account is shown outside the app from here on.
     private(set) var isSigningOut = false
+    /// What says that CarPlay is connected: Unfold on the car's screen, or the sound going there.
+    enum CarSign { case screen, sound }
+    @ObservationIgnored var carSigns: Set<CarSign> = [] { didSet { player?.isInCar = !carSigns.isEmpty } }
     let signIn: SignInModel
     let downloadStore: DownloadStore
     let downloads: DownloadsModel
@@ -82,8 +86,24 @@ final class AppModel {
                 if isLocked { await start() }
             }
         }
+        // The car's screen says nothing while Unfold is not on it.
+        Task { [weak self] in
+            let changes = NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification).map { _ in }
+            self?.lookForCar()
+            for await _ in changes { self?.lookForCar() }
+        }
         #endif
     }
+
+    #if os(iOS)
+    private func lookForCar() {
+        if AVAudioSession.sharedInstance().currentRoute.outputs.contains(where: { $0.portType == .carAudio }) {
+            carSigns.insert(.sound)
+        } else {
+            carSigns.remove(.sound)
+        }
+    }
+    #endif
 
     /// Opens the saved account. Every window and the car call this; it runs once, and they all wait
     /// for the same run, so a second window never replaces the player. While the device is locked
@@ -232,6 +252,7 @@ final class AppModel {
         ahead.ahead = .off
         #endif
         player.background = BackgroundTask()
+        player.isInCar = !carSigns.isEmpty
         player.playOn(with: upNext, downloads: ahead, library: library)
         library.onLoad = { [weak self, weak browse] in
             Task { await self?.keepUp() }
