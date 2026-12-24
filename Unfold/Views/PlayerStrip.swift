@@ -121,7 +121,8 @@ struct StripButtonStyle: ButtonStyle {
         configuration.label
             .labelStyle(StripLabel(isRow: isRow))
             .foregroundStyle(isOn ? accent : .primary)
-            .padding(.horizontal, isRow ? 20 : 3)
+            // As little as this: "Bookmarks" fills a fifth of the smallest iPhone.
+            .padding(.horizontal, isRow ? 20 : 1)
             .padding(.vertical, 6)
             .frame(minWidth: 44, maxWidth: .infinity, minHeight: isRow ? 44 : height, maxHeight: .infinity)
             .background { fold }
