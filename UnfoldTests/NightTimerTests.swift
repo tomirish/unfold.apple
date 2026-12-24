@@ -67,7 +67,7 @@ struct NightTimerTests {
         defer { window.isHidden = true }
         let before = try words(on: window)
         #expect(before.localizedCaseInsensitiveContains("At Night") && before.contains("Start by Itself") && before.contains("Not with CarPlay")
-            && before.contains("only Bluetooth"), "\(before)")
+            && before.contains("Bluetooth looks like a speaker"), "\(before)")
         #expect(!before.contains("Until") && !before.contains("Stop After"), "\(before)")
         let toggle = try #require(subviews(UISwitch.self, in: window).first)
         #expect(!toggle.isOn)
@@ -169,6 +169,24 @@ struct NightTimerTests {
             // The letters are bright. The ground is ten times as large.
             #expect(bright > 100 && bright < 3000, "\(bright)")
         }
+    }
+
+    /// Play is pressed in the player: the timer starts under a notice that had nothing to say until then.
+    @Test(arguments: [true, false]) func aPlayerThatWasOpenSaysSoToo(isDark: Bool) async throws {
+        let (player, client) = await playing()
+        player.setSleep(.off)
+        settings.isNightOn = false
+        settings.turnedOffAt = nil
+        await player.pause()
+        await player.resume()
+        await player.pause()
+        let window = try await show(nowPlaying(player, client), isDark: isDark)
+        defer { window.isHidden = true }
+        #expect(player.nightStart == nil && player.sleep == .off)
+        settings.isNightOn = true
+        await player.resume()
+        let seen = try await words(on: window, with: ["30 minutes, it's after 10", "Turn Off"])
+        #expect(seen.contains("30 minutes, it's after 10") && seen.contains("Turn Off"), "\(seen)")
     }
 
     @Test func turnOffHoldsForTheNight() async throws {
