@@ -2,7 +2,7 @@ import SwiftUI
 import UnfoldKit
 
 /// What plays after this book: the listener's picks, which can be moved and taken off, then the rest of
-/// the series. Its settings are below, since they decide what is in the list.
+/// the series. Its setting is below, since it decides what is in the list.
 struct UpNextPanel: View {
     let player: Player
     let upNext: UpNextModel
@@ -21,10 +21,14 @@ struct UpNextPanel: View {
             if !upNext.fromSeries.isEmpty { series }
             if upNext.books.isEmpty { nothing }
             Section {
-                UpNextSettingsRows(upNext: upNext, ahead: ahead)
+                UpNextSettingsRows(upNext: upNext)
             } header: {
                 Text("Settings")
             }
+            #if os(macOS)
+            // The Mac has no Downloads page to have them.
+            Section("Downloads") { DownloadSettingsRows(ahead: ahead) }
+            #endif
         }
         #if os(iOS)
         .refreshable { await upNext.refresh() }
@@ -129,16 +133,23 @@ struct DownloadMark: View {
     }
 }
 
-/// The choices behind Up Next, the same on its own screen, in Downloads and on Profile.
+/// What decides which book plays next, the same on its own screen and on Profile.
 struct UpNextSettingsRows: View {
     @Bindable var upNext: UpNextModel
-    @Bindable var ahead: AheadDownloads
 
     var body: some View {
         Toggle(isOn: $upNext.continuesSeries) {
             Text("Continue the Series")
             Text("After your own picks. At the end of a book the next one starts by itself, unless the sleep timer is set to the end of a chapter.")
         }
+    }
+}
+
+/// What decides which books are kept on this device.
+struct DownloadSettingsRows: View {
+    @Bindable var ahead: AheadDownloads
+
+    var body: some View {
         Picker(selection: $ahead.ahead) {
             ForEach(DownloadsAhead.allCases, id: \.self) { Text($0.title).tag($0) }
         } label: {

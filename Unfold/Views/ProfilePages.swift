@@ -20,7 +20,7 @@ struct ProfilePageView: View {
         case .playback: PlaybackPage(settings: app.playback)
         case .sleep: PlainRows { SleepSettingsRows() }
         case .upNext:
-            if let upNext = app.upNext, let ahead = app.ahead { PlainRows { UpNextSettingsRows(upNext: upNext, ahead: ahead) } }
+            if let upNext = app.upNext { PlainRows { UpNextSettingsRows(upNext: upNext) } }
         case .account: AccountPage()
         case .users: UsersView(model: UsersModel(api: client, myID: app.credentials?.userID ?? "")).listStyle(.plain)
         case .help: HelpPage()

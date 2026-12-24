@@ -111,11 +111,11 @@ struct ProfileTests {
         let shown = try await show(await start())
         defer { shown.window.isHidden = true }
         let summary = try #require(shown.app.stats?.summary)
-        #expect(summary.yearInFigures.map(\.name) == ["Books This Year", "Listened This Year", "In a Row"]
+        #expect(summary.yearInFigures.map(\.name) == ["Books This Year", "This Year", "In a Row"]
             || summary.year.year != summary.today.year)
         #expect(summary.yearInFigures.map(\.value) == ["\(summary.finished?.count ?? -1)", "\(Int(summary.year.seconds / 3600)) h", "3 days"])
         let seen = try words(on: shown)
-        for word in ["demo", "books.example.com", "Listened", "3 days", "In a Row", "Downloads", "Bookmarks", "Recent Listening", "Playback",
+        for word in ["demo", "books.example.com", "Books", "3 days", "In a Row", "Downloads", "Bookmarks", "Recent Listening", "Playback",
                      "Sleep Timer", "Up Next", "Account", "Help and About"] {
             #expect(seen.contains(word), "\(word) in \(seen)")
         }
@@ -140,7 +140,7 @@ struct ProfileTests {
     @Test func inJanuaryTheFiguresSayWhichYear() throws {
         let stats = try JSONDecoder().decode(ListeningStats.self, from: Data(#"{"totalTime":7200,"today":0,"days":{"2026-12-30":7200}}"#.utf8))
         let summary = ListeningSummary(stats: stats, finished: nil, now: Date(timeIntervalSince1970: 1_798_900_000), timeZone: .gmt, firstWeekday: 1)
-        #expect(summary.yearInFigures.map(\.name) == ["Listened in 2026", "In a Row"])
+        #expect(summary.yearInFigures.map(\.name) == ["In 2026", "In a Row"])
         let none = try JSONDecoder().decode(ListeningStats.self, from: Data(#"{"totalTime":0,"today":0,"days":{}}"#.utf8))
         #expect(ListeningSummary(stats: none, finished: [], now: Date(), timeZone: .gmt, firstWeekday: 1).yearInFigures.isEmpty)
     }
@@ -208,28 +208,32 @@ struct ProfileTests {
         #expect(!settings.isShakeOn)
     }
 
-    @Test func everySettingOfUpNextIsThereAndWorks() async throws {
+    @Test func theSettingsOfUpNextAndOfDownloadsAreThereAndWork() async throws {
         let app = await start()
         let upNext = try #require(app.upNext), ahead = try #require(app.ahead)
         let before = (upNext.continuesSeries, ahead.ahead, ahead.usesMobileData, ahead.removesFinished)
         defer { (upNext.continuesSeries, ahead.ahead, ahead.usesMobileData, ahead.removesFinished) = before }
         (upNext.continuesSeries, ahead.ahead, ahead.usesMobileData, ahead.removesFinished) = (true, .three, false, true)
-        let shown = try await show(app, page: .upNext)
-        defer { shown.window.isHidden = true }
-        let seen = try words(on: shown)
-        for word in ["Continue the Series", "end of a chapter", "Download Ahead", "Next 3", "5 GB", "Use Mobile Data", "Remove When Finished", "finished on this device"] {
-            #expect(seen.contains(word), "\(word) in \(seen)")
+        // Each in one place: what plays next, and what is kept on this device.
+        let ofUpNext = ["Continue the Series", "end of a chapter"]
+        let ofDownloads = ["Download Ahead", "Next 3", "5 GB", "Use Mobile Data", "Remove When Finished", "finished on this device"]
+        for (page, here, elsewhere, count) in [(ProfilePage.upNext, ofUpNext, ofDownloads, 1), (.downloads, ofDownloads, ofUpNext, 2)] {
+            let shown = try await show(app, page: page)
+            defer { shown.window.isHidden = true }
+            let seen = try words(on: shown)
+            for word in here { #expect(seen.contains(word), "\(page): \(word) in \(seen)") }
+            for word in elsewhere { #expect(!seen.contains(word), "\(page): \(word) in \(seen)") }
+            let toggles = switches(on: shown)
+            try #require(toggles.count == count)
+            for toggle in toggles { try await flip(toggle) }
         }
-        let toggles = switches(on: shown)
-        try #require(toggles.count == 3)
-        for toggle in toggles { try await flip(toggle) }
         #expect(!upNext.continuesSeries && ahead.usesMobileData && !ahead.removesFinished)
     }
 
     @Test func theOtherPagesHaveWhatSettingsHad() async throws {
         let app = await start(isAdmin: true)
         let expected: [(ProfilePage, [String])] = [
-            (.downloads, ["No Downloads", "Up Next", "Books on This Device", "Room Left"]),
+            (.downloads, ["No Downloads", "Settings", "Books on This Device", "Room Left"]),
             (.recent, ["Book b1", "42 min"]),
             (.account, ["Name", "demo", "Server", "books.example.com", "Sign Out"]),
             (.users, ["Users"]),

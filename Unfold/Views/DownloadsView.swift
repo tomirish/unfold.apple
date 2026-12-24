@@ -25,12 +25,8 @@ struct DownloadsView: View {
             }
             ForEach(groups) { group in section(group) }
             if let ahead = app.ahead, !ahead.waiting.isEmpty { waiting(ahead) }
-            if let ahead = app.ahead, let upNext = app.upNext {
-                Section {
-                    UpNextSettingsRows(upNext: upNext, ahead: ahead)
-                } header: {
-                    Text("Up Next")
-                }
+            if let ahead = app.ahead {
+                Section("Settings") { DownloadSettingsRows(ahead: ahead) }
             }
             Section {
                 LabeledContent("Books on This Device", value: "\(downloads.downloaded.count)")

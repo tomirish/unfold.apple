@@ -188,9 +188,9 @@ extension ListeningSummary {
     /// nothing to say.
     var yearInFigures: [Tile] {
         guard !isEmpty, !isUnreadable, let streak else { return [] }
-        let when = year.year == today.year ? "This Year" : "in \(year.year)"
-        return [finished.map { Tile(value: "\($0.count)", name: "Books \(when)") },
-                Tile(hours: year.seconds, name: "Listened \(when)"),
+        let isThisYear = year.year == today.year, listened = Tile(hours: year.seconds, name: "")
+        return [finished.map { Tile(value: "\($0.count)", name: isThisYear ? "Books This Year" : "Books in \(year.year)") },
+                Tile(value: listened.value, spoken: "\(listened.spoken) listened", name: isThisYear ? "This Year" : "In \(year.year)"),
                 Tile(value: count(streak, "day"), name: "In a Row")].compactMap(\.self)
     }
 }
