@@ -128,6 +128,9 @@ final class MadeUpServer: @unchecked Sendable {
 
     func takes(_ token: String) -> Bool { token == access && time.seconds < accessUntil }
 
+    /// Books taken off Continue Listening, until their place changes.
+    private var hidden: Set<String> = []
+
     /// Open sessions live in memory only.
     func restart() { open = [:] }
 
@@ -262,7 +265,13 @@ final class MadeUpServer: @unchecked Sendable {
         case ("GET", 2, "me"):
             return json(["id": "u1", "permissions": ["download": true], "mediaProgress": rows.keys.sorted().map { progress($0)! }, "bookmarks": marks])
         case ("PATCH", 4, "me") where parts[2] == "progress":
-            let isFinished = body["isFinished"] as? Bool ?? false
+            guard let isFinished = body["isFinished"] as? Bool else {
+                // Hidden from Continue Listening: the place stays, the row is stamped, and the list of the
+                // books in progress still has the book.
+                hidden.insert(parts[3])
+                rows[parts[3]]?.updatedAt = stamp
+                return ok
+            }
             // As in Audiobookshelf: no longer finished means back at the beginning.
             if !isFinished, rows[parts[3]]?.isFinished == true { rows[parts[3]]?.time = 0 }
             rows[parts[3], default: Row(time: 0, updatedAt: stamp)].isFinished = isFinished
@@ -348,6 +357,7 @@ final class MadeUpServer: @unchecked Sendable {
             return
         }
         if book(id).duration - place <= 10 { row.isFinished = true } else if place != row.time { row.isFinished = false }
+        if place != row.time { hidden.remove(id) }
         row.time = place
         row.updatedAt = stamp
         rows[id] = row
@@ -373,7 +383,7 @@ final class MadeUpServer: @unchecked Sendable {
 
     private func progress(_ id: String) -> [String: Any]? {
         rows[id].map { ["id": "p-\(id)", "libraryItemId": id, "currentTime": $0.time, "duration": book(id).duration,
-                        "isFinished": $0.isFinished, "lastUpdate": $0.updatedAt] }
+                        "isFinished": $0.isFinished, "lastUpdate": $0.updatedAt, "hideFromContinueListening": hidden.contains(id)] }
     }
 
     private func tracks(_ book: MadeUpBook) -> [[String: Any]] {

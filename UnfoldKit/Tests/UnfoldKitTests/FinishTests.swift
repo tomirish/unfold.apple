@@ -184,6 +184,20 @@ struct FinishTests {
         #expect(phone.store.listening.records().isEmpty)
     }
 
+    /// The practice server makes a row for a book that had none, at its beginning.
+    @Test func aBookNeverHeardIsMarkedAndUndone() async {
+        server.addBook("new", tracks: [600])
+        await phone.player.play("new")
+        let finish = model()
+        await finish.markFinished()
+        await finish.settled()
+        #expect(server.row("new")?.isFinished == true && server.time(in: "new") == 0)
+        await finish.undo()
+        await finish.settled()
+        #expect(server.row("new")?.isFinished == false && server.time(in: "new") == 0)
+        #expect(phone.store.listening.records().isEmpty)
+    }
+
     @Test func nothingToMarkOrUndo() async {
         let finish = model()
         await finish.markFinished()

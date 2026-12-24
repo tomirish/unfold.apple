@@ -298,7 +298,7 @@ final class Listener {
     private func tap() {
         let player = app.player
         // With no book loaded the screens show no player controls.
-        let choice = player.session == nil ? tapping.pick([0, 0, 24, 25, 26, 27, 28, 30]) : tapping.roll(40)
+        let choice = player.session == nil ? tapping.pick([0, 0, 24, 25, 26, 27, 28, 30]) : tapping.roll(41)
         switch choice {
         case 0...2: open(aBook())
         case 3...6:
@@ -409,6 +409,12 @@ final class Listener {
             moves += 1
             act("back to \(Int(line.from)) in the history") { $0.player.go(to: line) }
         case 39: finish()
+        case 40:
+            guard let book = player.session?.libraryItemId else { break }
+            wantsSound = false
+            act("takes \(book) off Continue Listening") { app in
+                _ = await app.library.removeFromContinueListening(book, player: app.player, client: app.client)
+            }
         default:
             wantsSound = false
             act("stops the book") { await $0.player.stop() }
