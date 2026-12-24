@@ -1,18 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
-<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5b2466"/><stop offset="1" stop-color="#1b0a23"/></linearGradient>
-<radialGradient id="gl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ff8a5c" stop-opacity="0.22"/><stop offset="1" stop-color="#ff8a5c" stop-opacity="0"/></radialGradient>
-<linearGradient id="pl" gradientUnits="userSpaceOnUse" x1="228" y1="0" x2="516" y2="0"><stop offset="0" stop-color="#fffbf6"/><stop offset="1" stop-color="#efe3d8"/></linearGradient>
-<linearGradient id="pr" gradientUnits="userSpaceOnUse" x1="508" y1="0" x2="796" y2="0"><stop offset="0" stop-color="#d9c7ba"/><stop offset="1" stop-color="#eee1d6"/></linearGradient>
-<linearGradient id="wv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff9152"/><stop offset="1" stop-color="#ff5233"/></linearGradient>
-<radialGradient id="sh" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity="0.45"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1d1d1f"/><stop offset="1" stop-color="#050505"/></linearGradient>
+<radialGradient id="gl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#4fb4dc" stop-opacity="0.24"/><stop offset="1" stop-color="#4fb4dc" stop-opacity="0"/></radialGradient>
+<linearGradient id="pl" gradientUnits="userSpaceOnUse" x1="228" y1="0" x2="516" y2="0"><stop offset="0" stop-color="#46464a"/><stop offset="1" stop-color="#38383b"/></linearGradient>
+<linearGradient id="pr" gradientUnits="userSpaceOnUse" x1="508" y1="0" x2="796" y2="0"><stop offset="0" stop-color="#2c2c2f"/><stop offset="1" stop-color="#3b3b3f"/></linearGradient>
+<linearGradient id="wv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9be0f7"/><stop offset="1" stop-color="#4fb4dc"/></linearGradient>
+<radialGradient id="sh" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity="0.6"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
 </defs>
 <rect width="1024" height="1024" fill="url(#bg)"/>
 <circle cx="512" cy="500" r="430" fill="url(#gl)"/>
 <g transform="translate(512,512) scale(1.1) translate(-512,-512)">
 <ellipse cx="512" cy="790" rx="330" ry="48" fill="url(#sh)"/>
 <g stroke-linejoin="round" stroke-width="44">
-<polygon points="250,300 494,338 494,690 250,724" fill="#b89c8c" stroke="#b89c8c" transform="translate(0,20)"/>
-<polygon points="530,338 774,300 774,724 530,690" fill="#b89c8c" stroke="#b89c8c" transform="translate(0,20)"/>
+<polygon points="250,300 494,338 494,690 250,724" fill="#19191b" stroke="#19191b" transform="translate(0,20)"/>
+<polygon points="530,338 774,300 774,724 530,690" fill="#19191b" stroke="#19191b" transform="translate(0,20)"/>
 <polygon points="250,300 494,338 494,690 250,724" fill="url(#pl)" stroke="url(#pl)"/>
 <polygon points="530,338 774,300 774,724 530,690" fill="url(#pr)" stroke="url(#pr)"/>
 </g>

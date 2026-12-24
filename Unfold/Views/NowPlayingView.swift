@@ -22,7 +22,7 @@ struct NowPlayingView: View {
     @Environment(\.colorScheme) private var systemLook
     @State private var panel: PlayerPanel?
     @State private var bookmarks: BookmarksModel?
-    @State private var tint = CoverStore.plum
+    @State private var tint = CoverStore.unknownTint
     @Namespace private var fold
 
     init(player: Player, client: ABSClient, panel: PlayerPanel? = nil, toSidebar: (() -> Void)? = nil) {
