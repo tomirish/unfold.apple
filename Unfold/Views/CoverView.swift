@@ -19,6 +19,8 @@ struct CoverView: View {
     let bookID: String
     let client: ABSClient
     let size: CGFloat
+    /// Nil rounds it as its size asks for.
+    var corner: CGFloat?
     @Environment(\.downloadStore) private var store
     @Environment(\.displayScale) private var scale
     @State private var image: PlatformImage?
@@ -33,7 +35,7 @@ struct CoverView: View {
             }
         }
         .frame(width: size, height: size)
-        .clipShape(RoundedRectangle(cornerRadius: size > 100 ? 12 : 6))
+        .clipShape(RoundedRectangle(cornerRadius: corner ?? (size > 100 ? 12 : 6)))
         .accessibilityHidden(true)
         .onChange(of: bookID) { image = nil }
         // Again when it grows past the picture it has, which stays until the sharper one is there.

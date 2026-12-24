@@ -127,6 +127,8 @@ struct NowPlayingView: View {
                 }
             }
             .toolbarBackground(.hidden, for: .navigationBar)
+            // The bar would come up for a large title at times, and then it leaves out what is in its middle: the notice.
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 

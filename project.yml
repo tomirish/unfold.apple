@@ -104,6 +104,7 @@ targets:
       - Unfold/PlaybackCommands.swift
       - Unfold/Views/BookView.swift
       - Unfold/Views/CoverView.swift
+      - Unfold/Views/FoldedStripView.swift
       - Unfold/Views/MonthView.swift
       - Unfold/Views/HistoryView.swift
       - Unfold/Views/PanelView.swift

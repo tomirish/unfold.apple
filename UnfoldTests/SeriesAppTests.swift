@@ -115,9 +115,10 @@ struct SeriesAppTests {
         return (reading.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
     }
 
-    /// The reading sometimes loses a space, "1h 23 m", or takes a zero for a letter, "O of 4".
+    /// The reading sometimes loses a space, "1h 23 m", or takes a zero for a letter, "O of 4", or the dot
+    /// between two words for a bullet or a full stop. Which dot it is doesn't matter, but there is one.
     private func says(_ text: String, in seen: String) -> Bool {
-        func plain(_ words: String) -> String { words.replacing(" ", with: "").replacing("O", with: "0") }
+        func plain(_ words: String) -> String { words.replacing(" ", with: "").replacing("O", with: "0").replacing(/[•.∙⋅・]/, with: "·") }
         return plain(seen).contains(plain(text))
     }
 
@@ -142,22 +143,31 @@ struct SeriesAppTests {
         await player.stop()
     }
 
-    @Test func theFiguresAreOfTheWholeSeriesAndFollowThePlace() async throws {
+    /// Reads the window until it says all of this, for ten seconds at most, and tells what it said last.
+    private func reads(_ texts: [String], on window: UIWindow) async throws -> (all: Bool, seen: String) {
+        let end = ContinuousClock.now + .seconds(10)
+        while true {
+            let seen = try words(on: window)
+            if texts.allSatisfy({ says($0, in: seen) }) { return (true, seen) }
+            if ContinuousClock.now > end { return (false, seen) }
+            try await Task.sleep(for: .milliseconds(200))
+        }
+    }
+
+    @Test func thePageIsOfTheWholeSeriesAndFollowsThePlace() async throws {
         let shown = try await show()
         defer { shown.window.isHidden = true }
         shown.navigation.libraryPath = [north]
-        try await Task.sleep(for: .seconds(1))
-        var seen = try words(on: shown.window)
-        for text in ["4 books", "40 h", "0 of 4", "1 h 23 m", "38 h 37 m", "Download the Rest (4)"] { #expect(says(text, in: seen), "\(text) in \(seen)") }
+        var page = try await reads(["Ben Example", "4 books", "40 h", "1 h 23 min listened", "38 h 37 min left", "Carry On", "Book n1 · 8 h 37 min left",
+                                    "Books", "Download the Rest (4)"], on: shown.window)
+        #expect(page.all, "\(page.seen)")
         shown.library.note(MediaProgress(libraryItemId: "n1", currentTime: 36_000, duration: 36_000, isFinished: true))
-        try await Task.sleep(for: .seconds(1))
-        seen = try words(on: shown.window)
-        for text in ["1 of 4", "10 h", "30 h", "Download the Rest (3)"] { #expect(says(text, in: seen), "\(text) in \(seen)") }
+        page = try await reads(["4 books, 1 finished", "10 h 0 min listened", "30 h 0 min left", "Book n2 · 10 h 0 min", "Download the Rest (3)"], on: shown.window)
+        #expect(page.all, "\(page.seen)")
         // Finished books are not worth the room: with nothing left to hear there is nothing to download.
         for id in ["n2", "n3", "n4"] { shown.library.note(MediaProgress(libraryItemId: id, currentTime: 0, duration: 36_000, isFinished: true)) }
-        try await Task.sleep(for: .seconds(1))
-        seen = try words(on: shown.window)
-        #expect(seen.contains("4 of 4") && !seen.contains("Download"), "\(seen)")
+        page = try await reads(["4 books, all finished", "0 min left", "Listen Again"], on: shown.window)
+        #expect(page.all && !page.seen.contains("Download"), "\(page.seen)")
     }
 
     /// As in `TabsTests`: a book that plays draws neither the tabs nor the page again.
