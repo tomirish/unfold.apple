@@ -297,6 +297,14 @@ extension Shelf {
             return span
         }
     }
+
+    /// The place in the series a finger on that line points at: half way between two books where one piece
+    /// ends and the next begins.
+    public static func place(at x: CGFloat, on spans: [(x: CGFloat, width: CGFloat)]) -> CGFloat {
+        guard let index = spans.lastIndex(where: { $0.x <= x }), spans[index].width > 0 else { return 0 }
+        let along = min((x - spans[index].x) / spans[index].width, 1) - 0.5
+        return min(max(0, CGFloat(index) + along), CGFloat(spans.count - 1))
+    }
 }
 
 // MARK: All the shelves of a library

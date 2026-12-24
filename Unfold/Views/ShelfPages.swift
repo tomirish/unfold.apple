@@ -68,13 +68,15 @@ private struct ShelfPage: View {
     let shelf: Shelf
     let tools: LibraryTools
     let openPlayer: () -> Void
+    /// Of a series' strip.
+    @State private var place = StripPlace()
 
     var body: some View {
         let isOfOne = shelf.authorLines.count < 2
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
                 if shelf.kind == .series {
-                    SeriesHead(shelf: shelf, tools: tools, openPlayer: openPlayer)
+                    SeriesHead(shelf: shelf, tools: tools, place: place, openPlayer: openPlayer)
                 } else {
                     PageHead(name: shelf.name, detail: detail) { ShelfPicture(shelf: shelf, client: tools.client, size: $0) } action: {}
                 }
@@ -130,14 +132,15 @@ private struct ShelfPage: View {
 private struct SeriesHead: View {
     let shelf: Shelf
     let tools: LibraryTools
+    let place: StripPlace
     let openPlayer: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(shelf.name).font(.title.bold()).accessibilityAddTraits(.isHeader)
             SeriesFacts(shelf: shelf, library: tools.library).padding(.top, 2)
-            SeriesStrip(shelf: shelf, tools: tools).padding(.top, 16)
-            SeriesProgress(shelf: shelf, library: tools.library).padding(.top, 12)
+            SeriesStrip(shelf: shelf, tools: tools, place: place).padding(.top, 16)
+            SeriesProgress(shelf: shelf, library: tools.library, place: place).padding(.top, 12)
             SeriesButton(shelf: shelf, tools: tools, openPlayer: openPlayer).padding(.top, 10)
             BooksHeading(shelf: shelf, tools: tools).padding(.top, 12)
         }
@@ -155,54 +158,45 @@ private struct SeriesFacts: View {
     }
 }
 
-/// The strip of covers, open at the book the button plays. A view of its own: it follows the places.
-private struct SeriesStrip: View {
-    let shelf: Shelf
-    let tools: LibraryTools
-
-    var body: some View {
-        let books = shelf.entries.map(\.id), current = shelf.next(in: tools.library.progress)?.book.id
-        FoldedStripView(bookIDs: books, client: tools.client, open: books.firstIndex { $0 == current } ?? 0) {
-            tools.open(.book($0))
-        }
-    }
-}
-
-/// A line with a piece for every book, as long as the book is and filled as far as it was heard, with the
-/// times under it. A view of its own: it follows the places.
+/// A line with a piece for every book, as long as the book is and filled as far as it was heard, with a mark
+/// under the book that lies open in the strip. Under it the times, or the open book while that is not the one
+/// the button plays. A tap or a finger along the line slides the strip. A view of its own: it follows the places.
 private struct SeriesProgress: View {
     let shelf: Shelf
     let library: LibraryModel
+    let place: StripPlace
     @Environment(\.accent) private var accent
 
     var body: some View {
         let sum = shelf.figures(in: library.progress), pieces = shelf.pieces(in: library.progress)
-        VStack(alignment: .leading, spacing: 7) {
+        let next = shelf.nextIndex(in: library.progress), open = min(place.open ?? next, shelf.count - 1)
+        VStack(alignment: .leading, spacing: 3) {
             Canvas { context, size in
-                for (piece, span) in zip(pieces, Shelf.spans(of: pieces, width: size.width)) {
-                    let place = CGRect(x: span.x, y: 0, width: span.width, height: size.height)
+                for (index, (piece, span)) in zip(pieces, Shelf.spans(of: pieces, width: size.width)).enumerated() {
+                    let place = CGRect(x: span.x, y: 0, width: span.width, height: 12)
                     var book = context
                     book.clip(to: Path(roundedRect: place, cornerRadius: min(3, span.width / 2)))
                     book.fill(Path(place), with: .style(.quaternary))
-                    book.fill(Path(CGRect(x: span.x, y: 0, width: span.width * piece.heard, height: size.height)), with: .color(accent))
-                }
-            }
-            .frame(height: 12)
-            if sum.length > 0 {
-                let listened = Text("\(DurationText.length(sum.listened)) listened"), left = Text("\(DurationText.length(sum.left)) left")
-                ViewThatFits(in: .horizontal) {
-                    HStack(spacing: 12) {
-                        listened
-                        Spacer(minLength: 0)
-                        left
-                    }
-                    VStack(alignment: .leading, spacing: 2) {
-                        listened
-                        left
+                    book.fill(Path(CGRect(x: span.x, y: 0, width: span.width * piece.heard, height: 12)), with: .color(accent))
+                    if index == open {
+                        let mark = CGRect(x: span.x, y: 15, width: span.width, height: 3).insetBy(dx: min(0, (span.width - 6) / 2), dy: 0)
+                        context.fill(Path(roundedRect: mark, cornerRadius: 1.5), with: .color(.primary))
                     }
                 }
-                if sum.withoutLength > 0 { Text("The times leave out \(bookCount(sum.withoutLength)) of unknown length.") }
             }
+            .frame(height: 18)
+            .overlay {
+                GeometryReader { line in
+                    let spans = Shelf.spans(of: pieces, width: line.size.width)
+                    // As high as a finger needs, over what can't be tapped.
+                    AlongTheLine { place.go(to: Shelf.place(at: $0, on: spans), glides: false) } ended: {
+                        place.go(to: Shelf.place(at: $0, on: spans).rounded(), glides: true)
+                    }
+                    .frame(height: 44).offset(y: -12)
+                }
+            }
+            words(sum, open: open, isNext: open == next)
+            if sum.length > 0, sum.withoutLength > 0 { Text("The times leave out \(bookCount(sum.withoutLength)) of unknown length.") }
         }
         .font(.footnote)
         .foregroundStyle(.secondary)
@@ -211,6 +205,105 @@ private struct SeriesProgress: View {
         .accessibilityLabel("Progress")
         .accessibilityValue(sum.spoken(of: shelf.count)
             + (sum.length > 0 && sum.withoutLength > 0 ? ". The times leave out \(bookCount(sum.withoutLength)) of unknown length." : ""))
+    }
+
+    /// The open book takes the room the times have, so that nothing below moves while the strip slides.
+    @ViewBuilder private func words(_ sum: Shelf.Figures, open: Int, isNext: Bool) -> some View {
+        let hasTimes = sum.length > 0, showsBook = open >= 0 && !(isNext && hasTimes)
+        pair(hasTimes ? "\(DurationText.length(sum.listened)) listened" : " ", hasTimes ? "\(DurationText.length(sum.left)) left" : " ")
+            .opacity(showsBook ? 0 : 1)
+            .overlay(alignment: .topLeading) {
+                if showsBook {
+                    let entry = shelf.entries[open], name = entry.book.title
+                    let title = entry.number.map { "Book \($0) · \(name)" } ?? name
+                    let state = library.progress[entry.id]?.isFinished == true ? "Finished" : library.leftText(for: entry.book)
+                    // One below the other where the times are.
+                    ViewThatFits(in: .vertical) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(title)
+                            Text(state)
+                        }
+                        HStack(spacing: 12) {
+                            Text(title)
+                            Spacer(minLength: 0)
+                            Text(state).layoutPriority(1)
+                        }
+                    }
+                    .lineLimit(1)
+                }
+            }
+    }
+
+    private func pair(_ first: String, _ second: String) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                Text(first)
+                Spacer(minLength: 0)
+                Text(second)
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(first)
+                Text(second)
+            }
+        }
+    }
+}
+
+/// A finger along a line, or a tap on it. Up and down still scroll the page, which a SwiftUI drag would stop.
+private struct AlongTheLine: UIViewRepresentable {
+    let moved: (CGFloat) -> Void
+    let ended: (CGFloat) -> Void
+
+    init(moved: @escaping (CGFloat) -> Void, ended: @escaping (CGFloat) -> Void) {
+        self.moved = moved
+        self.ended = ended
+    }
+
+    func makeCoordinator() -> Hand { Hand() }
+
+    func makeUIView(context: Context) -> UIView {
+        let view = UIView(), hand = context.coordinator
+        let drag = UIPanGestureRecognizer(target: hand, action: #selector(Hand.drag))
+        drag.maximumNumberOfTouches = 1
+        drag.delegate = hand
+        view.addGestureRecognizer(drag)
+        view.addGestureRecognizer(UITapGestureRecognizer(target: hand, action: #selector(Hand.tap)))
+        return view
+    }
+
+    func updateUIView(_ view: UIView, context: Context) { context.coordinator.line = self }
+
+    @MainActor final class Hand: NSObject, UIGestureRecognizerDelegate {
+        var line: AlongTheLine?
+
+        @objc func drag(_ drag: UIPanGestureRecognizer) {
+            let x = drag.location(in: drag.view).x
+            switch drag.state {
+            case .began, .changed: line?.moved(x)
+            case .ended, .cancelled: line?.ended(x)
+            default: break
+            }
+        }
+
+        @objc func tap(_ tap: UITapGestureRecognizer) { line?.ended(tap.location(in: tap.view).x) }
+
+        func gestureRecognizerShouldBegin(_ recognizer: UIGestureRecognizer) -> Bool {
+            guard let speed = (recognizer as? UIPanGestureRecognizer)?.velocity(in: recognizer.view) else { return true }
+            return abs(speed.x) > abs(speed.y)
+        }
+
+        /// The swipe back from anywhere on the page waits for this one, and the one from the edge goes first.
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldBeRequiredToFailBy other: UIGestureRecognizer) -> Bool {
+            pages(recognizer).map { other === $0.interactiveContentPopGestureRecognizer } ?? false
+        }
+
+        func gestureRecognizer(_ recognizer: UIGestureRecognizer, shouldRequireFailureOf other: UIGestureRecognizer) -> Bool {
+            pages(recognizer).map { other === $0.interactivePopGestureRecognizer } ?? false
+        }
+
+        private func pages(_ recognizer: UIGestureRecognizer) -> UINavigationController? {
+            sequence(first: recognizer.view as UIResponder?, next: { $0?.next }).lazy.compactMap { $0 as? UIViewController }.first?.navigationController
+        }
     }
 }
 

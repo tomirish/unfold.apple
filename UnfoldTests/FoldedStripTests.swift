@@ -4,7 +4,14 @@ import UIKit
 @testable import Unfold
 @testable import UnfoldKit
 
-/// The strip on a screen, told by the colors of its covers: each is of one color of its own.
+/// Waits until something is so, for ten seconds at most.
+@MainActor private func becomes(_ isSo: () -> Bool) async throws -> Bool {
+    let end = ContinuousClock.now + .seconds(10)
+    while !isSo(), ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(20)) }
+    return isSo()
+}
+
+/// The strips on a screen, told by the colors of its covers: each is of one color of its own.
 @MainActor
 @Suite(.serialized)
 struct FoldedStripViewTests {
@@ -28,25 +35,36 @@ struct FoldedStripViewTests {
     private nonisolated static let colors: [String: UIColor] = ["r": .init(red: 1, green: 0, blue: 0, alpha: 1), "g": .init(red: 0, green: 1, blue: 0, alpha: 1), "b": .init(red: 0, green: 0, blue: 1, alpha: 1)]
     private let server = CoverServer()
 
-    private func strip(_ ids: [String], open: Int?) -> AnyView {
-        let client = ABSClient(server: person().server, keeper: TokenKeeper(store: InMemorySecretStore(person()), transport: server), transport: server)
+    private var client: ABSClient {
+        ABSClient(server: person().server, keeper: TokenKeeper(store: InMemorySecretStore(person()), transport: server), transport: server)
+    }
+
+    /// A series' strip on a page this wide, with the 16 points an iPhone has at each side.
+    private func strip(_ ids: [String], next: Int, place: StripPlace, width: CGFloat = 402, tap: @escaping (String) -> Void = { _ in }) -> AnyView {
+        let strip = SlidingStrip(count: ids.count, width: width - 32)
         return AnyView(VStack(spacing: 0) {
-            FoldedStripView(bookIDs: ids, client: client, open: open)
+            SlidingStripView(bookIDs: ids, client: client, next: next, strip: strip, margin: 16, place: place, tap: tap).frame(height: strip.height)
             Spacer(minLength: 0)
         }
-        .frame(width: 370)
+        .frame(width: width)
         .ignoresSafeArea())
     }
 
-    private func show(_ ids: [String], open: Int?) throws -> (UIWindow, UIHostingController<AnyView>) {
+    private func show(_ page: AnyView) throws -> (UIWindow, UIHostingController<AnyView>) {
         CoverStore.shared.empty()
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene), host = UIHostingController(rootView: strip(ids, open: open))
-        window.frame = CGRect(x: 0, y: 0, width: 370, height: 300)
+        let window = UIWindow(windowScene: scene), host = UIHostingController(rootView: page)
+        window.frame = CGRect(x: 0, y: 0, width: 402, height: 300)
         window.overrideUserInterfaceStyle = .light
         window.rootViewController = host
         window.isHidden = false
+        window.layoutIfNeeded()
         return (window, host)
+    }
+
+    private func scroll(_ window: UIWindow) throws -> UIScrollView {
+        func all(_ view: UIView) -> [UIScrollView] { ((view as? UIScrollView).map { [$0] } ?? []) + view.subviews.flatMap(all) }
+        return try #require(all(window).first)
     }
 
     /// Red, green and blue at a point, from 0 to 255.
@@ -63,7 +81,7 @@ struct FoldedStripViewTests {
     }
 
     /// Waits until a point is mostly red (0), green (1) or blue (2), for ten seconds at most.
-    private func becomes(_ channel: Int, _ window: UIWindow, x: CGFloat, y: CGFloat = 80) async -> Bool {
+    private func shows(_ channel: Int, _ window: UIWindow, x: CGFloat, y: CGFloat = 80) async -> Bool {
         for _ in 0..<200 {
             let color = color(window, x, y)
             if color[channel] > 100, color.enumerated().allSatisfy({ $0.offset == channel || $0.element < 40 }) { return true }
@@ -72,38 +90,112 @@ struct FoldedStripViewTests {
         return false
     }
 
-    @Test func theCurrentBookLiesOpenBetweenTheOthers() async throws {
-        let ids = ["r1", "r2", "g", "b1", "b2", "b3"]
-        let (window, host) = try show(ids, open: 2)
+    /// Red covers with one or more of another color among them.
+    private func reds(_ count: Int, but others: [Int: String]) -> [String] { (0..<count).map { "\(others[$0] ?? "r")\($0)" } }
+
+    @Test func itOpensAtTheNextBookFromItsFirstFrame() async throws {
+        let (window, _) = try show(strip(reds(22, but: [21: "g"]), next: 21, place: StripPlace()))
         defer { window.isHidden = true }
-        // As in the drawing: red to 67, green to 215, blue to the end.
-        #expect(await becomes(0, window, x: 60))
-        #expect(await becomes(1, window, x: 75))
-        #expect(await becomes(1, window, x: 208))
-        #expect(await becomes(2, window, x: 222))
-        #expect(await becomes(2, window, x: 362))
-        // Flat and in its own color, from the top. The folded ones hang and are shaded.
-        #expect(color(window, 141, 3) == [0, 255, 0] && color(window, 217, 3).min()! > 100 && color(window, 260, 80)[2] < 250)
-        host.rootView = strip(ids, open: 3)
-        #expect(await becomes(1, window, x: 85))
-        #expect(await becomes(2, window, x: 110))
-        #expect(await becomes(2, window, x: 240))
+        #expect(try scroll(window).contentOffset.x == 1332, "before anything was drawn")
+        // Flat at the right of the page, 148 of 370 points, and folded covers up to the edge of the screen.
+        #expect(await shows(1, window, x: 242))
+        #expect(await shows(1, window, x: 382))
+        #expect(await shows(0, window, x: 234))
+        #expect(await shows(0, window, x: 2))
+        // The open one is in its own color, the folded ones are shaded.
+        #expect(color(window, 300, 80) == [0, 255, 0] && color(window, 200, 80)[0] < 250)
+        #expect(try scroll(window).contentOffset.x == 1332)
+    }
+
+    @Test func theCoverItIsSentToLiesOpen() async throws {
+        let place = StripPlace()
+        let (window, _) = try show(strip(reds(22, but: [3: "g", 4: "b"]), next: 21, place: place))
+        defer { window.isHidden = true }
+        #expect(await shows(0, window, x: 300))
+        place.go(to: 3, glides: true)
+        // A seventh of the way from the left of the page to the right: 47.7 to 195.7, and the next one folded.
+        #expect(await shows(1, window, x: 52))
+        #expect(await shows(1, window, x: 191))
+        #expect(await shows(0, window, x: 43))
+        #expect(await shows(2, window, x: 200))
+        #expect(await shows(2, window, x: 265))
+        #expect(await shows(0, window, x: 274))
+        #expect(place.open == 3)
+        place.go(to: 3.5, glides: false)
+        // Half way both are half open: 111 points each.
+        #expect(await shows(1, window, x: 58))
+        #expect(await shows(1, window, x: 158))
+        #expect(await shows(2, window, x: 168))
+        #expect(await shows(2, window, x: 268))
+    }
+
+    @Test func itFollowsTheNextBookUntilItWasMoved() async throws {
+        let ids = reds(22, but: [:]), place = StripPlace(), fold = 1332.0 / 21
+        let (window, host) = try show(strip(ids, next: 4, place: place))
+        defer { window.isHidden = true }
+        let scroll = try scroll(window)
+        func isAt(_ book: Double) async throws -> Bool { try await becomes { abs(scroll.contentOffset.x - book * fold) < 0.5 } }
+        #expect(try await isAt(4))
+        host.rootView = strip(ids, next: 5, place: place)
+        #expect(try await isAt(5))
+        #expect(place.open == nil)
+        place.go(to: 9, glides: false)
+        #expect(try await isAt(9))
+        host.rootView = strip(ids, next: 6, place: place)
+        window.layoutIfNeeded()
+        CATransaction.flush()
+        #expect(abs(scroll.contentOffset.x - 9 * fold) < 0.5)
+        // Another size, as when a Duo is opened: the same book.
+        window.frame.size.width = 700
+        host.rootView = strip(ids, next: 6, place: place, width: 700)
+        #expect(try await becomes { abs(scroll.contentOffset.x - (21.0 * 110 + 220 - 668) * 9 / 21) < 0.5 })
+        #expect(place.open == 9)
+    }
+
+    @Test func aSeriesThatFitsStaysWhereItIsAndUnfoldsInPlace() async throws {
+        let place = StripPlace()
+        let (window, _) = try show(strip(["r", "g", "b"], next: 1, place: place))
+        defer { window.isHidden = true }
+        // 111, 148 and 111 points.
+        #expect(await shows(0, window, x: 122))
+        #expect(await shows(1, window, x: 131))
+        #expect(await shows(1, window, x: 270))
+        #expect(await shows(2, window, x: 280))
+        let scroll = try scroll(window)
+        #expect(scroll.contentSize.width <= 402 && !scroll.isScrollEnabled)
+        place.go(to: 2, glides: true)
+        #expect(await shows(1, window, x: 233))
+        #expect(await shows(2, window, x: 243))
+        #expect(await shows(2, window, x: 382))
+        #expect(scroll.contentOffset.x == 0)
     }
 
     @Test func aBookWithoutACoverKeepsItsPlace() async throws {
-        let (window, _) = try show(["r1", "none", "b1"], open: 1)
+        let (window, _) = try show(strip(["r1", "none", "b1"], next: 1, place: StripPlace()))
         defer { window.isHidden = true }
-        #expect(await becomes(0, window, x: 20))
-        #expect(await becomes(2, window, x: 220))
-        let empty = color(window, 60, 20)
+        #expect(await shows(0, window, x: 60))
+        #expect(await shows(2, window, x: 330))
+        let empty = color(window, 150, 30)
         #expect(empty.max()! - empty.min()! < 12 && empty.max()! < 250, "\(empty)")
     }
 
-    @Test func aLongStripAsksOnlyForWhatIsOnTheScreen() async throws {
-        let (window, _) = try show((0..<90).map { "r\($0)" }, open: nil)
+    @Test func aLongSeriesAsksOnlyForTheCoversNearTheScreen() async throws {
+        let (window, _) = try show(strip(reds(60, but: [:]), next: 30, place: StripPlace()))
         defer { window.isHidden = true }
-        #expect(await becomes(0, window, x: 30, y: 40))
-        #expect(await becomes(0, window, x: 360, y: 40))
+        #expect(await shows(0, window, x: 5))
+        #expect(await shows(0, window, x: 200))
+        #expect(await shows(0, window, x: 395))
+        #expect((5...16).contains(server.asked), "\(server.asked)")
+    }
+
+    @Test func theEvenStripAsksOnlyForWhatIsOnTheScreen() async throws {
+        let (window, _) = try show(AnyView(VStack(spacing: 0) {
+            FoldedStripView(bookIDs: (0..<90).map { "r\($0)" }, client: client)
+            Spacer(minLength: 0)
+        }.ignoresSafeArea()))
+        defer { window.isHidden = true }
+        #expect(await shows(0, window, x: 30, y: 40))
+        #expect(await shows(0, window, x: 360, y: 40))
         #expect((7...20).contains(server.asked), "\(server.asked)")
     }
 }
