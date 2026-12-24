@@ -94,3 +94,5 @@ CarPlay Audio on.
   `OnAccent` (white, or near black `#121213` on coral) for text on a filled button, because white on
   coral fails contrast (light mode blue since 2026-12-23; the iOS style guide has it too). That is the
   default: the listener can pick another on iPhone and iPad.
+- **The 30 bars on Stats start as a sound wave:** the one of the app's icon, so the page is Unfold's own.
+  Only the bars move, once per opening or refresh, never with Reduce Motion (`SoundWave` in UnfoldKit).
