@@ -82,7 +82,7 @@ struct StatsPageTests {
         var last: Data?, same = 0
         let isStill = try await wait {
             let now = picture(window), data = now.pngData()
-            same = data == last && try emptyShare(now) != nil ? same + 1 : 0
+            same = try data == last && emptyShare(now) != nil ? same + 1 : 0
             last = data
             return same == 4
         }
