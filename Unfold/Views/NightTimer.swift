@@ -43,6 +43,7 @@ struct NightNotice: View {
     let player: Player
     @State private var shown: NightStart?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accent) private var accent
 
     var body: some View {
         ZStack {
@@ -57,7 +58,7 @@ struct NightNotice: View {
                     .minimumScaleFactor(0.75)
                     Button("Turn Off") { player.setSleep(.off) }
                         .font(.subheadline.bold())
-                        .tint(.accentColor)
+                        .tint(accent)
                         .frame(minHeight: 44)
                 }
                 .padding(.horizontal, 14)
