@@ -15,6 +15,8 @@ Rough/Simulator/Info.plist
 .swiftpm/
 UnfoldKit/.build/
 Rough/.build/
+# Python leaves it after a rough run, and test_all.sh wants a clean tree
+Rough/__pycache__/
 # Machine-local settings (simulator names, the 1Password item): never committed
 scripts/local.env
 .superpowers/
