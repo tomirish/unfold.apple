@@ -42,6 +42,41 @@ struct CarListingTests {
         #expect(CarListing.downloaded([], limit: 10).isEmpty)
     }
 
+    // MARK: Up Next
+
+    private let picks = [UpNextBook(id: "p1", title: "Pick", author: "Ana Example", duration: 3600)]
+    private let series = ["s4", "s2"].map { UpNextBook(id: $0, title: "Part \($0)", author: "Ben Example", duration: 7200) }
+
+    private func upNext(picked: [UpNextBook], limit: Int = 10, needsDownload: Bool = false, on device: Set<String> = []) -> [CarSection] {
+        CarListing.upNext(picked: picked, fromSeries: series, seriesName: "Lanterns", progress: [:], limit: limit, downloaded: device,
+                          isOffline: needsDownload)
+    }
+
+    /// The order they play in: the picks, then the rest of the series, as the queue has them.
+    @Test func upNextIsInTheOrderItPlays() {
+        let sections = upNext(picked: picks)
+        #expect(sections.map(\.header) == ["Your Picks", "Lanterns"])
+        #expect(sections.map { $0.rows.map(\.id) } == [["p1"], ["s4", "s2"]])
+        #expect(sections[0].rows[0].detail == "Ana Example · 1 h 0 min")
+        // One kind alone needs no heading, but the series says which it is.
+        #expect(upNext(picked: []).map(\.header) == ["Lanterns"])
+        #expect(CarListing.upNext(picked: picks, fromSeries: [], seriesName: nil, progress: [:], limit: 10, downloaded: [], isOffline: false)
+            .map(\.header) == [nil])
+        #expect(CarListing.upNext(picked: [], fromSeries: [], seriesName: nil, progress: [:], limit: 10, downloaded: [], isOffline: true).isEmpty)
+    }
+
+    @Test func theCarCutsUpNextAtItsEnd() {
+        #expect(upNext(picked: picks, limit: 2).map { $0.rows.map(\.id) } == [["p1"], ["s4"]])
+        #expect(upNext(picked: picks, limit: 1).map { $0.rows.map(\.id) } == [["p1"]])
+    }
+
+    /// None is left out or moved: the driver sees what will play and what can't.
+    @Test func withNoConnectionItSaysWhatIsNotHere() {
+        let rows = upNext(picked: picks, needsDownload: true, on: ["s4"]).flatMap(\.rows)
+        #expect(rows.map(\.id) == ["p1", "s4", "s2"])
+        #expect(rows.map(\.detail) == ["Needs a connection", "Ben Example · 2 h 0 min", "Needs a connection"])
+    }
+
     @Test func theRateButtonStepsAndWraps() {
         #expect(CarListing.nextSpeed(after: 1) == 1.25)
         #expect(CarListing.nextSpeed(after: 1.1) == 1.25)

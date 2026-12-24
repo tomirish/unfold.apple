@@ -45,6 +45,22 @@ public enum CarListing {
         return [CarSection(header: nil, rows: sections.flatMap(\.rows))]
     }
 
+    /// Up Next in the order it plays: the listener's picks, then the rest of the series. With no
+    /// connection a book that is not on the phone says so and keeps its place.
+    public static func upNext(picked: [UpNextBook], fromSeries: [UpNextBook], seriesName: String?, progress: [String: MediaProgress],
+                              limit: Int, downloaded: Set<String>, isOffline: Bool) -> [CarSection] {
+        func rows(_ books: some Sequence<UpNextBook>) -> [CarRow] {
+            books.map { book in
+                let left = DurationText.left(duration: book.duration, progress: progress[book.id])
+                let detail = [book.author, left].filter { !$0.isEmpty }.joined(separator: " · ")
+                return CarRow(id: book.id, title: book.title, detail: isOffline && !downloaded.contains(book.id) ? "Needs a connection" : detail)
+            }
+        }
+        let first = rows(picked.prefix(limit)), then = rows(fromSeries.prefix(limit - first.count))
+        return [CarSection(header: then.isEmpty ? nil : "Your Picks", rows: first), CarSection(header: seriesName, rows: then)]
+            .filter { !$0.rows.isEmpty }
+    }
+
     /// The books on the phone, which play with no signal.
     public static func downloaded(_ books: [DownloadedBook], limit: Int) -> [CarSection] {
         let rows = books.prefix(limit).map { CarRow(id: $0.id, title: $0.title, detail: $0.author) }
