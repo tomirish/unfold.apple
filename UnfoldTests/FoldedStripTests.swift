@@ -154,8 +154,28 @@ struct FoldedStripViewTests {
         #expect(place.open == 9)
     }
 
+    /// SwiftUI sometimes drops the place the strip is sent to while the page changes size.
+    @Test func aStripThatStoppedACoverOffGoesBack() async throws {
+        let place = StripPlace(), fold = 1332.0 / 21
+        let (window, _) = try show(strip(reds(22, but: [:]), next: 20, place: place))
+        defer { window.isHidden = true }
+        let scroll = try scroll(window)
+        func isAt(_ book: Double) async throws -> Bool { try await becomes { abs(scroll.contentOffset.x - book * fold) < 0.5 } }
+        #expect(try await isAt(20))
+        scroll.contentOffset.x = 21 * fold
+        #expect(try await isAt(20))
+        #expect(place.open == nil)
+        // Where it was sent, also between two books, and not to the next one.
+        for chosen in [9, 4.5] {
+            place.go(to: chosen, glides: false)
+            #expect(try await isAt(chosen))
+            scroll.contentOffset.x = (chosen + 1) * fold
+            #expect(try await isAt(chosen))
+        }
+    }
+
     /// Beside a list that is put away the page grows in an animation, and at the last book the old strip has
-    /// no room for the new place. The animation may leave it a point short, of the 89 from book to book.
+    /// no room for the new place.
     @Test(arguments: [20, 21], [false, true]) func aBookNearTheEndStaysOpenInAPageOfAnotherSize(book: Int, animated: Bool) async throws {
         let ids = reds(22, but: [:]), page = Page(), place = StripPlace()
         let (window, _) = try show(AnyView(Resized(page: page) { width in strip(ids, next: book, place: place, width: width) }))
@@ -165,7 +185,7 @@ struct FoldedStripViewTests {
         for width in [700.0, 402, 560, 402, 700] as [CGFloat] {
             withAnimation(animated ? .smooth : nil) { page.width = width }
             let there = SlidingStrip(count: 22, width: width - 32).offset(at: CGFloat(book))
-            #expect(try await becomes { abs(scroll.bounds.width - width) < 0.5 && abs(scroll.contentOffset.x - there) < 2 },
+            #expect(try await becomes { abs(scroll.bounds.width - width) < 0.5 && abs(scroll.contentOffset.x - there) < 0.5 },
                     "\(width): \(scroll.contentOffset.x) of \(there)")
         }
     }
