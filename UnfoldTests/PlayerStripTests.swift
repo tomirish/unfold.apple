@@ -1,0 +1,124 @@
+import SwiftUI
+import Testing
+import UIKit
+@testable import Unfold
+@testable import UnfoldKit
+
+/// The five buttons under Play, in one strip.
+@MainActor
+@Suite(.serialized)
+struct PlayerStripTests {
+    @Test(arguments: [(5, [5]), (3, [3, 2]), (1, [1, 1, 1, 1, 1])])
+    func thePartsFillTheStripAndNeverOverlap(columns: Int, rows: [Int]) {
+        let bounds = CGRect(x: 10, y: 20, width: 318, height: 180)
+        let frames = StripLayout.frames(5, columns: columns, in: bounds)
+        #expect(frames.reduce(0) { $0 + $1.width * $1.height }.rounded() == bounds.width * bounds.height)
+        #expect(frames.reduce(frames[0]) { $0.union($1) }.integral == bounds)
+        for (index, frame) in frames.enumerated() {
+            #expect(frames[(index + 1)...].allSatisfy { let both = $0.intersection(frame); return both.isNull || both.width < 0.01 || both.height < 0.01 })
+        }
+        #expect(Dictionary(grouping: frames, by: \.minY).sorted { $0.key < $1.key }.map(\.value.count) == rows)
+    }
+
+    @Test func whatIsOnTakesTheAccent() {
+        func on(_ speed: Double = 1, _ sleep: SleepTimer = .off, _ open: PlayerPanel? = nil) -> [StripPart] {
+            StripPart.allCases.filter { $0.isOn(speed: speed, sleep: sleep, open: open) }
+        }
+        #expect(on() == [] && on(1.25) == [.speed])
+        #expect(on(1, .remaining(60)) == [.sleep] && on(1, .endOfChapter(3)) == [.sleep] && on(1, .off, .sleep) == [.sleep])
+        #expect(on(1, .off, .chapters) == [.chapters] && on(1, .off, .bookmarks) == [.bookmarks] && on(1, .off, .upNext) == [.upNext])
+        // Opened from the menu above.
+        #expect(on(1, .off, .details) == [] && on(1, .off, .history) == [])
+    }
+
+    private func playing() async throws -> (app: AppModel, player: Player, engine: SilentEngine) {
+        let engine = SilentEngine()
+        let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)"))
+        let app = AppModel(store: InMemorySecretStore(person()), transport: SmallServer(), downloadStore: store) { engine }
+        await app.start()
+        let player = try #require(app.player)
+        await player.play("b1")
+        player.setSpeed(1)
+        player.setSleep(.off)
+        return (app, player, engine)
+    }
+
+    private func height(_ player: Player, width: CGFloat, compact: Bool = false, size: DynamicTypeSize = .large) -> CGFloat {
+        let strip = PlayerStrip(player: player, panel: .constant(nil), compact: compact).dynamicTypeSize(size)
+        return UIHostingController(rootView: strip).sizeThatFits(in: CGSize(width: width, height: 5000)).height.rounded()
+    }
+
+    /// The widths: the smallest iPhone, a folded Duo, the iPhone 16 Pro, an iPad.
+    @Test(arguments: [343.0, 350, 370, 608]) func fiveInARowWithATimerOverAnHourToo(width: Double) async throws {
+        let (_, player, _) = try await playing()
+        let short = height(player, width: width, compact: true)
+        #expect(height(player, width: width) == 76 && short >= 56 && short < 60, "\(short)")
+        player.setSleep(.remaining(3900))
+        player.setSpeed(1.75)
+        #expect(height(player, width: width) == 76)
+        await player.stop()
+    }
+
+    /// "Bookmarks" does not fit in a fifth of the player beside the pages on a Duo that stands up.
+    @Test func aNarrowPlayerTakesTwoRows() async throws {
+        let (_, player, _) = try await playing()
+        let two = height(player, width: 303, compact: true)
+        #expect(two >= 2 * 56 && two < 2 * 60, "\(two)")
+        await player.stop()
+    }
+
+    @Test func largerTextTakesTwoRowsAndTheLargestARowForEach() async throws {
+        let (_, player, _) = try await playing()
+        let two = height(player, width: 343, size: .xxxLarge), five = height(player, width: 343, size: .accessibility5)
+        #expect(two >= 2 * 76 && two < 3 * 76, "\(two)")
+        #expect(five >= 5 * 44 && five > two, "\(five)")
+        // With room there is no need to.
+        #expect(height(player, width: 608, size: .xxxLarge) < 2 * 76)
+        await player.stop()
+    }
+
+    /// Reads the place, so it is drawn again whenever that moves.
+    private struct Follower: View {
+        let player: Player
+        var body: some View {
+            let _ = Redraws.count("Follower")
+            Text("\(player.elapsed)")
+        }
+    }
+
+    private struct Controls: View {
+        let player: Player
+        let client: ABSClient
+        @State private var panel: PlayerPanel?
+        var body: some View {
+            VStack {
+                Follower(player: player)
+                PlayerControls(player: player, client: client, bookmarks: nil, panel: $panel, compact: false)
+            }
+        }
+    }
+
+    /// A menu that is drawn again while it is open can lose the choice under the finger.
+    @Test func aBookThatPlaysDoesNotDrawItAgain() async throws {
+        let (app, player, engine) = try await playing()
+        let client = try #require(app.client)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: Controls(player: player, client: client).environment(app))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        window.layoutIfNeeded()
+        let before = Redraws.counts["PlayerStrip", default: 0]
+        #expect(before > 0)
+        for second in 1...5 {
+            let seen = Redraws.counts["Follower", default: 0]
+            engine.reach(5000 + Double(second))
+            await player.tick()
+            let end = ContinuousClock.now + .seconds(5)
+            while Redraws.counts["Follower", default: 0] == seen, ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(10)) }
+            try #require(Redraws.counts["Follower", default: 0] > seen)
+        }
+        #expect(Redraws.counts["PlayerStrip", default: 0] == before)
+        await player.stop()
+    }
+}

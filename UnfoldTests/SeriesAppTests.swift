@@ -1,7 +1,6 @@
 import SwiftUI
 import Testing
 import UIKit
-import Vision
 @testable import Unfold
 @testable import UnfoldKit
 
@@ -107,20 +106,6 @@ struct SeriesAppTests {
         return Shown(app: app, library: library, engine: engine, navigation: navigation, window: window)
     }
 
-    private func words(on window: UIWindow) throws -> String {
-        let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
-        let reading = VNRecognizeTextRequest()
-        reading.usesLanguageCorrection = false
-        try VNImageRequestHandler(cgImage: try #require(picture.cgImage)).perform([reading])
-        return (reading.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
-    }
-
-    /// The reading sometimes loses a space, "1h 23 m", or takes a zero for a letter, "O of 4".
-    private func says(_ text: String, in seen: String) -> Bool {
-        func plain(_ words: String) -> String { words.replacing(" ", with: "").replacing("O", with: "0") }
-        return plain(seen).contains(plain(text))
-    }
-
     private func bars(in view: UIView) -> [UINavigationBar] {
         view.subviews.flatMap { (($0 as? UINavigationBar).map { [$0] } ?? []) + bars(in: $0) }
     }
@@ -134,30 +119,31 @@ struct SeriesAppTests {
             await player.play(book)
             let window = try window(NowPlayingView(player: player, client: client).environment(app).environment(\.openSeries) { _ in })
             defer { window.isHidden = true }
-            try await Task.sleep(for: .seconds(1))
-            let seen = try words(on: window)
-            #expect(seen.contains("Book \(book)"), "\(seen)")
-            #expect(seen.contains("North") == isInOne, "\(seen)")
+            try await expect(window, says: isInOne ? ["Book n1", "North"] : ["Book alone"], not: isInOne ? [] : ["North"])
         }
         await player.stop()
     }
 
-    @Test func theFiguresAreOfTheWholeSeriesAndFollowThePlace() async throws {
+    @Test func thePageIsOfTheWholeSeriesAndFollowsThePlace() async throws {
         let shown = try await show()
         defer { shown.window.isHidden = true }
         shown.navigation.libraryPath = [north]
-        try await Task.sleep(for: .seconds(1))
-        var seen = try words(on: shown.window)
-        for text in ["4 books", "40 h", "0 of 4", "1 h 23 m", "38 h 37 m", "Download the Rest (4)"] { #expect(says(text, in: seen), "\(text) in \(seen)") }
+        let shelf = try #require(shown.app.browse?.shelf(Shelf.id(.series, "North")))
+        func times() -> [Double] {
+            let sum = shelf.figures(in: shown.library.progress)
+            return [Double(sum.finished), sum.listened, sum.left]
+        }
+        #expect(times() == [0, 5000, 139_000])
+        try await expect(shown.window, says: ["Ben Example · 4 books · 40 h", "1 h 23 min listened", "38 h 37 min left", "Carry On",
+                                              "Book n1 · 8 h 37 min left", "Books", "Download the Rest (4)"])
         shown.library.note(MediaProgress(libraryItemId: "n1", currentTime: 36_000, duration: 36_000, isFinished: true))
-        try await Task.sleep(for: .seconds(1))
-        seen = try words(on: shown.window)
-        for text in ["1 of 4", "10 h", "30 h", "Download the Rest (3)"] { #expect(says(text, in: seen), "\(text) in \(seen)") }
+        #expect(times() == [1, 36_000, 108_000])
+        try await expect(shown.window, says: ["4 books, 1 finished", "10 h 0 min listened", "30 h 0 min left", "Book n2 · 10 h 0 min", "Download the Rest (3)"],
+                         not: ["Book n1 · 8 h"])
         // Finished books are not worth the room: with nothing left to hear there is nothing to download.
         for id in ["n2", "n3", "n4"] { shown.library.note(MediaProgress(libraryItemId: id, currentTime: 0, duration: 36_000, isFinished: true)) }
-        try await Task.sleep(for: .seconds(1))
-        seen = try words(on: shown.window)
-        #expect(seen.contains("4 of 4") && !seen.contains("Download"), "\(seen)")
+        #expect(times() == [4, 144_000, 0])
+        try await expect(shown.window, says: ["4 books, all finished", "0 min left", "Listen Again"], not: ["Download"])
     }
 
     /// As in `TabsTests`: a book that plays draws neither the tabs nor the page again.

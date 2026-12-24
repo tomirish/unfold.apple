@@ -127,6 +127,8 @@ struct NowPlayingView: View {
                 }
             }
             .toolbarBackground(.hidden, for: .navigationBar)
+            // The bar would come up for a large title at times, and then it leaves out what is in its middle: the notice.
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 
@@ -263,9 +265,6 @@ struct PlayerControls: View {
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accent) private var accent
     @ScaledMetric(relativeTo: .largeTitle) private var playSize: CGFloat = 64
-    @ScaledMetric(relativeTo: .subheadline) private var buttonWidth: CGFloat = 128
-    @ScaledMetric(relativeTo: .subheadline) private var thirdWidth: CGFloat = 96
-    @ScaledMetric(relativeTo: .caption) private var stackedButtonWidth: CGFloat = 68
 
     /// A finger on the slider: the place under it, and the stretch the slider had when it was put
     /// there. The sound may run into the next chapter meanwhile; the slider waits for the finger.
@@ -296,7 +295,7 @@ struct PlayerControls: View {
             if player.chapterSpan != nil { bookLine }
             scrubber
             transport
-            options
+            PlayerStrip(player: player, panel: $panel, compact: compact)
         }
         .onChange(of: player.session?.libraryItemId) { scrub = nil }
         .padding()
@@ -347,48 +346,6 @@ struct PlayerControls: View {
             .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
     }
-
-    /// Speed, sleep timer, chapters, bookmarks and Up Next, all of one size: in a row where that fits, on
-    /// a short screen with the word under the symbol, otherwise three above two.
-    private var options: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 10) { ForEach(0..<5) { option($0, width: buttonWidth) } }
-            if compact {
-                HStack(spacing: 8) { ForEach(0..<5) { option($0, width: stackedButtonWidth, isStacked: true) } }
-            }
-            VStack(spacing: 10) {
-                HStack(spacing: 10) { ForEach([0, 1, 4], id: \.self) { option($0, width: thirdWidth) } }
-                HStack(spacing: 10) { ForEach(2..<4) { option($0, width: buttonWidth) } }
-            }
-            VStack(spacing: 10) { ForEach(0..<5) { option($0, width: 0) } }
-        }
-    }
-
-    private func option(_ index: Int, width: CGFloat, isStacked: Bool = false) -> some View {
-        let isOn = switch index {
-        case 0: player.speed != 1
-        case 1: player.sleep != .off || panel == .sleep
-        case 2: panel == .chapters
-        case 3: panel == .bookmarks
-        default: panel == .upNext
-        }
-        return Group {
-            switch index {
-            case 0: SpeedMenu(player: player, isLarge: true)
-            case 1: SleepButton(player: player) { toggle(.sleep) }
-            case 2: Button("Chapters", systemImage: PlayerPanel.chapters.symbol) { toggle(.chapters) }
-            case 3: Button("Bookmarks", systemImage: PlayerPanel.bookmarks.symbol) { toggle(.bookmarks) }
-            default: Button("Up Next", systemImage: PlayerPanel.upNext.symbol) { toggle(.upNext) }
-            }
-        }
-        .labelStyle(PlayerButtonLabel(isStacked: isStacked))
-        .buttonStyle(.bordered)
-        .buttonBorderShape(.roundedRectangle(radius: 14))
-        .tint(isOn ? accent : .primary)
-        .frame(minWidth: width)
-    }
-
-    private func toggle(_ kind: PlayerPanel) { panel = panel == kind ? nil : kind }
 
     /// How far the whole book is. It only shows: the chapter list is the way to go far.
     private var bookLine: some View {

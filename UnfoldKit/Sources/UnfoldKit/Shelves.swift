@@ -229,7 +229,28 @@ extension Shelf {
         public var left: Double { length - listened }
         /// The books whose length nobody knows. They are not in the times.
         public var withoutLength = 0
+
+        /// What the line of pieces means, for VoiceOver.
+        public func spoken(of count: Int) -> String {
+            let books = "\(finished) of \(count) finished"
+            return length > 0 ? "\(books), \(DurationText.spoken(listened)) listened, \(DurationText.spoken(left)) left" : books
+        }
     }
+
+    /// Who wrote the series, its books and hours: "Several authors · 6 books, 2 finished · 78 h".
+    public func facts(in places: [String: MediaProgress]) -> String {
+        let sum = figures(in: places)
+        let books = count == 1 ? "1 book" : "\(count) books"
+        let finished = sum.finished == 0 ? "" : count == 1 ? ", finished" : sum.finished == count ? ", all finished" : ", \(sum.finished) finished"
+        return [authorLine, books + finished, sum.length > 0 ? DurationText.short(sum.length) : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+    }
+
+    /// The authors as the book list writes them, so a book by two is of another author line.
+    public var authorLines: [String] {
+        entries.reduce(into: []) { if !$0.contains($1.book.author) { $0.append($1.book.author) } }
+    }
+
+    private var authorLine: String { authorLines.count > 2 ? "Several authors" : authorLines.filter { !$0.isEmpty }.joined(separator: ", ") }
 
     public func figures(in places: [String: MediaProgress]) -> Figures {
         entries.reduce(into: Figures()) { sum, entry in
@@ -244,12 +265,37 @@ extension Shelf {
         }
     }
 
-    /// Up to `most` books beside each other in the order of the shelf, with this one among them, in the
-    /// middle where it can be.
-    public func around(_ bookID: String?, most: Int) -> [BookSummary] {
-        let books = entries.map(\.book), here = books.firstIndex { $0.id == bookID } ?? 0
-        let first = max(0, min(here - most / 2, books.count - most))
-        return Array(books[first...].prefix(most))
+    /// A book's piece of the line that stands for the whole series.
+    public struct Piece: Sendable, Equatable {
+        /// In seconds. A book of unknown length gets as much as the others have on average.
+        public let length: Double
+        /// 0 to 1.
+        public let heard: Double
+    }
+
+    public func pieces(in places: [String: MediaProgress]) -> [Piece] {
+        let known = entries.map(\.book.duration).filter { $0 > 0 }
+        let usual = known.isEmpty ? 1 : known.reduce(0, +) / Double(known.count)
+        return entries.map { entry in
+            let place = places[entry.id], length = entry.book.duration
+            let heard = place?.isFinished == true ? 1 : length > 0 ? min(max(0, (place?.currentTime ?? 0) / length), 1) : 0
+            return Piece(length: length > 0 ? length : usual, heard: heard)
+        }
+    }
+
+    /// Where the pieces are on a line this wide, with a gap between them that gets smaller when there are
+    /// many. Even a short story is wide enough to be seen.
+    public static func spans(of pieces: [Piece], width: CGFloat) -> [(x: CGFloat, width: CGFloat)] {
+        let count = CGFloat(pieces.count), all = pieces.reduce(0) { $0 + $1.length }
+        guard all > 0, width > 0 else { return [] }
+        let gap = min(3, width / count / 3), room = width - gap * (count - 1)
+        let least = min(2, room / count / 2), rest = room - least * count
+        var x: CGFloat = 0
+        return pieces.map { piece in
+            let span = (x: x, width: least + rest * CGFloat(piece.length / all))
+            x += span.width + gap
+            return span
+        }
     }
 }
 

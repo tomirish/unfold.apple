@@ -51,7 +51,7 @@ struct NightTimerTests {
     @Test(arguments: [true, false]) func theHoursShowOnceItIsOn(isDark: Bool) async throws {
         let window = try await show(PlainRows { NightTimerRows() }, isDark: isDark)
         defer { window.isHidden = true }
-        try await expect(window, says: ["Start by Itself", "Not with CarPlay", "only Bluetooth"], headers: ["At Night"], not: ["Until", "Stop After"])
+        try await expect(window, says: ["Start by Itself", "Not with CarPlay", "Bluetooth looks like a speaker"], headers: ["At Night"], not: ["Until", "Stop After"])
         let toggle = try #require(subviews(UISwitch.self, in: window).first)
         #expect(!toggle.isOn)
         toggle.setOn(true, animated: false)

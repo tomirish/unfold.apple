@@ -19,12 +19,14 @@ struct Screen {
     }
 
     /// Allows for what recognition gets wrong, all of it seen in a test of a right page: a space that is
-    /// lost, a line that breaks elsewhere, and a zero read as the letter O. A number has to be the whole
+    /// lost, a line that breaks elsewhere, a zero read as the letter O, and the dot between two words read as
+    /// a bullet or a full stop. A number has to be the whole
     /// number: "1 of 4" is not on a page that says "11 of 4".
     func says(_ wanted: String, inAnyCase: Bool = false) -> Bool {
         guard let first = wanted.first, let last = wanted.last else { return false }
         var pattern = wanted.map { letter in
             if letter.isWhitespace { return #"\s*"# }
+            if letter == "·" { return "[·•.∙⋅・]" }
             return letter == "0" || letter == "O" ? "[0O]" : NSRegularExpression.escapedPattern(for: String(letter))
         }.joined()
         if first.isNumber { pattern = #"(?<![\dO]|\d[.,:])"# + pattern }
@@ -70,7 +72,7 @@ struct ScreenTests {
     @Test(arguments: [("1 h 23 m", "1h 23 m\nListened"), ("0 of 4", "8 h 37 min left\nO of 4\nFinished"),
                       ("after a longer break", "Goes back further after a\nlonger break"), ("Turn Off", "TurnOff"),
                       ("#0E779D", "Light Mode\n#OE779D"), ("10 h", "Book n1\n1O h"), ("1.5", "1.5x -"), ("Book 1", "Book 1\n0 h"),
-                      ("On the Way", "0n the Way")])
+                      ("On the Way", "0n the Way"), ("Book n1 · 8 h", "Book n1 • 8 h"), ("Book n1 · 8 h", "Book n1. 8h")])
     func aMisreadingIsForgiven(wanted: String, read: String) {
         #expect(Screen(text: read).says(wanted))
     }
@@ -78,7 +80,7 @@ struct ScreenTests {
     @Test(arguments: [("0 of 4", "1 of 4"), ("1 of 4", "11 of 4"), ("1 of 4", "1 of 5"), ("10 h", "110 h"), ("10 h", "1.10 h"),
                       ("10 h", "Book n1\n0 h"), ("38 h 37 m", "38 h 31 m"), ("1 h 23 m", "1 h 28 m"), ("3 days", "13 days"),
                       ("1:02:03", "11:02:03"), ("1:02:03", "1:02:030"), ("1.5", "1.55"), ("1.5", "11.5"), ("Next 3", "Next 30"),
-                      ("30 minutes", "3 minutes"), ("Turn Off", "Turn On"), ("Turn Off", "")])
+                      ("30 minutes", "3 minutes"), ("Turn Off", "Turn On"), ("Turn Off", ""), ("Book n1 · 8 h", "Book n1 8 h")])
     func aWrongTextIsNot(wanted: String, read: String) {
         #expect(!Screen(text: read).says(wanted))
     }
