@@ -258,7 +258,7 @@ class Handler(BaseHTTPRequestHandler):
                     )
                 elif name == "stuck":
                     state.stuck.set()
-                elif name in ("stopped", "missed"):
+                elif name in ("stopped", "missed", "skipped"):
                     state.notes.append((state.now(), state.part(), name, value))
         self.answer(200, {})
 

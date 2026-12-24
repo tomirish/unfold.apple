@@ -230,16 +230,32 @@ final class RoughUITests: XCTestCase {
         }
     }
 
-    /// Taps the button that can be touched, not the one behind it. One that isn't there is fine.
+    /// Taps the button that can be touched, not the one behind it. One that isn't there is fine. One that
+    /// moves away under the finger is tried again, and after three times left alone, with a note.
     private func press(_ label: String) {
-        settle(label)
-        // While the screen turns or folds, a button may have no place to touch: that is no failure.
-        let options = XCTExpectedFailure.Options()
-        options.isStrict = false
-        options.issueMatcher = { $0.compactDescription.contains("hittability") || $0.compactDescription.contains("Failed to tap") }
-        XCTExpectFailure("the button moved away", options: options) {
+        isPressing = true
+        defer { isPressing = false }
+        for _ in 0..<3 {
+            settle(label)
+            hasMovedAway = false
             app.buttons.matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex.first { $0.isHittable }?.tap()
+            if !hasMovedAway { return }
+            isMoving = true
         }
+        tell("skipped=\(label.replacing(" ", with: "-"))")
+    }
+    private var isPressing = false
+    private var hasMovedAway = false
+
+    /// While the screen turns or folds, a button may have no place to touch: that is no failure as long as
+    /// Unfold runs. XCTExpectFailure is not for this: it ends the test at the first one.
+    override func record(_ issue: XCTIssue) {
+        let words = issue.compactDescription
+        guard isPressing, words.contains("hittability") || words.contains("Failed to tap"), app.state == .runningForeground else {
+            return super.record(issue)
+        }
+        hasMovedAway = true
+        print("moved away: \(words)")
     }
 
     /// Waits until a button stays where it is, for three seconds at most: a fold or a turn moves it for a while.
