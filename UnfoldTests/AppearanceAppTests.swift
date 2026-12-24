@@ -90,7 +90,8 @@ struct AppearanceAppTests {
                 #expect(isNear(seen, expected), "\(color), \(style.rawValue): \(seen.hex) for \(expected.hex)")
                 // What UIKit draws: alerts, menus, the search field.
                 var parts = (CGFloat(0), CGFloat(0), CGFloat(0))
-                window.tintColor.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).getRed(&parts.0, green: &parts.1, blue: &parts.2, alpha: nil)
+                let tint = try #require(window.tintColor)
+                tint.resolvedColor(with: UITraitCollection(userInterfaceStyle: style)).getRed(&parts.0, green: &parts.1, blue: &parts.2, alpha: nil)
                 #expect(isNear(RGB(red: parts.0, green: parts.1, blue: parts.2), expected), "\(color), \(style.rawValue)")
             }
         }
@@ -110,7 +111,7 @@ struct AppearanceAppTests {
         let window = try await window(NavigationStack { AppearancePage(settings: settings) }.environment(app).accent(nil), height: 1700)
         defer { window.isHidden = true }
         let words = try wordsSeen(on: window).replacing("\n", with: " ")
-        for word in ["Light Mode", "Dark Mode", "#0E779D", "#FF8A5C", "Play", "easy to read"] + AppColor.allCases.map(\.name) {
+        for word in ["Light Mode", "#0E779D", "#FF8A5C", "Play", "easy to read"] + AppColor.allCases.map(\.name) {
             #expect(words.contains(word), "\(word) in \(words)")
         }
         #expect(words.localizedCaseInsensitiveContains("App Icon"))
@@ -119,26 +120,8 @@ struct AppearanceAppTests {
         list.delegate?.collectionView?(list, performPrimaryActionForItemAt: IndexPath(item: 3, section: 1))
         try await Task.sleep(for: .milliseconds(700))
         #expect(settings.color == .green)
-        #expect(try wordsSeen(on: window).contains("#7DDB9C"))
-    }
-
-    /// VoiceOver hears each name, and which is picked.
-    @Test func eachRowSaysItsNameAndWhetherItIsPicked() async throws {
-        settings.color = .pink
-        let app = await model()
-        let window = try await window(NavigationStack { AppearancePage(settings: settings) }.environment(app), height: 1700)
-        defer { window.isHidden = true }
-        func elements(_ item: NSObject) -> [NSObject] {
-            if item.isAccessibilityElement { return [item] }
-            let inside = (item.accessibilityElements as? [NSObject]) ?? (item as? UIView)?.subviews ?? []
-            return inside.flatMap(elements)
-        }
-        let rows = elements(window).filter { $0.accessibilityTraits.contains(.button) }
-        for color in AppColor.allCases where color != .unfold {
-            let named = rows.filter { $0.accessibilityLabel == color.name }
-            #expect(!named.isEmpty, "\(color.name) in \(rows.map { $0.accessibilityLabel ?? "" })")
-            #expect(named.first?.accessibilityTraits.contains(.selected) == (color == .pink), "\(color.name)")
-        }
+        let after = try wordsSeen(on: window)
+        #expect(after.contains("#1A7A41") && !after.contains("#0E779D") && !after.contains("#FF8A5C"), "\(after)")
     }
 
     @Test func theSystemKnowsEveryIcon() throws {

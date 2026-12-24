@@ -19,13 +19,13 @@ extension View {
     func accent(_ picked: Shades?) -> some View {
         tint(picked?.color)
             .environment(\.accent, picked?.color ?? Color("AccentColor"))
-            .background { WindowTint(color: picked.map { UIColor($0.color) }).accessibilityHidden(true) }
+            .background { WindowTint(color: UIColor(picked?.color ?? Color("AccentColor"))).accessibilityHidden(true) }
     }
 }
 
 /// Alerts, menus and the search field are UIKit's, and take the window's color.
 private struct WindowTint: UIViewRepresentable {
-    let color: UIColor?
+    let color: UIColor
 
     func makeUIView(context: Context) -> TintView { TintView() }
     func updateUIView(_ view: TintView, context: Context) { view.color = color }
