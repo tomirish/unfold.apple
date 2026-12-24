@@ -70,21 +70,13 @@ private struct ShelfPage: View {
     let openPlayer: () -> Void
 
     var body: some View {
-        let isOfOne = authors.count < 2
+        let isOfOne = shelf.authorLines.count < 2
         ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {
-                PageHead(name: shelf.name, detail: detail) {
-                    if shelf.kind == .series {
-                        SeriesCovers(shelf: shelf, tools: tools, height: $0)
-                    } else {
-                        ShelfPicture(shelf: shelf, client: tools.client, size: $0)
-                    }
-                } action: {
-                    if shelf.kind == .series {
-                        SeriesFigures(shelf: shelf, library: tools.library)
-                        SeriesButton(shelf: shelf, tools: tools, openPlayer: openPlayer)
-                        DownloadRest(shelf: shelf, tools: tools)
-                    }
+                if shelf.kind == .series {
+                    SeriesHead(shelf: shelf, tools: tools, openPlayer: openPlayer)
+                } else {
+                    PageHead(name: shelf.name, detail: detail) { ShelfPicture(shelf: shelf, client: tools.client, size: $0) } action: {}
                 }
                 ForEach(shelf.groups) { group in
                     if shelf.kind != .series { heading(group) }
@@ -102,20 +94,10 @@ private struct ShelfPage: View {
         .inlineTitle()
     }
 
-    /// As the book list writes them, so a book by two is of another author line.
-    private var authors: [String] {
-        shelf.entries.reduce(into: []) { if !$0.contains($1.book.author) { $0.append($1.book.author) } }
-    }
-
+    /// Of an author or narrator.
     private var detail: String {
-        switch shelf.kind {
-        case .series:
-            let authors = authors
-            return authors.count > 2 ? "Several authors" : authors.joined(separator: ", ")
-        case .author, .narrator:
-            let series = shelf.groups.count { $0.series != nil }
-            return bookCount(shelf.count) + (series == 0 ? "" : " · \(series) series")
-        }
+        let series = shelf.groups.count { $0.series != nil }
+        return bookCount(shelf.count) + (series == 0 ? "" : " · \(series) series")
     }
 
     private func number(_ entry: Shelf.Entry, in group: Shelf.Group) -> String? {
@@ -143,81 +125,92 @@ private struct ShelfPage: View {
     }
 }
 
-/// Up to five books of a series side by side, with the one its button plays in front. A view of its own:
-/// it follows the places. Where there is less room they are smaller.
-private struct SeriesCovers: View {
+/// A series above its books: what it is, its covers as a folded strip, how far it was heard, and the
+/// button that goes on with it.
+private struct SeriesHead: View {
     let shelf: Shelf
     let tools: LibraryTools
-    let height: CGFloat
+    let openPlayer: () -> Void
 
     var body: some View {
-        let current = shelf.next(in: tools.library.progress)?.book.id
-        let books = shelf.around(current, most: 5)
-        let front = books.firstIndex { $0.id == current } ?? 0
-        ViewThatFits(in: .horizontal) {
-            row(books, front: front, height: height)
-            row(books, front: front, height: height * 0.75)
-            row(books, front: front, height: height * 0.66)
-            row(books, front: front, height: height * 0.58)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(shelf.name).font(.title.bold()).accessibilityAddTraits(.isHeader)
+            SeriesFacts(shelf: shelf, library: tools.library).padding(.top, 2)
+            SeriesStrip(shelf: shelf, tools: tools).padding(.top, 16)
+            SeriesProgress(shelf: shelf, library: tools.library).padding(.top, 12)
+            SeriesButton(shelf: shelf, tools: tools, openPlayer: openPlayer).padding(.top, 10)
+            BooksHeading(shelf: shelf, tools: tools).padding(.top, 12)
         }
-        .accessibilityHidden(true)
-    }
-
-    /// Each covers a part of the next one out from the front.
-    private func row(_ books: [BookSummary], front: Int, height: CGFloat) -> some View {
-        let side = height * 0.86
-        return HStack(spacing: -side * 0.4) {
-            ForEach(Array(books.enumerated()), id: \.element.id) { place, book in
-                CoverView(bookID: book.id, client: tools.client, size: place == front ? height : side)
-                    .overlay { if place == front { RoundedRectangle(cornerRadius: height > 100 ? 12 : 6).stroke(.tint, lineWidth: 3) } }
-                    .shadow(color: .black.opacity(0.3), radius: 5, y: 2)
-                    .zIndex(-Double(abs(place - front)))
-            }
-        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
 
-/// The whole of a series: its books and hours, how many are finished, and how much was listened to and is
-/// left. A view of its own: it follows the places.
-private struct SeriesFigures: View {
+/// A view of its own: it follows the places.
+private struct SeriesFacts: View {
     let shelf: Shelf
     let library: LibraryModel
 
     var body: some View {
-        let sum = shelf.figures(in: library.progress)
-        let hasTimes = sum.length > 0
-        VStack(spacing: 10) {
-            Text(bookCount(shelf.count) + (hasTimes ? " · \(DurationText.short(sum.length))" : ""))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-            ViewThatFits(in: .horizontal) {
-                HStack(alignment: .top, spacing: 24) { figures(sum, hasTimes: hasTimes) }
-                VStack(spacing: 10) { figures(sum, hasTimes: hasTimes) }
-            }
-            if hasTimes, sum.withoutLength > 0 {
-                Text("The times leave out \(bookCount(sum.withoutLength)) of unknown length.")
-                    .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            }
-        }
-        .font(.subheadline)
+        Text(shelf.facts(in: library.progress)).font(.subheadline).foregroundStyle(.secondary)
     }
+}
 
-    @ViewBuilder private func figures(_ sum: Shelf.Figures, hasTimes: Bool) -> some View {
-        figure("\(sum.finished) of \(shelf.count)", "Finished")
-        if hasTimes {
-            figure(DurationText.short(sum.listened), "Listened", spoken: DurationText.spoken(sum.listened))
-            figure(DurationText.short(sum.left), "Left", spoken: DurationText.spoken(sum.left))
+/// The strip of covers, open at the book the button plays. A view of its own: it follows the places.
+private struct SeriesStrip: View {
+    let shelf: Shelf
+    let tools: LibraryTools
+
+    var body: some View {
+        let books = shelf.entries.map(\.id), current = shelf.next(in: tools.library.progress)?.book.id
+        FoldedStripView(bookIDs: books, client: tools.client, open: books.firstIndex { $0 == current } ?? 0) {
+            tools.open(.book($0))
         }
     }
+}
 
-    private func figure(_ value: String, _ name: String, spoken: String? = nil) -> some View {
-        VStack(spacing: 2) {
-            Text(value).font(.headline).monospacedDigit()
-            Text(name).font(.footnote).foregroundStyle(.secondary)
+/// A line with a piece for every book, as long as the book is and filled as far as it was heard, with the
+/// times under it. A view of its own: it follows the places.
+private struct SeriesProgress: View {
+    let shelf: Shelf
+    let library: LibraryModel
+    @Environment(\.accent) private var accent
+
+    var body: some View {
+        let sum = shelf.figures(in: library.progress), pieces = shelf.pieces(in: library.progress)
+        VStack(alignment: .leading, spacing: 7) {
+            Canvas { context, size in
+                for (piece, span) in zip(pieces, Shelf.spans(of: pieces, width: size.width)) {
+                    let place = CGRect(x: span.x, y: 0, width: span.width, height: size.height)
+                    var book = context
+                    book.clip(to: Path(roundedRect: place, cornerRadius: min(3, span.width / 2)))
+                    book.fill(Path(place), with: .style(.quaternary))
+                    book.fill(Path(CGRect(x: span.x, y: 0, width: span.width * piece.heard, height: size.height)), with: .color(accent))
+                }
+            }
+            .frame(height: 12)
+            if sum.length > 0 {
+                let listened = Text("\(DurationText.length(sum.listened)) listened"), left = Text("\(DurationText.length(sum.left)) left")
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 12) {
+                        listened
+                        Spacer(minLength: 0)
+                        left
+                    }
+                    VStack(alignment: .leading, spacing: 2) {
+                        listened
+                        left
+                    }
+                }
+                if sum.withoutLength > 0 { Text("The times leave out \(bookCount(sum.withoutLength)) of unknown length.") }
+            }
         }
+        .font(.footnote)
+        .foregroundStyle(.secondary)
+        .monospacedDigit()
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(name)
-        .accessibilityValue(spoken ?? value)
+        .accessibilityLabel("Progress")
+        .accessibilityValue(sum.spoken(of: shelf.count)
+            + (sum.length > 0 && sum.withoutLength > 0 ? ". The times leave out \(bookCount(sum.withoutLength)) of unknown length." : ""))
     }
 }
 
@@ -233,7 +226,7 @@ private struct SeriesButton: View {
         let places = tools.library.progress
         if let next = shelf.next(in: places) {
             let isPlaying = tools.player.session?.libraryItemId == next.book.id && tools.player.isPlaying
-            BigButton(title: isPlaying ? "Now Playing" : next.title) {
+            BigButton(title: isPlaying ? "Now Playing" : next.title, detail: "\(next.book.title) · \(tools.library.leftText(for: next.book))") {
                 if isPlaying {
                     openPlayer()
                 } else if case .again = next {
@@ -247,17 +240,15 @@ private struct SeriesButton: View {
             } message: {
                 Text("“\(next.book.title)” starts from its beginning.")
             }
-            Text("\(next.book.title) · \(tools.library.leftText(for: next.book))")
-                .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
         }
     }
 
     private func play(_ book: BookSummary) { Task { await app.play(book.id) } }
 }
 
-/// Asks for every book of a series that is still to be heard and not on this device. A view of its own: a
-/// download under way moves many times a second.
-private struct DownloadRest: View {
+/// "Books", and the button that asks for every one still to be heard and not on this device. A view of its
+/// own: a download under way moves many times a second.
+private struct BooksHeading: View {
     let shelf: Shelf
     let tools: LibraryTools
     @Environment(AppModel.self) private var app
@@ -269,26 +260,48 @@ private struct DownloadRest: View {
         let books = shelf.entries.map(\.book).filter(\.isPlayable)
         let rest = books.filter { app.downloads.canAsk(for: $0.id) && tools.library.progress[$0.id]?.isFinished != true }
         let coming = books.count { !app.downloads.canAsk(for: $0.id) && !app.downloads.isDownloaded($0.id) }
-        VStack(spacing: 6) {
-            if !rest.isEmpty {
-                Button("Download the Rest (\(rest.count))", systemImage: "arrow.down.circle") { asks = true }
-                    .buttonStyle(.bordered)
-                    .disabled(isAsking)
-                    .confirmationDialog("Download \(bookCount(rest.count))?", isPresented: $asks, titleVisibility: .visible) {
-                        Button("Download") { Task { await download(rest) } }
-                    } message: {
-                        Text("About \(DownloadsView.text(DownloadsModel.room(for: rest))) on this device.")
-                    }
+        VStack(alignment: .leading, spacing: 2) {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) {
+                    title
+                    Spacer(minLength: 0)
+                    button(rest)
+                }
+                VStack(alignment: .leading, spacing: 0) {
+                    title
+                    button(rest)
+                }
             }
+            .frame(minHeight: 44)
             if coming > 0 { Text("Downloading \(bookCount(coming))").font(.footnote).foregroundStyle(.secondary) }
             if let reason = rest.lazy.compactMap({ reason($0.id) }).first {
-                Text(reason).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                Text(reason).font(.footnote).foregroundStyle(.secondary)
             }
         }
         .alert("Couldn't Download All", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK") {}
         } message: {
             Text(problem ?? "")
+        }
+    }
+
+    private var title: some View { Text("Books").font(.title3.bold()).accessibilityAddTraits(.isHeader) }
+
+    @ViewBuilder private func button(_ rest: [BookSummary]) -> some View {
+        if !rest.isEmpty {
+            Button { asks = true } label: {
+                Label("Download the Rest (\(rest.count))", systemImage: "arrow.down.circle")
+                    .font(.subheadline)
+                    .frame(minHeight: 44)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.borderless)
+            .disabled(isAsking)
+            .confirmationDialog("Download \(bookCount(rest.count))?", isPresented: $asks, titleVisibility: .visible) {
+                Button("Download") { Task { await download(rest) } }
+            } message: {
+                Text("About \(DownloadsView.text(DownloadsModel.room(for: rest))) on this device.")
+            }
         }
     }
 
@@ -320,13 +333,23 @@ private extension Shelf.Next {
 
 private struct BigButton: View {
     let title: String
+    /// Which book it is about. With it the button is as wide as the page.
+    var detail: String?
     let action: () -> Void
 
     var body: some View {
-        Button(action: action) { Text(title).onAccent().frame(maxWidth: 320) }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .padding(.top, 6)
+        Button(action: action) {
+            VStack(spacing: 1) {
+                Text(title).fontWeight(detail == nil ? nil : .semibold)
+                if let detail { Text(detail).font(.footnote) }
+            }
+            .multilineTextAlignment(.center)
+            .onAccent()
+            .frame(maxWidth: detail == nil ? 320 : .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .padding(.top, 6)
     }
 }
 

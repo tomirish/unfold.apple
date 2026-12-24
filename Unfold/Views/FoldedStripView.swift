@@ -64,7 +64,7 @@ private struct FoldedCover: View {
             .transformEffect(panel.transform(side: side))
             .frame(width: panel.width, height: height, alignment: .topLeading)
             .contentShape(.rect)
-            .shadow(color: .black.opacity(isOpen ? 0.4 : 0), radius: 9, y: 4)
+            .shadow(color: .black.opacity(isOpen ? 0.3 : 0), radius: 8, y: 6)
     }
 
     /// The light comes from the left: a panel that turns away from it darkens towards its far edge.
