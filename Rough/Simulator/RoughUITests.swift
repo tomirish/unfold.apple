@@ -88,11 +88,14 @@ final class RoughUITests: XCTestCase {
     private func manyChapters(_ title: String) {
         mark("many-chapters")
         guard play(title) else { return }
-        press("Chapters")
+        sleep(1)
+        func openList() -> XCUIElement? { app.collectionViews.allElementsBoundByIndex.last { $0.exists && $0.isHittable } }
+        // A wide player may bring its list back, and then the button would put it away.
+        if openList() == nil { press("Chapters") }
         sleep(1)
         for i in 0..<5 {
             // Looked up each time: the list goes when the sheet is thrown away.
-            guard let list = app.collectionViews.allElementsBoundByIndex.last(where: { $0.exists && $0.isHittable }) else { break }
+            guard let list = openList() else { break }
             if i < 3 { list.swipeUp(velocity: .fast) } else { list.swipeDown(velocity: .fast) }
         }
         press("Done")
