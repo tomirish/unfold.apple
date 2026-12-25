@@ -270,11 +270,23 @@ private struct RangeHeading: View {
     let go: (Int) -> Void
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            words
-            if total.range != .all {
-                arrow("chevron.left", "Earlier", to: back + 1, isOn: hasEarlier)
-                arrow("chevron.right", "Later", to: back - 1, isOn: hasLater)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(alignment: .top, spacing: 0) {
+                figures.frame(maxWidth: .infinity, alignment: .leading)
+                if total.range != .all {
+                    arrow("chevron.left", "Earlier", to: back + 1, isOn: hasEarlier)
+                    arrow("chevron.right", "Later", to: back - 1, isOn: hasLater)
+                }
+            }
+            // Under the arrows, as wide as the page: on two lines it would push the book down.
+            if let line = total.line(summary, back: back) {
+                Text(line).font(.subheadline).foregroundStyle(.secondary)
+            } else if total.seconds == 0, back == 0, let last = summary.lastHeard(in: total.range), let other = summary.total(of: total.range, back: last) {
+                // Nothing in it yet: the last one that has something is a tap away.
+                Button("See \(other.titleInText(summary)), \(DurationText.length(other.seconds))") { go(last) }
+                    .buttonStyle(.borderless)
+                    .font(.subheadline)
+                    .accessibilityLabel("See \(other.titleInText(summary)), \(DurationText.spoken(other.seconds))")
             }
         }
         .padding(.leading, 4)
@@ -288,28 +300,12 @@ private struct RangeHeading: View {
             .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
-    @ViewBuilder private var words: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            figures
-            // Nothing in it yet: the last one that has something is a tap away.
-            if total.seconds == 0, back == 0, let last = summary.lastHeard(in: total.range), let other = summary.total(of: total.range, back: last) {
-                Button("See \(other.titleInText(summary)), \(DurationText.length(other.seconds))") { go(last) }
-                    .buttonStyle(.borderless)
-                    .font(.subheadline)
-                    .frame(minHeight: 32)
-                    .accessibilityLabel("See \(other.titleInText(summary)), \(DurationText.spoken(other.seconds))")
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
     private var figures: some View {
         let days = "on \(count(total.daysHeard, "day"))", nothing = back == 0 ? "Nothing yet" : "No listening"
         return VStack(alignment: .leading, spacing: 2) {
             Text(total.title(summary)).font(.title2.bold())
             Text(total.seconds > 0 ? "\(DurationText.length(total.seconds)) \(days)" : nothing)
                 .accessibilityLabel(total.seconds > 0 ? "\(DurationText.spoken(total.seconds)) \(days)" : nothing)
-            if let line = total.line(summary, back: back) { Text(line).font(.subheadline).foregroundStyle(.secondary) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
