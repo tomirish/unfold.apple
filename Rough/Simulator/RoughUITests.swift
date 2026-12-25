@@ -214,28 +214,21 @@ final class RoughUITests: XCTestCase {
         sleep(1)
         for _ in 0..<2 where !app.searchFields.firstMatch.isHittable { back() }
         let field = app.searchFields.firstMatch
-        guard field.waitForExistence(timeout: 5) else {
+        guard field.waitForExistence(timeout: 5), tap({ field.exists ? field : nil }) else {
             return miss("search")
         }
-        field.tap()
         let clear = field.buttons["Clear text"]
         if clear.exists { clear.tap() }
         // Return puts the keyboard away, which would cover the book's button.
         field.typeText(title + "\n")
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", title + ",")).firstMatch
-        guard row.waitForExistence(timeout: 10) else { return miss("book") }
-        row.tap()
+        guard row.waitForExistence(timeout: 10), tap({ row.exists ? row : nil }) else { return miss("book") }
         let start = app.buttons.matching(NSPredicate(format: "label IN {'Resume', 'Play', 'Listen Again', 'Now Playing'}"))
         guard start.firstMatch.waitForExistence(timeout: 20) else { return miss("book-page") }
         // The mini player has a Play of its own, a small one.
-        var button: XCUIElement?
-        for _ in 0..<4 {
-            button = start.allElementsBoundByIndex.first { $0.frame.width > 100 && $0.isHittable }
-            if button != nil { break }
-            app.swipeUp(velocity: .slow)
-        }
-        guard let button else { return miss("play") }
-        button.tap()
+        let button = { start.allElementsBoundByIndex.first { $0.frame.width > 100 && $0.isHittable } }
+        for _ in 0..<4 where button() == nil { app.swipeUp(velocity: .slow) }
+        guard tap(button) else { return miss("play") }
         return app.buttons["Next Chapter"].waitForExistence(timeout: 25) || miss("player")
     }
 
@@ -259,55 +252,70 @@ final class RoughUITests: XCTestCase {
         for label in ["Done", "Close", "Cancel", "BackButton", "Back", "Search"] {
             let found = app.buttons.matching(NSPredicate(format: "label == %@ OR identifier == %@", label, label)).firstMatch
             if found.exists, found.isHittable {
-                found.tap()
+                _ = tap { found.exists ? found : nil }
                 sleep(1)
                 return
             }
         }
     }
 
-    /// Taps the button that can be touched, not the one behind it. One that isn't there is fine. One that
-    /// moves away under the finger is tried again, and after three times left alone, with a note.
+    /// Taps the button that can be touched, not the one behind it. One that isn't there is fine.
     private func press(_ label: String) {
-        isPressing = true
-        defer { isPressing = false }
+        let found = app.buttons.matching(NSPredicate(format: "label == %@", label))
+        _ = tap { found.allElementsBoundByIndex.first { $0.isHittable } }
+        if hasMovedAway { tell("skipped=\(label.replacing(" ", with: "-"))") }
+    }
+
+    /// Taps what is found, once it lies still. One that moves away under the finger all the same is tried
+    /// again, and after three times left alone. Whether there was something to tap, and it was tapped.
+    private func tap(_ find: () -> XCUIElement?) -> Bool {
+        isTapping = true
+        defer { isTapping = false }
         for _ in 0..<3 {
-            settle(label)
-            hasMovedAway = false
-            app.buttons.matching(NSPredicate(format: "label == %@", label)).allElementsBoundByIndex.first { $0.isHittable }?.tap()
-            if !hasMovedAway { return }
+            let button = lyingStill(find)
+            if !hasMovedAway { button?.tap() }
+            if !hasMovedAway { return button != nil }
             isMoving = true
         }
-        tell("skipped=\(label.replacing(" ", with: "-"))")
+        return false
     }
-    private var isPressing = false
+    private var isTapping = false
     private var hasMovedAway = false
 
-    /// While the screen turns or folds, a button may have no place to touch: that is no failure as long as
-    /// Unfold runs. XCTExpectFailure is not for this: it ends the test at the first one.
+    /// While the screen turns or folds, a button may have no place to touch, or be gone: that is no failure as
+    /// long as Unfold runs. XCTExpectFailure is not for this: it ends the test at the first one.
     override func record(_ issue: XCTIssue) {
         let words = issue.compactDescription
-        guard isPressing, words.contains("hittability") || words.contains("Failed to tap"), app.state == .runningForeground else {
+        guard isTapping, ["hittability", "Failed to tap", "matches found"].contains(where: words.contains), app.state == .runningForeground else {
             return super.record(issue)
         }
         hasMovedAway = true
         print("moved away: \(words)")
     }
 
-    /// Waits until a button stays where it is, for three seconds at most: a fold or a turn moves it for a while.
-    private func settle(_ label: String) {
-        guard isMoving else { return }
-        isMoving = false
-        let button = app.buttons.matching(NSPredicate(format: "label == %@", label)).firstMatch
-        var last = CGRect.null
-        for _ in 0..<10 {
-            let now = button.exists ? button.frame : .null
-            if now == last { return }
-            last = now
-            usleep(300_000)
+    /// Waits after a fold or a turn until the button has been in one place for a whole second, for six at
+    /// most. Less is not enough: the screen may begin to move only a second after it was told to. While it
+    /// folds no button can be touched for a while, so one is only taken for missing after three seconds.
+    private func lyingStill(_ find: () -> XCUIElement?) -> XCUIElement? {
+        hasMovedAway = false
+        guard isMoving else { return find() }
+        let end = Date().addingTimeInterval(6)
+        var place = CGRect.null, since = Date()
+        while true {
+            hasMovedAway = false
+            let button = find(), now = button?.frame ?? .null
+            if now != place || hasMovedAway {
+                place = now
+                since = Date()
+            } else if Date().timeIntervalSince(since) > (button == nil ? 3 : 1) {
+                isMoving = false
+                return button
+            }
+            if Date() > end { return button }
+            usleep(100_000)
         }
     }
-    /// The screen was folded or turned since the last tap.
+    /// The screen was folded or turned, and has not been seen lying still since.
     private var isMoving = false
 
     private func turn(_ way: UIDeviceOrientation) {
