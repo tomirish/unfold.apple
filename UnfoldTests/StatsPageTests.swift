@@ -43,6 +43,21 @@ struct StatsPageTests {
         }
     }
 
+    /// Keeps a movement at its start until it is let go: no test has to be quick enough to see one.
+    @MainActor private final class Hold {
+        private var isOn = false
+        func on() { isOn = true }
+        func letGo() { isOn = false }
+        /// Starts in the far future while held, and so has not begun at any moment there is.
+        func now() -> Date { isOn ? .distantFuture : Date() }
+        func wait(_ seconds: TimeInterval) async throws {
+            guard isOn else { return try await Task.sleep(for: .seconds(seconds)) }
+            while isOn { try await Task.sleep(for: .milliseconds(10)) }
+        }
+    }
+
+    private let book = Hold(), wave = Hold()
+
     private let defaults = UserDefaults(suiteName: "unfold-stats-page-\(UUID().uuidString)")!
 
     private func open(_ server: ListeningServer, width: CGFloat, height: CGFloat = 3800, range: StatsRange = .year) async throws -> UIWindow {
@@ -57,7 +72,8 @@ struct StatsPageTests {
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: width, height: height)
         window.overrideUserInterfaceStyle = .light
-        let host = UIHostingController(rootView: StatsView(client: client, library: library, model: model).environment(app))
+        let host = UIHostingController(rootView: StatsView(client: client, library: library, model: model, opening: BookOpening(now: book.now, wait: book.wait),
+                                                              turn: SoundWaveTurn(now: wave.now, wait: wave.wait)).environment(app))
         host.traitOverrides.preferredContentSizeCategory = .large
         window.rootViewController = host
         window.isHidden = false
@@ -179,19 +195,16 @@ struct StatsPageTests {
         }
     }
 
-    /// Another range waves and comes to rest as if the page had opened with it.
+    /// Another range starts from the bars before it and comes to rest as if the page had opened with it.
     @Test func anotherRangeWavesAndSettles() async throws {
         let window = try await open(ListeningServer(days: 340, books: 0), width: 390)
         defer { window.isHidden = true }
         _ = try await settled(window)
+        wave.on()
         try await pick(.week, in: window)
-        var seen: Set<Data> = []
-        let start = ContinuousClock.now
-        while ContinuousClock.now < start + .seconds(1.4) {
-            try await Task.sleep(for: .milliseconds(20))
-            if let picture = picture(window).pngData() { seen.insert(picture) }
-        }
-        #expect(seen.count > 5, "\(seen.count) pictures")
+        let start = try await settled(window)
+        wave.letGo()
+        #expect(try await wait { try accent(picture(window)) != accent(start) }, "the wave never began")
         let after = try await settled(window)
         let straight = try await page(days: 340, books: 0, width: 390, range: .week).picture
         #expect(try accent(after) == accent(straight))
@@ -213,9 +226,11 @@ struct StatsPageTests {
     /// It opens with the page and then lies still; a pull to refresh leaves it open.
     @Test func theBookOpensWithThePageAndNotAfterARefresh() async throws {
         let server = ListeningServer(days: 340, books: 1)
+        book.on()
         let window = try await open(server, width: 390)
         defer { window.isHidden = true }
         #expect(try await wait { try accent(picture(window)) > 45_000 }, "the book was never closed")
+        book.letGo()
         let lies = try await settled(window), open = lies.pngData()
         #expect(try accent(lies) < 35_000)
 
