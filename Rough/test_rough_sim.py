@@ -23,7 +23,7 @@ class Idle(unittest.TestCase):
         meter = Meter(Path(tempfile.gettempdir()))
         meter.pids = [1]
         meter.samples = [
-            (t, 1, t * share / 100, 100.0, t * wakes, t * audio / 100)
+            (t, 1, t * share / 100, 100.0, t * wakes, t * audio / 100, 0.0)
             for t in range(0, 200, 2)
         ]
         return [f for f in judge(meter, [], True, False)[0] if "background" in f]
@@ -60,6 +60,41 @@ class Idle(unittest.TestCase):
         state.notes = [(60, "slow-press", "lost", "4-of-4")]
         faults = judge(Meter(Path(tempfile.gettempdir())), [], True, True)[0]
         self.assertTrue(any("4 of 4 slow presses" in f for f in faults), faults)
+
+
+class NeverIdle(unittest.TestCase):
+    """XCTest waited for an animation from second 100, and Unfold was started again at 130."""
+
+    def judged(self, share=0.7, drawn=0.02, pids=(1, 2), step=2):
+        state.now = lambda: 200
+        state.parts = [(0, "rough"), (100, "never-idle"), (130, "started-again")]
+        state.screen, state.hangs, state.notes, state.reports = [], [], [], []
+        meter = Meter(Path(tempfile.gettempdir()))
+        meter.pids = list(pids)
+        meter.samples = [
+            (t, 1, t * share / 100, 100.0, 0, 0, t * drawn / 100)
+            for t in range(0, 130, step)
+        ]
+        faults, lines = judge(meter, [], True, False)
+        kinds = ("battery", "crash", "XCTest")
+        return [f for f in faults if f.startswith(kinds)], lines
+
+    def test_a_count_that_is_wrong_is_told_and_no_fault(self):
+        faults, lines = self.judged()
+        self.assertEqual(faults, [])
+        self.assertTrue(any("started again" in line for line in lines), lines)
+
+    def test_an_animation_the_system_runs_is_found(self):
+        self.assertIn("never ends, 13.80%", self.judged(drawn=13.8)[0][0])
+
+    def test_one_that_unfold_draws_is_found(self):
+        self.assertIn("10.70% of a core never idle", self.judged(share=10.7)[0][0])
+
+    def test_nothing_measured_is_a_fault(self):
+        self.assertIn("nothing was measured", self.judged(step=60)[0][0])
+
+    def test_one_start_more_than_the_tests_own_is_a_crash(self):
+        self.assertIn("ran 3 times", self.judged(pids=(1, 2, 3))[0][0])
 
 
 class Leaving(unittest.TestCase):

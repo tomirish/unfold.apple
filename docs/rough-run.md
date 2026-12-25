@@ -18,7 +18,7 @@ of every feature.
 | Watching for shakes too early | Any second with the sensor on, except in the timer's last two minutes while it plays | It costs battery. |
 | Stopped with no reason shown | 90 seconds after the last tap the book that was asked for plays, or the screen says why not. Silence for 60 seconds with a good connection counts too. | A call gives up after 15 seconds and a few of them can follow each other. After that nothing is still on its way. |
 | A lost choice | One. In the player's open menu, pressed for 1.3 seconds four times while the book plays | A slow finger is no mistake: 16 of 16 such presses were lost before 2026-12-24, and nothing said so. |
-| Busy while paused | On screen 3% of one core, in the background 0.5% and 5 wake-ups a second. From 90 seconds after the last tap or change, at most one call, one write and one change to the screen or the Lock Screen an hour. | Battery drain is what people report most about the other app. In the background a paused app should be asleep. A simulator does not put it to sleep, and keeps an audio thread of its own running that is told apart and not counted. |
+| Busy while paused | On screen 3% of one core, and 3% to draw it, in the background 0.5% and 5 wake-ups a second. From 90 seconds after the last tap or change, at most one call, one write and one change to the screen or the Lock Screen an hour. | Battery drain is what people report most about the other app. In the background a paused app should be asleep. A simulator does not put it to sleep, and keeps an audio thread of its own running that is told apart and not counted. |
 | Busy while playing | 400 calls an hour; in the background 5% of one core | One place every 15 seconds is 240 calls an hour. |
 
 ## The two layers
@@ -55,6 +55,17 @@ After a fold or a turn the test taps a button only once it has lain still for a 
 may begin to move up to a second after it was told to. While it folds no button can be touched, so one
 counts as missing only after three seconds. One that moves away all the same is tried again, and after
 three times left alone, with a note.
+
+XCTest waits before and after each tap until every animation has ended, and it knows that by counting: one up
+when an animation of UIKit's begins, one down when it ends. After a fast fold and turn, Core Animation at times
+tells the beginning of one animation twice and its end once. Then the count never gets back to nothing, and each tap
+waits 60 seconds ("App animations complete notification not received"). Seen on 2026-12-24: the count stood at 1, no
+layer had such an animation any more, and the app took 0.7% of a core and drawing it 0.02%, as in a healthy run. One of UIKit's that
+really never ends looks the same to XCTest, but costs: in a bare app 14% of a core to draw it. So when a tap has
+waited that long, the run pauses the book, leaves Unfold alone for 30 seconds, measures both, and starts it again.
+Over the limit it is a fault; under it the report has a note. An animation the app draws itself (11% in the app,
+in the same bare app) XCTest does not count at all: the 30 seconds paused on screen at the end find that one, if
+it still runs then.
 
 It does not cover downloading (a background session needs https; the downloaded books are put there),
 CarPlay, or anything only a phone shows: battery, heat, memory pressure, real calls and headphones.

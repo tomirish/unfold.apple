@@ -37,7 +37,7 @@ PROCESS = "UnfoldRough"
 HANG = 500  # ms the main thread kept a tap waiting
 LATE = 100  # ms the watchdog itself ran late: the Mac was busy, and the figure says nothing
 GROWTH = 30  # MB more at the end of the last lap than at the end of the second
-PAUSED_ON_SCREEN = 3.0  # % of one core
+PAUSED_ON_SCREEN = 3.0  # % of one core, and as much again for drawing it
 PAUSED_IN_BACKGROUND = 0.5
 WAKES_IN_BACKGROUND = 5  # a second, while paused
 PLAYING_IN_BACKGROUND = 5.0
@@ -484,6 +484,18 @@ def audio_seconds(pid):
     return used / 1e9
 
 
+def drawer_of(pid):
+    """The process that draws the simulator's screen. An animation the system runs costs there and nothing
+    in the app: in a bare app one that never ends took 0.5% of a core in the app and 14% there."""
+    parent = subprocess.run(
+        ["ps", "-o", "ppid=", "-p", str(pid)], capture_output=True, text=True
+    ).stdout.strip()
+    found = subprocess.run(
+        ["pgrep", "-P", parent, "-x", "backboardd"], capture_output=True, text=True
+    ).stdout.split()
+    return int(found[0]) if found else None
+
+
 def is_off_screen(start, stop):
     """Unfold said that it left, and not that it came back meanwhile."""
     before = [what for at, what, _ in state.screen if at <= start + 8]
@@ -512,6 +524,7 @@ class Meter(threading.Thread):
         super().__init__(daemon=True)
         self.folder, self.samples, self.pids, self.stacks = folder, [], [], []
         self.left_over = find_app()  # from a run that was stopped
+        self.drawer = None
 
     def run(self):
         due = 0
@@ -533,10 +546,18 @@ class Meter(threading.Thread):
             if pid and pid != self.left_over:
                 if not self.pids or self.pids[-1] != pid:
                     self.pids.append(pid)
+                    self.drawer = drawer_of(pid)
                 figures = usage(pid)
+                drawn = usage(self.drawer) if self.drawer else None
                 if figures:
                     self.samples.append(
-                        (state.now(), pid, *figures, audio_seconds(pid))
+                        (
+                            state.now(),
+                            pid,
+                            *figures,
+                            audio_seconds(pid),
+                            drawn[0] if drawn else None,
+                        )
                     )
 
     def within(self, start, stop):
@@ -584,9 +605,10 @@ def judge(meter, reports, is_test_ok, is_late):
 
     for report in reports:
         faults.append(f"crash: {report}")
-    if len(meter.pids) > 1:
+    starts = 1 + len(spans.get("started-again", []))
+    if len(meter.pids) > starts:
         faults.append(
-            f"crash: Unfold ran {len(meter.pids)} times, and the test started it once"
+            f"crash: Unfold ran {len(meter.pids)} times, and the test started it {starts} times"
         )
     if not meter.samples:
         faults.append("nothing measured: the app never ran")
@@ -630,10 +652,13 @@ def judge(meter, reports, is_test_ok, is_late):
     laps = [
         (name, stop[0][0]) for name, stop in spans.items() if name.startswith("lap-")
     ]
-    memory = []
+    memory, runner = [], None
     for _, at in laps:
         near = meter.within(at - 6, at + 2)
         if near:
+            # One that was started again begins from nothing.
+            if near[-1][1] != runner:
+                runner, memory = near[-1][1], []
             memory.append(near[-1][3])
     if memory:
         lines.append(
@@ -648,6 +673,7 @@ def judge(meter, reports, is_test_ok, is_late):
 
     for name, limit in (
         ("paused-on-screen", PAUSED_ON_SCREEN),
+        ("never-idle", PAUSED_ON_SCREEN),
         ("paused-in-background", PAUSED_IN_BACKGROUND),
         ("playing-in-background", PLAYING_IN_BACKGROUND),
     ):
@@ -659,6 +685,10 @@ def judge(meter, reports, is_test_ok, is_late):
                 continue
             seen = meter.within(start + 8, stop)  # the first seconds are the tap's
             if len(seen) < 3:
+                if name == "never-idle":
+                    faults.append(
+                        "XCTest never saw Unfold idle, and nothing was measured"
+                    )
                 continue
             seconds = seen[-1][0] - seen[0][0]
             share = (seen[-1][2] - seen[0][2]) / seconds * 100
@@ -671,6 +701,22 @@ def judge(meter, reports, is_test_ok, is_late):
                 f"{name.replace('-', ' ')}: {share:.2f}% of a core, {wakes:.0f} wake-ups a second"
                 + (f"; the simulator's audio thread {audio:.2f}% more" if audio else "")
             )
+            if name in ("paused-on-screen", "never-idle"):
+                if None in (seen[0][6], seen[-1][6]):
+                    faults.append(
+                        f"not measured: what is drawn {name.replace('-', ' ')}"
+                    )
+                else:
+                    drawn = (seen[-1][6] - seen[0][6]) / seconds * 100
+                    lines[-1] += f"; {drawn:.2f}% more to draw it"
+                    if drawn > limit:
+                        faults.append(
+                            f"battery: an animation that never ends, {drawn:.2f}% of a core to draw it {name.replace('-', ' ')}, the limit is {limit}%"
+                        )
+            if name == "never-idle":
+                lines.append(
+                    f"note: XCTest waited for the end of an animation at {start:.0f} s, and Unfold was started again. The figures above say whether there was one"
+                )
             if name == "paused-in-background" and wakes > WAKES_IN_BACKGROUND:
                 faults.append(
                     f"battery: {wakes:.0f} wake-ups a second paused in background, the limit is {WAKES_IN_BACKGROUND}"
@@ -774,12 +820,14 @@ def main():
             env=env,
             start_new_session=True,
         )
-        try:
-            test.wait(options.seconds + 60)
-        except subprocess.TimeoutExpired:
-            is_late = True
-            os.killpg(test.pid, signal.SIGTERM)
-            test.wait()
+        while test.poll() is None:
+            # Waiting for an animation, measuring and starting again take up to seven minutes.
+            again = sum(name == "waited" for _, name in state.parts)
+            if time.time() - began > options.seconds + 60 + 420 * again:
+                is_late = True
+                os.killpg(test.pid, signal.SIGTERM)
+                test.wait()
+            time.sleep(1)
     time.sleep(5)  # a crash report takes a moment
     faults, lines = judge(
         meter, crash_reports(began), test.returncode == 0 or is_late, is_late

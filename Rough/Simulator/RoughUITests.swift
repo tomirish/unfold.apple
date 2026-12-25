@@ -127,6 +127,7 @@ final class RoughUITests: XCTestCase {
             }
             if app.buttons["OK"].exists { press("OK") }
             guard app.state == .runningForeground || app.wait(for: .runningForeground, timeout: 10) else { return }
+            if isNeverIdle { return }
         }
         tell("weather=good")
         turn(.portrait)
@@ -206,10 +207,57 @@ final class RoughUITests: XCTestCase {
         sleep(3)
     }
 
+    /// XCTest counts the animations that begin and end, and after a fast fold and turn it can count a beginning
+    /// too many: from then on it waits a minute before and after each tap (docs/rough-run.md). That looks just
+    /// like an animation of Unfold's that never ends. So first a paused Unfold is left alone and measured, for
+    /// rough_sim.py to tell the two apart. Only a new start sets XCTest's count right.
+    private func startAgainIfNeverIdle() {
+        guard isNeverIdle else { return }
+        mark("waited")
+        isStartingAgain = true
+        defer { isStartingAgain = false }
+        tell("weather=good")
+        press("Pause")
+        // An open sheet lies over the button.
+        if app.buttons["Pause"].firstMatch.exists {
+            press("Done")
+            press("Pause")
+        }
+        mark("never-idle")
+        sleep(30)
+        mark("started-again")
+        app.terminate()
+        turn(.portrait)
+        fold(180)
+        app.launch()
+        XCTAssert(app.buttons["Library"].firstMatch.waitForExistence(timeout: 30), "the library never came back")
+        isNeverIdle = false
+    }
+
     // MARK: Hands
+
+    /// Whether XCTest has waited its minute for the end of an animation. Nothing is tapped then until Unfold
+    /// was started again, which the next book does.
+    private var isNeverIdle = false
+    private var isStartingAgain = false
+
+    private func watchingTheTime(_ move: () -> Void) {
+        let began = Date()
+        move()
+        if Date().timeIntervalSince(began) > 55 { isNeverIdle = true }
+    }
 
     /// Finds a book by its name, opens it and plays it. The player is up afterwards.
     private func play(_ title: String) -> Bool {
+        for _ in 0..<2 {
+            startAgainIfNeverIdle()
+            let isPlaying = findAndPlay(title)
+            if !isNeverIdle { return isPlaying }
+        }
+        return false
+    }
+
+    private func findAndPlay(_ title: String) -> Bool {
         guard isAlive() else { return false }
         let search = app.buttons.matching(NSPredicate(format: "label == 'Search'"))
         for _ in 0..<3 where !search.allElementsBoundByIndex.contains(where: { $0.isHittable }) { back() }
@@ -272,11 +320,13 @@ final class RoughUITests: XCTestCase {
     /// Taps what is found, once it lies still. One that moves away under the finger all the same is tried
     /// again, and after three times left alone. Whether there was something to tap, and it was tapped.
     private func tap(_ find: () -> XCUIElement?) -> Bool {
+        hasMovedAway = false
+        if isNeverIdle, !isStartingAgain { return false }
         isTapping = true
         defer { isTapping = false }
         for _ in 0..<3 {
             let button = lyingStill(find)
-            if !hasMovedAway { button?.tap() }
+            if !hasMovedAway { watchingTheTime { button?.tap() } }
             if !hasMovedAway { return button != nil }
             isMoving = true
         }
@@ -322,7 +372,7 @@ final class RoughUITests: XCTestCase {
     private var isMoving = false
 
     private func turn(_ way: UIDeviceOrientation) {
-        XCUIDevice.shared.orientation = way
+        watchingTheTime { XCUIDevice.shared.orientation = way }
         isMoving = true
     }
 
