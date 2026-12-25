@@ -31,7 +31,8 @@ struct SleepAndHistoryTests {
     /// Shows a page as a phone would, and answers with its picture (kept in the simulator's temporary folder).
     private func picture(_ name: String, _ page: some View, dark: Bool = false, size: UIContentSizeCategory = .large) async throws -> UIImage {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let host = UIHostingController(rootView: page)
+        // The player keeps its open list, and not for the tests after this one.
+        let host = UIHostingController(rootView: page.defaultAppStorage(UserDefaults(suiteName: "unfold-pictures-\(UUID().uuidString)")!))
         host.traitOverrides.preferredContentSizeCategory = size
         let window = UIWindow(windowScene: scene)
         window.overrideUserInterfaceStyle = dark ? .dark : .light
