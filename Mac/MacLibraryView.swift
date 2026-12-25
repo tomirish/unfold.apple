@@ -14,6 +14,7 @@ struct MacLibraryView: View {
     let client: ABSClient
     @State private var section: MacSection? = .all
     @State private var path: [String] = []
+    @State private var statsPath: [String] = []
 
     var body: some View {
         // Below the whole split view: a page opened in one of its columns takes that column over.
@@ -61,7 +62,13 @@ struct MacLibraryView: View {
     @ViewBuilder private var content: some View {
         switch section ?? .all {
         case .stats:
-            NavigationStack { StatsView(client: client, library: library) }
+            NavigationStack(path: $statsPath) {
+                StatsView(client: client, library: library) { statsPath.append($0) }
+                    .navigationDestination(for: String.self) { id in
+                        BookView(bookID: id, player: player, client: client) {}
+                            .navigationTitle(bookTitle(id))
+                    }
+            }
         case .users:
             NavigationStack { UsersView(model: UsersModel(api: client, myID: app.credentials?.userID ?? "")) }
         case .continueListening, .all, .downloaded:

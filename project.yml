@@ -106,8 +106,9 @@ targets:
       - Unfold/Views/BookView.swift
       - Unfold/Views/CoverView.swift
       - Unfold/Views/FoldedStripView.swift
-      - Unfold/Views/MonthView.swift
+      - Unfold/Views/DayViews.swift
       - Unfold/Views/HistoryView.swift
+      - Unfold/Views/PageSwipe.swift
       - Unfold/Views/PanelView.swift
       - Unfold/Views/PlayerParts.swift
       - Unfold/Views/SleepSheet.swift

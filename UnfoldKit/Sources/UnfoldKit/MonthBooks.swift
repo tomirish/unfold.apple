@@ -10,20 +10,25 @@ public struct ListenedSession: Decodable, Sendable, Equatable {
     public let title: String
     public let isPodcast: Bool
     public let seconds: Double
+    public let libraryID: String?
+    /// When the play began, by the clock of the server or of the phone that was offline.
+    public let startedAt: Date?
     /// When it was last heard. The server sends sessions in this order, newest first.
     public let updatedAt: Date?
 
-    init(id: String, day: CalendarDay?, itemID: String?, title: String, isPodcast: Bool, seconds: Double, updatedAt: Date?) {
+    init(id: String, day: CalendarDay?, itemID: String?, title: String, isPodcast: Bool, seconds: Double, libraryID: String? = nil, startedAt: Date? = nil, updatedAt: Date?) {
         self.id = id
         self.day = day
         self.itemID = itemID
         self.title = title
         self.isPodcast = isPodcast
         self.seconds = seconds
+        self.libraryID = libraryID
+        self.startedAt = startedAt
         self.updatedAt = updatedAt
     }
 
-    enum CodingKeys: String, CodingKey { case id, date, libraryItemId, mediaType, displayTitle, mediaMetadata, timeListening, updatedAt }
+    enum CodingKeys: String, CodingKey { case id, date, libraryItemId, libraryId, mediaType, displayTitle, mediaMetadata, timeListening, startedAt, updatedAt }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -35,6 +40,8 @@ public struct ListenedSession: Decodable, Sendable, Equatable {
         isPodcast = (try? c.decode(String.self, forKey: .mediaType)) == "podcast"
         title = (isPodcast ? details?.title ?? shown : shown ?? details?.title) ?? "Untitled"
         seconds = (try? c.decode(Double.self, forKey: .timeListening)) ?? 0
+        libraryID = try? c.decode(String.self, forKey: .libraryId)
+        startedAt = (try? c.decode(Double.self, forKey: .startedAt)).map { Date(timeIntervalSince1970: $0 / 1000) }
         updatedAt = (try? c.decode(Double.self, forKey: .updatedAt)).map { Date(timeIntervalSince1970: $0 / 1000) }
     }
 }
@@ -63,17 +70,22 @@ extension ABSClient: SessionsAPI {
     }
 }
 
-/// The book or podcast heard most on a day.
-public struct DayCover: Equatable, Sendable {
+/// A book or podcast heard on a day, and for how long.
+public struct DayBook: Equatable, Sendable, Identifiable {
     public let id: String
     public let title: String
     public let isPodcast: Bool
+    public internal(set) var seconds: Double
+    /// The library it was in.
+    public var libraryID: String?
+    /// When it was heard, the first one first.
+    public internal(set) var sittings: [Sitting] = []
 }
 
-/// Finds what was heard most on each day of a month. The server only gives sessions in pages from
+/// Finds what was heard on each day of a month. The server only gives sessions in pages from
 /// the newest back, and each page is heavy, so this asks for the pages that can hold the month and
 /// keeps the last few for the months next to it.
-public actor MonthCovers {
+public actor MonthBooks {
     private static let mostKept = 24
 
     private let api: any SessionsAPI
@@ -85,26 +97,27 @@ public actor MonthCovers {
         self.size = size
     }
 
-    public func covers(of month: CalendarMonth) async throws -> [CalendarDay: DayCover] {
+    /// Each day's, the one heard longest first.
+    public func books(of month: CalendarMonth) async throws -> [CalendarDay: [DayBook]] {
         let last = (try await page(0).pages).map { max(0, $0 - 1) }
         var number = try await firstPage(for: month, last: last ?? 0)
         var seen: Set<String> = []
-        var heard: [CalendarDay: [String: (cover: DayCover, seconds: Double)]] = [:]
+        var heard: [CalendarDay: [String: DayBook]] = [:], plays: [CalendarDay: [String: [ListenedSession]]] = [:]
         while true {
             let sessions = try await page(number).sessions
             // Listening done meanwhile pushes sessions on to the next page, where they come again.
             let new = sessions.filter { seen.insert($0.id).inserted }
             for session in new {
                 guard let day = session.day, day.month == month, let item = session.itemID, session.seconds > 0 else { continue }
-                let cover = DayCover(id: item, title: session.title, isPodcast: session.isPodcast)
-                heard[day, default: [:]][item, default: (cover, 0)].seconds += session.seconds
+                let book = DayBook(id: item, title: session.title, isPodcast: session.isPodcast, seconds: 0, libraryID: session.libraryID)
+                heard[day, default: [:]][item, default: book].seconds += session.seconds
+                plays[day, default: [:]][item, default: []].append(session)
             }
             guard !new.isEmpty, !sessions.last!.isBefore(month), number < last ?? .max else { break }
             number += 1
         }
-        return heard.compactMapValues { items in
-            items.values.max { ($0.seconds, $1.cover.id) < ($1.seconds, $0.cover.id) }?.cover
-        }
+        for (day, books) in plays { for (item, sessions) in books { heard[day]?[item]?.sittings = Sitting.all(of: sessions) } }
+        return heard.mapValues { $0.values.sorted { ($0.seconds, $1.id) > ($1.seconds, $0.id) } }
     }
 
     /// The first page that isn't all newer than the month: in longer and longer steps from the

@@ -7,8 +7,8 @@ import Observation
 public final class StatsModel {
     public private(set) var summary: ListeningSummary?
     public private(set) var error: ABSError?
-    /// Shared by the months opened from here, so each page is asked for once. New with every load.
-    public private(set) var covers: MonthCovers
+    /// The books of the days, month by month as they are asked for. New with every load.
+    public private(set) var dayBooks: DayBooks
 
     /// The range picked last on this device. A new listener starts with the week, for a year would be all but
     /// empty, and everybody else with the year.
@@ -26,7 +26,7 @@ public final class StatsModel {
     public init(api: any StatsAPI & SessionsAPI, timeZone: TimeZone = .current, firstWeekday: Int = Calendar.current.firstWeekday,
                 defaults: UserDefaults = .standard, now: @escaping @Sendable () -> Date = { Date() }) {
         self.api = api
-        covers = MonthCovers(api: api)
+        dayBooks = DayBooks(source: MonthBooks(api: api))
         self.timeZone = timeZone
         self.firstWeekday = firstWeekday
         self.defaults = defaults
@@ -39,7 +39,7 @@ public final class StatsModel {
         defaults.set(range.rawValue, forKey: Self.rangeKey)
     }
 
-    /// For the page coming on screen, from another tab or from a month it opened: the server reads all
+    /// For the page coming on screen, from another tab: the server reads all
     /// the listening there is for each answer, so a recent one is kept.
     public func open() async {
         if let loadedAt, now().timeIntervalSince(loadedAt) < Self.oldAfter { return }
@@ -53,7 +53,7 @@ public final class StatsModel {
             async let books = try? api.finishedBooks()
             let stats = try await api.listeningStats()
             summary = ListeningSummary(stats: stats, finished: await books ?? nil, now: now(), timeZone: timeZone, firstWeekday: firstWeekday)
-            covers = MonthCovers(api: api)
+            dayBooks = DayBooks(source: MonthBooks(api: api))
             loadedAt = now()
             error = nil
         } catch is CancellationError {

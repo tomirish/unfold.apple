@@ -148,8 +148,8 @@ struct StatsPageTests {
     }
 
     /// How much shorter than its neighbour a half of the page is: the longest stretch with nothing in it, in
-    /// points. Nil while there is no page yet.
-    private func longestGap(_ picture: UIImage) throws -> Int? {
+    /// points. Nil while there is no page yet. The calendar of a month may go on below what stands beside it.
+    private func longestGap(_ picture: UIImage, butTheEnd: Bool = false) throws -> Int? {
         let (pixels, width, height) = try self.pixels(picture)
         func isPage(_ x: Int, _ y: Int) -> Bool { (0..<3).allSatisfy { pixels[(y * width + x) * 4 + $0] == pixels[$0] } }
         let halves = [40..<(width / 2 - 40), (width / 2 + 40)..<(width - 40)].map { half in
@@ -159,10 +159,11 @@ struct StatsPageTests {
         guard let top = rows.first, let bottom = rows.last, bottom - top > 300 else { return nil }
         var worst = 0
         for half in halves {
-            var empty = 0
+            var empty = 0, gap = 0
             for y in top...bottom {
                 empty = half[y] ? 0 : empty + 1
-                worst = max(worst, empty)
+                if !butTheEnd { worst = max(worst, empty) } else if half[y] { worst = max(worst, gap) }
+                gap = empty
             }
         }
         return worst
@@ -175,7 +176,7 @@ struct StatsPageTests {
     }
 
     @Test(arguments: StatsRange.allCases, [340, 4]) func norInAnotherRange(range: StatsRange, days: Int) async throws {
-        let gap = try #require(try longestGap(try await page(days: days, books: 7, width: 900, range: range).picture))
+        let gap = try #require(try longestGap(try await page(days: days, books: 7, width: 900, range: range).picture, butTheEnd: range == .month))
         #expect(gap < 100, "\(gap)")
     }
 
@@ -246,6 +247,22 @@ struct StatsPageTests {
         #expect(try line(.month, ["2026-12-31": 60], now: "2027-01-01") == nil)
     }
 
+    /// Turned, folded and opened with the page on screen, it looks as if it had been opened that way.
+    @Test(arguments: StatsRange.allCases) func thePageFollowsItsWindowsWidth(range: StatsRange) async throws {
+        let turned = try await open(ListeningServer(days: 340, books: 7), width: 900, range: range)
+        defer { turned.isHidden = true }
+        _ = try await settled(turned)
+        for width in [640.0, 900, 390] {
+            turned.frame.size.width = width
+            let fresh = try await open(ListeningServer(days: 340, books: 7), width: width, range: range)
+            defer { fresh.isHidden = true }
+            let new = try pixels(try await settled(fresh)), old = try pixels(try await settled(turned))
+            try #require(new.bytes.count == old.bytes.count)
+            let other = zip(new.bytes, old.bytes).count { abs(Int($0) - Int($1)) > 24 }
+            #expect(other < new.bytes.count / 1000, "\(range) at \(width): \(other)")
+        }
+    }
+
     /// The page is laid out for the width it measures, and that adds up to a last digit more.
     @Test func aRoundingErrorIsNoOtherPlace() {
         let place = BookPlace(CGRect(x: 16, y: 0, width: 835, height: 0))
@@ -282,6 +299,39 @@ struct StatsPageTests {
             try await Task.sleep(for: .milliseconds(100))
             #expect(picture(window).pngData() == open)
         }
+    }
+
+    /// Two books of a day with their times. The one that is gone is there, and opens nothing.
+    @Test func aDaysBooksSayWhenTheyWereHeard() async throws {
+        let app = AppModel(store: InMemorySecretStore(person()), transport: ListeningServer(days: 1, books: 0),
+                           downloadStore: DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)"))) { SilentEngine() }
+        await app.start()
+        let day = CalendarDay(key: "2026-12-23")!, morning = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 7, minute: 10))!
+        func session(_ item: String, _ title: String, after hours: Double, minutes: Double, heard: Double? = nil) -> ListenedSession {
+            let start = morning.addingTimeInterval(hours * 3600)
+            return ListenedSession(id: "\(item)\(hours)", day: day, itemID: item, title: title, isPodcast: false, seconds: (heard ?? minutes) * 60,
+                                   startedAt: start, updatedAt: start.addingTimeInterval(minutes * 60))
+        }
+        let shelf = Sessions(sessions: [session("b1", "Field Notes", after: 0, minutes: 55)] + (0..<5).map { session("b2", "Salt and Iron", after: 2 + Double($0), minutes: 20) }
+            + [session("b3", "Gone Since", after: 10, minutes: 300, heard: 9)])
+        let books = DayBooks(source: MonthBooks(api: shelf))
+        await books.load(day.month)
+        let detail = DayDetail(day: day, seconds: 9840, books: books, finished: [], client: try #require(app.client), isThere: { $0.id != "b3" }) { _ in }
+        let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 700)
+        window.rootViewController = UIHostingController(rootView: detail.padding())
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func time(_ hour: Int, _ minute: Int) -> String {
+            Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: hour, minute: minute))!.formatted(date: .omitted, time: .shortened)
+        }
+        try await expect(window, says: ["Field Notes", "\(time(7, 10)) to \(time(8, 5))", "Salt and Iron", "\(time(11, 10)) to \(time(11, 30))", "and 2 more", "Gone Since", "Started \(time(17, 10))"],
+                         not: ["\(time(12, 10)) to"])
+    }
+
+    private struct Sessions: SessionsAPI {
+        let sessions: [ListenedSession]
+        func listeningSessions(page: Int, size: Int) async throws -> SessionPage { SessionPage(sessions: sessions, pages: 1) }
     }
 
     @Test func aRowHasAsManyCoversAsFit() {
