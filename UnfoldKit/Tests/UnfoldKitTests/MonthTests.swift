@@ -126,6 +126,7 @@ struct MonthBooksTests {
     }
 
     @Test func listeningWithoutABookHasNoCover() async throws {
+        #expect(try await MonthBooks(api: SessionShelf([session("2026-12-23", seconds: 0)]), size: 10).books(of: december).isEmpty)
         #expect(try await MonthBooks(api: SessionShelf([session("2026-12-23", nil)]), size: 10).books(of: december).isEmpty)
     }
 
@@ -166,14 +167,18 @@ struct MonthBooksTests {
 @MainActor
 struct DayBooksTests {
     @Test func aMonthIsAskedForOnceAndTellsEveryDay() async {
-        let shelf = SessionShelf(daily(3))
-        let books = DayBooks(source: MonthBooks(api: shelf))
-        #expect(books.books(of: day("2026-12-23")) == nil)
+        let shelf = SessionShelf(daily(60))
+        // More pages than are kept.
+        let books = DayBooks(source: MonthBooks(api: shelf, size: 1))
+        #expect(books.books(of: day("2026-11-23")) == nil)
+        await books.load(december.adding(-1))
         await books.load(december)
+        let asked = shelf.asked.count
+        await books.load(december.adding(-1))
         await books.load(december)
-        #expect(shelf.asked == [0] && !books.isLoading(december))
-        #expect(books.books(of: day("2026-12-23"))?.map(\.id) == ["b1"] && books.books(of: day("2026-12-02")) == [])
-        #expect(books.books(of: day("2026-11-30")) == nil)
+        #expect(shelf.asked.count == asked && !books.isLoading(december))
+        #expect(books.books(of: day("2026-12-23"))?.map(\.id) == ["b1"] && books.books(of: day("2026-12-24")) == [])
+        #expect(books.books(of: day("2026-10-31")) == nil)
     }
 
     @Test func aFailureSaysSoAndCanBeTriedAgain() async {
