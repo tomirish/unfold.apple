@@ -10,8 +10,8 @@ struct StatsView: View {
     /// Whether its tab is the one shown: opened again, the book opens again.
     let isOpen: Bool
     @State private var model: StatsModel
-    @State private var opening = BookOpening()
-    @State private var turn = SoundWaveTurn()
+    @State private var opening: BookOpening
+    @State private var turn: SoundWaveTurn
     /// What the book showed before the range was changed.
     @State private var leaving: RangeTotal?
     /// How many weeks, months or years before the present one is shown.
@@ -25,11 +25,14 @@ struct StatsView: View {
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(client: ABSClient, library: LibraryModel, model: StatsModel? = nil, isOpen: Bool = true) {
+    init(client: ABSClient, library: LibraryModel, model: StatsModel? = nil, isOpen: Bool = true,
+         opening: BookOpening = BookOpening(), turn: SoundWaveTurn = SoundWaveTurn()) {
         self.client = client
         self.library = library
         self.isOpen = isOpen
         _model = State(initialValue: model ?? StatsModel(api: client))
+        _opening = State(initialValue: opening)
+        _turn = State(initialValue: turn)
     }
 
     var body: some View {
