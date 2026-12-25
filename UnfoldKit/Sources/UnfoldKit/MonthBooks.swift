@@ -63,17 +63,18 @@ extension ABSClient: SessionsAPI {
     }
 }
 
-/// The book or podcast heard most on a day.
-public struct DayCover: Equatable, Sendable {
+/// A book or podcast heard on a day, and for how long.
+public struct DayBook: Equatable, Sendable, Identifiable {
     public let id: String
     public let title: String
     public let isPodcast: Bool
+    public internal(set) var seconds: Double
 }
 
-/// Finds what was heard most on each day of a month. The server only gives sessions in pages from
+/// Finds what was heard on each day of a month. The server only gives sessions in pages from
 /// the newest back, and each page is heavy, so this asks for the pages that can hold the month and
 /// keeps the last few for the months next to it.
-public actor MonthCovers {
+public actor MonthBooks {
     private static let mostKept = 24
 
     private let api: any SessionsAPI
@@ -85,26 +86,25 @@ public actor MonthCovers {
         self.size = size
     }
 
-    public func covers(of month: CalendarMonth) async throws -> [CalendarDay: DayCover] {
+    /// Each day's, the one heard longest first.
+    public func books(of month: CalendarMonth) async throws -> [CalendarDay: [DayBook]] {
         let last = (try await page(0).pages).map { max(0, $0 - 1) }
         var number = try await firstPage(for: month, last: last ?? 0)
         var seen: Set<String> = []
-        var heard: [CalendarDay: [String: (cover: DayCover, seconds: Double)]] = [:]
+        var heard: [CalendarDay: [String: DayBook]] = [:]
         while true {
             let sessions = try await page(number).sessions
             // Listening done meanwhile pushes sessions on to the next page, where they come again.
             let new = sessions.filter { seen.insert($0.id).inserted }
             for session in new {
                 guard let day = session.day, day.month == month, let item = session.itemID, session.seconds > 0 else { continue }
-                let cover = DayCover(id: item, title: session.title, isPodcast: session.isPodcast)
-                heard[day, default: [:]][item, default: (cover, 0)].seconds += session.seconds
+                let book = DayBook(id: item, title: session.title, isPodcast: session.isPodcast, seconds: 0)
+                heard[day, default: [:]][item, default: book].seconds += session.seconds
             }
             guard !new.isEmpty, !sessions.last!.isBefore(month), number < last ?? .max else { break }
             number += 1
         }
-        return heard.compactMapValues { items in
-            items.values.max { ($0.seconds, $1.cover.id) < ($1.seconds, $0.cover.id) }?.cover
-        }
+        return heard.mapValues { $0.values.sorted { ($0.seconds, $1.id) > ($1.seconds, $0.id) } }
     }
 
     /// The first page that isn't all newer than the month: in longer and longer steps from the

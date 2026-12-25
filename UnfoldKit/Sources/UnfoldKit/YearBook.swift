@@ -101,6 +101,17 @@ public struct StatsBook: Equatable, Sendable {
         return (from + place * step)...(from + (place + 1) * step)
     }
 
+    /// The bar a finger means at this place: the nearest one on its page.
+    public func bar(at x: Double) -> Int? {
+        let page = x < crease ? 0..<left : left..<count
+        return page.min { distance(from: x, to: $0) < distance(from: x, to: $1) }
+    }
+
+    private func distance(from x: Double, to index: Int) -> Double {
+        let slot = slot(index)
+        return max(slot.lowerBound - x, x - slot.upperBound, 0)
+    }
+
     /// The same for all of them: the fuller page tells.
     public var barWidth: Double {
         guard count > 0 else { return 0 }

@@ -48,19 +48,19 @@ private func daily(_ count: Int, last: String = "2026-12-23") -> [ListenedSessio
 
 private let december = CalendarMonth(year: 2026, month: 12)
 
-struct MonthCoversTests {
-    @Test func theCoverIsTheOneHeardLongest() async throws {
+struct MonthBooksTests {
+    @Test func theOneHeardLongestIsFirst() async throws {
         let shelf = SessionShelf([session("2026-12-23", "b2", seconds: 50, hour: 20), session("2026-12-23", "b1", seconds: 60, hour: 18),
                                   session("2026-12-23", "b2", seconds: 20, hour: 9), session("2026-12-22", "b1", seconds: 5)])
-        let covers = try await MonthCovers(api: shelf, size: 10).covers(of: december)
-        #expect(covers[day("2026-12-23")] == DayCover(id: "b2", title: "Book b2", isPodcast: false))
-        #expect(covers[day("2026-12-22")]?.id == "b1")
+        let covers = try await MonthBooks(api: shelf, size: 10).books(of: december)
+        #expect(covers[day("2026-12-23")] == [DayBook(id: "b2", title: "Book b2", isPodcast: false, seconds: 70), DayBook(id: "b1", title: "Book b1", isPodcast: false, seconds: 60)])
+        #expect(covers[day("2026-12-22")]?.first?.id == "b1")
         #expect(covers.count == 2)
     }
 
     @Test func pagingStopsWhenTheMonthIsComplete() async throws {
         let shelf = SessionShelf(daily(300))
-        let covers = try await MonthCovers(api: shelf, size: 10).covers(of: december)
+        let covers = try await MonthBooks(api: shelf, size: 10).books(of: december)
         #expect(covers.count == 23)
         #expect(shelf.asked == [0, 1, 2])
     }
@@ -68,7 +68,7 @@ struct MonthCoversTests {
     /// Far back, it looks for the month instead of reading everything since.
     @Test func anOldMonthIsFoundWithoutReadingAllSince() async throws {
         let shelf = SessionShelf(daily(700))
-        let covers = try await MonthCovers(api: shelf, size: 10).covers(of: CalendarMonth(year: 2025, month: 3))
+        let covers = try await MonthBooks(api: shelf, size: 10).books(of: CalendarMonth(year: 2025, month: 3))
         #expect(covers.count == 31)
         #expect(Set(shelf.asked).count <= 17, "\(shelf.asked)")
         #expect(Set(shelf.asked).count == shelf.asked.count)
@@ -76,13 +76,13 @@ struct MonthCoversTests {
 
     @Test func steppingBackAsksOnlyForWhatIsNew() async throws {
         let shelf = SessionShelf(daily(300))
-        let source = MonthCovers(api: shelf, size: 10)
-        _ = try await source.covers(of: december)
-        let november = try await source.covers(of: december.adding(-1))
+        let source = MonthBooks(api: shelf, size: 10)
+        _ = try await source.books(of: december)
+        let november = try await source.books(of: december.adding(-1))
         #expect(november.count == 30)
         #expect(Set(shelf.asked).count == shelf.asked.count)
         let before = shelf.asked.count
-        _ = try await source.covers(of: december)
+        _ = try await source.books(of: december)
         #expect(shelf.asked.count == before)
     }
 
@@ -92,15 +92,15 @@ struct MonthCoversTests {
         let tokyo = [session("2026-12-01", "b8", seconds: 10, hour: 23.5, updated: "2026-11-30"),
                      session("2026-12-01", "b9", hour: 16, updated: "2026-11-30")]
         let shelf = SessionShelf(tokyo + daily(40, last: "2026-11-30"))
-        #expect(try await MonthCovers(api: shelf, size: 1).covers(of: december)[day("2026-12-01")]?.id == "b9")
+        #expect(try await MonthBooks(api: shelf, size: 1).books(of: december)[day("2026-12-01")]?.first?.id == "b9")
     }
 
     /// A session keeps the day it began on, though it was last heard days later.
     @Test func aSessionLeftOpenIsStillItsFirstDays() async throws {
         let left = session("2026-11-30", "b9", updated: "2026-12-03")
         let shelf = SessionShelf(daily(20) + [left] + daily(3, last: "2026-12-03") + daily(60, last: "2026-11-29"))
-        let covers = try await MonthCovers(api: shelf, size: 4).covers(of: december.adding(-1))
-        #expect(covers[day("2026-11-30")]?.id == "b9")
+        let covers = try await MonthBooks(api: shelf, size: 4).books(of: december.adding(-1))
+        #expect(covers[day("2026-11-30")]?.first?.id == "b9")
     }
 
     /// Listening while the calendar is open pushes every session one place down.
@@ -110,30 +110,30 @@ struct MonthCoversTests {
         sessions[9] = session("2026-12-23", "b2", seconds: 60, hour: 19.91)
         sessions.append(session("2026-12-23", "b3", seconds: 100, hour: 1))
         let shelf = SessionShelf(sessions)
-        let source = MonthCovers(api: shelf, size: 10)
+        let source = MonthBooks(api: shelf, size: 10)
         shelf.fail(1)
-        await #expect(throws: ABSError.offline) { try await source.covers(of: december) }
+        await #expect(throws: ABSError.offline) { try await source.books(of: december) }
         shelf.fail(1, false)
         shelf.add(session("2026-12-23", "b4", seconds: 1, hour: 21))
-        #expect(try await source.covers(of: december)[day("2026-12-23")]?.id == "b3")
+        #expect(try await source.books(of: december)[day("2026-12-23")]?.first?.id == "b3")
     }
 
     @Test func aServerThatRepeatsAPageOrSaysNoCountStillEnds() async throws {
         let repeating = SessionShelf(daily(5), saysHowMany: false)
-        #expect(try await MonthCovers(api: repeating, size: 10).covers(of: december).count == 5)
+        #expect(try await MonthBooks(api: repeating, size: 10).books(of: december).count == 5)
         #expect(repeating.asked == [0, 1])
-        #expect(try await MonthCovers(api: SessionShelf([]), size: 10).covers(of: december).isEmpty)
+        #expect(try await MonthBooks(api: SessionShelf([]), size: 10).books(of: december).isEmpty)
     }
 
     @Test func listeningWithoutABookHasNoCover() async throws {
-        #expect(try await MonthCovers(api: SessionShelf([session("2026-12-23", nil)]), size: 10).covers(of: december).isEmpty)
+        #expect(try await MonthBooks(api: SessionShelf([session("2026-12-23", nil)]), size: 10).books(of: december).isEmpty)
     }
 
     @Test func leavingStopsTheAsking() async throws {
         let shelf = SessionShelf(daily(300))
         shelf.hold(1)
-        let source = MonthCovers(api: shelf, size: 10)
-        let task = Task { try await source.covers(of: december) }
+        let source = MonthBooks(api: shelf, size: 10)
+        let task = Task { try await source.books(of: december) }
         while shelf.asked.count < 2 { try await Task.sleep(for: .milliseconds(1)) }
         task.cancel()
         await #expect(throws: CancellationError.self) { try await task.value }
@@ -164,48 +164,44 @@ struct MonthCoversTests {
 }
 
 @MainActor
-struct MonthModelTests {
-    private func summary(_ days: [String: Double]) throws -> ListeningSummary {
-        let body = try JSONSerialization.data(withJSONObject: ["days": days, "totalTime": 1] as [String: Any])
-        return ListeningSummary(stats: try JSONDecoder().decode(ListeningStats.self, from: body), finished: nil, now: day("2026-12-23").date,
-                                timeZone: .gmt, firstWeekday: 1)
+struct DayBooksTests {
+    @Test func aMonthIsAskedForOnceAndTellsEveryDay() async {
+        let shelf = SessionShelf(daily(3))
+        let books = DayBooks(source: MonthBooks(api: shelf))
+        #expect(books.books(of: day("2026-12-23")) == nil)
+        await books.load(december)
+        await books.load(december)
+        #expect(shelf.asked == [0] && !books.isLoading(december))
+        #expect(books.books(of: day("2026-12-23"))?.map(\.id) == ["b1"] && books.books(of: day("2026-12-02")) == [])
+        #expect(books.books(of: day("2026-11-30")) == nil)
     }
 
-    @Test func stepsBetweenTheFirstMonthAndThisOne() throws {
-        let model = MonthModel(month: december, summary: try summary(["2026-12-23": 60, "2025-11-03": 60]), source: MonthCovers(api: SessionShelf([])))
-        #expect(!model.canStep(by: 1))
-        model.step(by: 1)
-        #expect(model.month.month == december)
-        for _ in 0..<13 { model.step(by: -1) }
-        #expect(model.month.month == CalendarMonth(year: 2025, month: 11))
-        #expect(!model.canStep(by: -1))
-        #expect(model.month.seconds == 60)
-    }
-
-    @Test func aFailureKeepsTheTimesAndCanBeTriedAgain() async throws {
+    @Test func aFailureSaysSoAndCanBeTriedAgain() async {
         let shelf = SessionShelf(daily(3))
         shelf.fail(0)
-        let model = MonthModel(month: december, summary: try summary(["2026-12-23": 60]), source: MonthCovers(api: shelf))
-        await model.load()
-        #expect(model.error == .offline)
-        #expect(model.month.seconds == 60)
+        let books = DayBooks(source: MonthBooks(api: shelf))
+        await books.load(december)
+        #expect(books.error(of: december) == .offline && !books.isLoading(december) && books.books(of: day("2026-12-23")) == nil)
+        #expect(books.error(of: december.adding(-1)) == nil)
         shelf.fail(0, false)
-        await model.load()
-        #expect(model.error == nil)
-        #expect(model.covers.count == 3)
-        #expect(!model.isLoading)
+        await books.load(december)
+        #expect(books.error(of: december) == nil && books.books(of: day("2026-12-23"))?.count == 1)
     }
 
-    /// An answer for the month left behind never lands on the one now shown.
-    @Test func steppingAwayDropsTheOldMonthsAnswer() async throws {
-        let shelf = SessionShelf(daily(60))
-        let model = MonthModel(month: december, summary: try summary(["2026-12-23": 60, "2026-11-01": 60]), source: MonthCovers(api: shelf, size: 100))
+    /// Away from a month and back before the server answered: it is asked for again, and says it is on its way.
+    @Test func comingBackToAMonthLeftHalfwayLoadsIt() async throws {
+        let shelf = SessionShelf(daily(3))
         shelf.hold(0)
-        let load = Task { await model.load() }
+        let books = DayBooks(source: MonthBooks(api: shelf))
+        let left = Task { await books.load(december) }
         while shelf.asked.isEmpty { try await Task.sleep(for: .milliseconds(1)) }
-        model.step(by: -1)
+        #expect(books.isLoading(december))
+        left.cancel()
+        let back = Task { await books.load(december) }
+        await left.value
+        #expect(books.isLoading(december) && books.error(of: december) == nil)
         shelf.hold(0, false)
-        await load.value
-        #expect(model.covers.isEmpty)
+        await back.value
+        #expect(!books.isLoading(december) && books.books(of: day("2026-12-23"))?.count == 1)
     }
 }

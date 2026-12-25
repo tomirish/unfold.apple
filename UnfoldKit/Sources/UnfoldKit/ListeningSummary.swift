@@ -92,6 +92,12 @@ public struct ListeningSummary: Sendable, Equatable {
         (CalendarMonth(year: first, month: 1).first, CalendarMonth(year: last + 1, month: 1).first.adding(-1))
     }
 
+    /// How many back the range with this day is.
+    public func back(to day: CalendarDay, in range: StatsRange) -> Int {
+        guard range != .all else { return 0 }
+        return (0...).first { bounds(of: range, back: $0).first <= day } ?? 0
+    }
+
     /// Whether there was listening before the range so many back.
     public func hasEarlier(than back: Int, in range: StatsRange) -> Bool {
         guard range != .all, let since else { return false }
@@ -101,7 +107,7 @@ public struct ListeningSummary: Sendable, Equatable {
     /// How many back the last one with listening is, before the present one.
     public func lastHeard(in range: StatsRange) -> Int? {
         guard range != .all, let day = days?.keys.filter({ $0 < bounds(of: range, back: 0).first }).max() else { return nil }
-        return (1...).first { bounds(of: range, back: $0).first <= day }
+        return back(to: day, in: range)
     }
 
     /// A range beside the one before it. One that is not over yet counts the same days of both.
