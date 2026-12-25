@@ -123,6 +123,9 @@ struct DayDetail: View {
     /// The ones finished on it.
     let finished: Set<String>
     let client: ABSClient
+    /// Whether the server still has it, as far as is known.
+    let isThere: (DayBook) -> Bool
+    let open: (String) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -156,19 +159,41 @@ struct DayDetail: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func row(_ book: DayBook) -> some View {
-        HStack(spacing: 12) {
+    @ViewBuilder private func row(_ book: DayBook) -> some View {
+        // A podcast has no page in Unfold.
+        if book.isPodcast || !isThere(book) {
+            label(book, opens: false)
+        } else {
+            Button { open(book.id) } label: { label(book, opens: true).contentShape(.rect) }
+                .buttonStyle(.plain)
+        }
+    }
+
+    private func label(_ book: DayBook, opens: Bool) -> some View {
+        let times = times(of: book)
+        return HStack(spacing: 12) {
             SquareCover(bookID: book.id, client: client).frame(width: 44)
             VStack(alignment: .leading, spacing: 2) {
                 Text(book.title).lineLimit(2)
+                if !times.isEmpty { Text(times.joined(separator: "\n")).font(.caption).foregroundStyle(.secondary) }
                 if finished.contains(book.id) { Text("Finished").font(.caption).foregroundStyle(.secondary) }
             }
             Spacer(minLength: 0)
             Text(DurationText.length(book.seconds)).font(.subheadline).foregroundStyle(.secondary).fixedSize()
+            if opens { Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(.tertiary) }
         }
+        .frame(minHeight: 44)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(([book.title] + (book.isPodcast ? ["podcast"] : []) + [DurationText.spoken(book.seconds)] + (finished.contains(book.id) ? ["finished"] : []))
+        .accessibilityLabel(([book.title] + (book.isPodcast ? ["podcast"] : []) + [DurationText.spoken(book.seconds)] + times + (finished.contains(book.id) ? ["finished"] : []))
             .joined(separator: ", "))
+    }
+}
+
+private extension DayDetail {
+    /// "7:10 AM to 8:05 AM", a line for each sitting up to three.
+    func times(of book: DayBook) -> [String] {
+        let shown = book.sittings.prefix(3).map { $0.text(on: day, timeZone: .current) }, more = book.sittings.count - shown.count
+        return more > 0 ? shown + ["and \(more) more"] : shown
     }
 }
 

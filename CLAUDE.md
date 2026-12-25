@@ -110,7 +110,11 @@ CarPlay Audio on.
   VoiceOver. Where bars, months and days lie is `StatsBook` and `YearBook` in UnfoldKit, and every range is added
   up from the same days (`RangeTotal`).
 - **A finger that goes sideways over the book turns its page** (`PageSwipe`), and only that: up and down stays the
-  page's scrolling. Going back in time turns a page and plays no wave.
+  page's scrolling. Going back in time turns a page and plays no wave. A finger held first (0.3 s) reads the
+  bars instead.
+- **The server knows no pauses in a session,** and it files one under the day it began by its own clock. So a day's
+  books say when they stopped only where nearly all in between was listening (`Sitting`), and name the weekday
+  where the server's day is another one here.
 - **`BookPlace` is measured in hundredths of a point.** Unrounded, the page is laid out for its own width plus a
   rounding error, measures that, and never comes to rest: the app froze on an open Duo.
 - **A width that is measured and then drawn with is measured on something its content can't widen**

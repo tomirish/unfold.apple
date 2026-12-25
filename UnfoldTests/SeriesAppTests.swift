@@ -21,6 +21,16 @@ struct WayToTheSeriesTests {
         #expect(navigation.homePath == [.book("n1")])
     }
 
+    @Test func aBookOpenedFromStatsKeepsItsSeriesPagesThere() {
+        let navigation = Navigation(defaults: defaults)
+        navigation.statsPath = [.book("n1"), north]
+        let strip = navigation.strip(of: id)
+        navigation.homePath = [.downloads]
+        #expect(navigation.strip(of: id) === strip)
+        navigation.statsPath = []
+        #expect(navigation.strip(of: id) !== strip)
+    }
+
     @Test func aBooksPageOverTheTabsGoesTooAndNoPlayerFollows() {
         let navigation = Navigation(defaults: defaults)
         navigation.show("n1", isLoaded: false, isWide: false)

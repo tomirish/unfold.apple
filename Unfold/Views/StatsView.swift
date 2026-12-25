@@ -9,6 +9,8 @@ struct StatsView: View {
     let library: LibraryModel
     /// Whether its tab is the one shown: opened again, the book opens again.
     let isOpen: Bool
+    /// Opens a book's page on top of this one.
+    let open: (String) -> Void
     @State private var model: StatsModel
     @State private var opening: BookOpening
     @State private var turn: SoundWaveTurn
@@ -26,10 +28,11 @@ struct StatsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(client: ABSClient, library: LibraryModel, model: StatsModel? = nil, isOpen: Bool = true,
-         opening: BookOpening = BookOpening(), turn: SoundWaveTurn = SoundWaveTurn()) {
+         opening: BookOpening = BookOpening(), turn: SoundWaveTurn = SoundWaveTurn(), open: @escaping (String) -> Void = { _ in }) {
         self.client = client
         self.library = library
         self.isOpen = isOpen
+        self.open = open
         _model = State(initialValue: model ?? StatsModel(api: client))
         _opening = State(initialValue: opening)
         _turn = State(initialValue: turn)
@@ -196,7 +199,8 @@ struct StatsView: View {
 
     private func detail(_ day: CalendarDay, in total: RangeTotal) -> DayDetail {
         let finished = (total.finished ?? []).filter { model.summary?.day(of: $0) == day }
-        return DayDetail(day: day, seconds: total.bars.first { $0.first == day }?.seconds ?? 0, books: model.dayBooks, finished: Set(finished.map(\.id)), client: client)
+        return DayDetail(day: day, seconds: total.bars.first { $0.first == day }?.seconds ?? 0, books: model.dayBooks, finished: Set(finished.map(\.id)), client: client,
+                         isThere: { library.mayHave($0) }, open: open)
     }
 
     private func calendar(_ total: RangeTotal, _ summary: ListeningSummary, hasDetail: Bool) -> some View {
@@ -413,8 +417,8 @@ extension RangeTotal {
         }
     }
 
-    /// Whether there is room for its time over each bar.
-    var hasTimes: Bool { range == .week || piece == .year }
+    /// Whether the bars have their times over them, where they fit. The days of a month are too thin.
+    var hasTimes: Bool { range != .month }
 
     /// The listening a day, the highest bar, and the days in a row: up to now in a week or a month, the best
     /// ones in a longer time.
@@ -462,8 +466,18 @@ extension RangeTotal.Bar {
     }
 
     /// Over the bar.
-    func time(_ total: RangeTotal) -> String {
-        total.piece == .year && seconds >= 3600 ? "\(Int(seconds / 3600)) h" : DurationText.brief(seconds)
+    func time(_ total: RangeTotal, isTight: Bool = false) -> String {
+        let time = total.piece != .day && seconds >= 3600 ? "\(Int(seconds / 3600)) h" : DurationText.brief(seconds)
+        return isTight ? time.replacing(" ", with: "") : time
+    }
+
+    /// The day with its date, the month with its year.
+    func fullName(_ total: RangeTotal) -> String {
+        switch total.piece {
+        case .day: first.date.formatted(.gregorian.weekday(.abbreviated).month(.abbreviated).day())
+        case .month: "\(first.month.name) \(String(first.year))"
+        case .year: String(first.year)
+        }
     }
 }
 
