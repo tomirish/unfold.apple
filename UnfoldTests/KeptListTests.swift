@@ -115,9 +115,9 @@ struct KeptListTests {
 
     // MARK: The player itself
 
-    private func playing(hasChapters: Bool = true, engine: SilentEngine = SilentEngine()) async throws -> (AppModel, Player, ABSClient) {
+    private func playing(hasChapters: Bool = true) async throws -> (AppModel, Player, ABSClient) {
         let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)"))
-        let app = AppModel(store: InMemorySecretStore(person()), transport: OneBookServer(hasChapters: hasChapters), downloadStore: store) { engine }
+        let app = AppModel(store: InMemorySecretStore(person()), transport: OneBookServer(hasChapters: hasChapters), downloadStore: store) { SilentEngine() }
         await app.start()
         let player = try #require(app.player)
         await player.play("b1")
@@ -168,13 +168,13 @@ struct KeptListTests {
     /// The end of a book closes the list, and the listener did not.
     @Test func theEndOfTheBookForgetsNothing() async throws {
         defaults.set("chapters", forKey: KeptList.key)
-        let engine = SilentEngine()
-        let (app, player, client) = try await playing(engine: engine)
+        let (app, player, client) = try await playing()
         let (window, _) = try window(NowPlayingView(player: player, client: client).environment(app), size: Self.wide)
         defer { window.isHidden = true }
         try await expect(window, says: ["Lantern"])
-        engine.reach(36_000)
-        engine.onEvent?(.trackEnded(0))
+        player.seek(to: 35_990)
+        await player.handle(.trackEnded(0))
+        #expect(player.finished != nil)
         try await expect(window, says: ["Listen Again"], not: ["Lantern"])
         #expect(kept == "chapters")
     }
