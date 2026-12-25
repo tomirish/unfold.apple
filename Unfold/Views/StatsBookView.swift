@@ -33,7 +33,7 @@ struct BookLeaf {
 }
 
 /// The range as an open book: its bars stand on the two pages, and a year has its days under them, the
-/// stronger a day's color, the longer the listening. A tap on a month opens its calendar.
+/// stronger a day's color, the longer the listening. A tap on a bar tells which one, and one on a month shows it.
 struct StatsBookView: View {
     let summary: ListeningSummary
     let total: RangeTotal
@@ -45,7 +45,9 @@ struct StatsBookView: View {
     let leaf: BookLeaf?
     let pageTurn: PageTurn
     let place: BookPlace
-    let page: (CalendarMonth) -> MonthView
+    /// The day that was tapped: the others stand back.
+    let selected: CalendarDay?
+    let tap: (RangeTotal.Bar) -> Void
     @Environment(\.accent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
@@ -162,25 +164,32 @@ struct StatsBookView: View {
         .accessibilityChildren {
             HStack(spacing: 0) {
                 ForEach(own.map(\.element).filter { !$0.isAhead }) { bar in
-                    Rectangle().accessibilityLabel(bar.name(total)).accessibilityValue(bar.seconds > 0 ? DurationText.spoken(bar.seconds) : "no listening")
+                    Button(bar.name(total)) { tap(bar) }
+                        .accessibilityValue(bar.seconds > 0 ? DurationText.spoken(bar.seconds) : "no listening")
+                        .accessibilityAddTraits(bar.first == selected ? .isSelected : [])
                 }
             }
         }
         .frame(height: book.base + name + 4)
-        .allowsHitTesting(false)
+        .contentShape(Rectangle())
+        .onTapGesture { finger in
+            if let index = book.bar(at: finger.x + (isRight ? book.crease : 0)), !total.bars[index].isAhead { tap(total.bars[index]) }
+        }
     }
 
     /// A bar with its words. One without listening is one of the wave until it is as low as it gets.
     private func draw(_ day: RangeTotal.Bar, of total: RangeTotal, _ bar: SoundWave.Bar, at index: Int, on book: StatsBook, in context: GraphicsContext) {
         let slot = book.slot(index), middle = (slot.lowerBound + slot.upperBound) / 2
+        var context = context
+        if let selected, day.first != selected { context.opacity = 0.4 }
         if day.seconds > 0 || bar.wave > 0.02 {
             var own = context
-            if day.seconds == 0 { own.opacity = bar.wave }
+            if day.seconds == 0 { own.opacity *= bar.wave }
             own.fill(book.shape(from: bar.bottom, to: bar.top, roundness: bar.wave, at: index), with: .style(.tint))
         }
         if day.seconds == 0, bar.wave < 1 {
             var dash = context
-            dash.opacity = (day.isAhead ? 0.5 : 1) * (1 - bar.wave)
+            dash.opacity *= (day.isAhead ? 0.5 : 1) * (1 - bar.wave)
             dash.fill(book.shape(from: 0, to: 0, at: index), with: .style(.tertiary))
         }
         func write(_ words: Text, at y: Double, _ context: GraphicsContext) {
@@ -192,11 +201,11 @@ struct StatsBookView: View {
             own.draw(words, at: .zero, anchor: .center)
         }
         if let words = day.label(total) {
-            write(Text(words).fontWeight(day.isNow ? .bold : .regular).foregroundStyle(day.isNow ? .primary : .secondary), at: book.base + 4 + name / 2, context)
+            write(Text(words).fontWeight(day.isNow || day.first == selected ? .bold : .regular).foregroundStyle(day.isNow ? .primary : .secondary), at: book.base + 4 + name / 2, context)
         }
         if total.hasTimes, day.seconds > 0, bar.wave < 0.25 {
             var settled = context
-            settled.opacity = 1 - bar.wave * 4
+            settled.opacity *= 1 - bar.wave * 4
             write(Text(day.time(total)).foregroundStyle(.secondary), at: book.base - bar.top * (book.base - book.top) - name / 2, settled)
         }
     }
@@ -220,7 +229,7 @@ struct StatsBookView: View {
 
     private func month(_ month: MonthTotal, _ book: YearBook) -> some View {
         let isAhead = month.month > summary.today.month
-        return NavigationLink { page(month.month) } label: {
+        return Button { if let bar = total.bars.first(where: { $0.first == month.month.first }) { tap(bar) } } label: {
             ZStack(alignment: .topLeading) {
                 Text(month.month.shortName).fontWeight(.semibold).foregroundStyle(.secondary).lineLimit(1)
                 MonthSquares(month: month, today: summary.today, steps: summary.steps, book: book)

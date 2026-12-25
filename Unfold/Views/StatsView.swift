@@ -18,6 +18,8 @@ struct StatsView: View {
     @State private var back = 0
     @State private var leaf: BookLeaf?
     @State private var pageTurn = PageTurn()
+    /// The day that was tapped, for its books.
+    @State private var selected: CalendarDay?
     @State private var place = BookPlace()
     @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
     @Environment(\.dynamicTypeSize) private var type
@@ -70,10 +72,16 @@ struct StatsView: View {
         .inlineTitle()
         .task { await model.open() }
         .refreshable { await model.load() }
+        .task(id: Asked(month: monthToAskFor, source: ObjectIdentifier(model.dayBooks))) {
+            // The month passed on the way to another one is not asked for: each answer costs the server a lot.
+            guard let month = monthToAskFor, (try? await Task.sleep(for: .milliseconds(back == 0 ? 0 : 400))) != nil else { return }
+            await model.dayBooks.load(month)
+        }
         .onChange(of: isOpen) {
             guard isOpen else { return }
             leaving = nil
             back = 0
+            selected = nil
             pageTurn.stop()
             opening.close()
             turn.play()
@@ -93,18 +101,39 @@ struct StatsView: View {
                 heading(summary, total)
             }
             if isLarge {
-                BarList(summary: summary, total: total, page: monthPage(summary))
+                BarList(total: total, selected: selected, tap: { tap($0, in: summary) }) { detail($0, in: total) }
             } else {
                 StatsBookView(summary: summary, total: total, leaving: leaving, opening: opening, turn: turn, leaf: leaf, pageTurn: pageTurn, place: place,
-                              page: monthPage(summary))
+                              selected: selected) { tap($0, in: summary) }
                     #if os(iOS)
                     .gesture(PageSwipe { step($0 ? 1 : -1, in: summary) != nil } moved: { hold($0, $1, in: summary) } ended: { letGo($0, $1, $2, in: summary) })
                     #endif
             }
             // Its own for each range: a wall that was unfolded doesn't stay so in another one.
-            FinishedBooks(summary: summary, finished: total.finished ?? [], client: client, library: library, reader: reader).id(total.first)
-            if total.range == .all { HeardMost(items: summary.top, client: client, columns: isWide ? 2 : 1) }
-            FigureRows(rows: total.figures(summary))
+            let finished = FinishedBooks(summary: summary, finished: total.finished ?? [], client: client, library: library, reader: reader).id(total.first)
+            let figures = FigureRows(rows: total.figures(summary))
+            if total.range == .month {
+                if isWide {
+                    HStack(alignment: .top, spacing: 14) {
+                        calendar(total, summary, hasDetail: false).frame(width: place.crease - 7)
+                        VStack(spacing: 14) {
+                            // Beside the calendar, not under its week: there it would be off the screen.
+                            if let selected { Card { detail(selected, in: total) } }
+                            figures
+                            finished
+                        }
+                    }
+                } else {
+                    calendar(total, summary, hasDetail: !isLarge)
+                    finished
+                    figures
+                }
+            } else {
+                if let selected, !isLarge { Card { detail(selected, in: total) } }
+                finished
+                if total.range == .all { HeardMost(items: summary.top, client: client, columns: isWide ? 2 : 1) }
+                figures
+            }
         } else {
             FinishedBooks(summary: summary, finished: summary.finished ?? [], client: client, library: library, reader: reader)
             HeardMost(items: summary.top, client: client, columns: isWide ? 2 : 1)
@@ -121,15 +150,56 @@ struct StatsView: View {
         .padding(.top, 4)
     }
 
+    /// The week, month or year with the last day on show: the present one stays the present one, and an old year
+    /// goes on to its own December.
     private func pick(_ range: StatsRange) {
-        guard range != model.range else { return }
-        leaving = model.summary?.total(of: model.range, back: back)
+        guard range != model.range, let summary = model.summary, let total = summary.total(of: model.range, back: back) else { return }
+        show(range, with: min(total.last, summary.today), in: summary)
+    }
+
+    private func show(_ range: StatsRange, with day: CalendarDay, in summary: ListeningSummary) {
+        leaving = summary.total(of: model.range, back: back)
         pageTurn.stop()
         turn.play()
         withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) {
-            back = 0
+            selected = nil
+            back = summary.back(to: day, in: range)
             model.pick(range)
         }
+    }
+
+    // MARK: A day and its books
+
+    private struct Asked: Equatable {
+        let month: CalendarMonth?
+        let source: ObjectIdentifier
+    }
+
+    private var monthToAskFor: CalendarMonth? {
+        model.range == .month ? model.summary?.total(of: .month, back: back)?.first.month : selected?.month
+    }
+
+    /// A year shows itself, and so does a month. A day tells its books, until it is tapped again.
+    private func tap(_ bar: RangeTotal.Bar, in summary: ListeningSummary) {
+        switch summary.total(of: model.range, back: back)?.piece {
+        case .year: show(.year, with: bar.first, in: summary)
+        case .month: show(.month, with: bar.first, in: summary)
+        case .day where bar.seconds > 0 || selected != nil: select(bar.seconds > 0 && bar.first != selected ? bar.first : nil)
+        default: break
+        }
+    }
+
+    private func select(_ day: CalendarDay?) { withAnimation(reduceMotion ? nil : .smooth(duration: 0.3)) { selected = day } }
+
+    private func detail(_ day: CalendarDay, in total: RangeTotal) -> DayDetail {
+        let finished = (total.finished ?? []).filter { model.summary?.day(of: $0) == day }
+        return DayDetail(day: day, seconds: total.bars.first { $0.first == day }?.seconds ?? 0, books: model.dayBooks, finished: Set(finished.map(\.id)), client: client)
+    }
+
+    private func calendar(_ total: RangeTotal, _ summary: ListeningSummary, hasDetail: Bool) -> some View {
+        MonthCalendar(month: summary.total(of: total.first.month), today: summary.today, books: model.dayBooks, selected: selected, client: client) {
+            select($0 == selected ? nil : $0)
+        } detail: { hasDetail ? detail($0, in: total) : nil }
     }
 
     // MARK: Other weeks, months and years
@@ -152,7 +222,12 @@ struct StatsView: View {
         turn.stop()
     }
 
-    private func show(_ back: Int) { withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { self.back = back } }
+    private func show(_ back: Int) {
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) {
+            selected = nil
+            self.back = back
+        }
+    }
 
     private func go(to back: Int, in summary: ListeningSummary) {
         guard back != self.back, let other = summary.total(of: model.range, back: back) else { return }
@@ -181,9 +256,6 @@ struct StatsView: View {
     }
     #endif
 
-    private func monthPage(_ summary: ListeningSummary) -> (CalendarMonth) -> MonthView {
-        { MonthView(month: $0, summary: summary, covers: model.covers, client: client) }
-    }
 }
 
 func count(_ number: Int, _ thing: String) -> String { number == 1 ? "1 \(thing)" : "\(number) \(thing)s" }
@@ -272,27 +344,6 @@ private struct FigureRows: View {
             }
         }
     }
-}
-
-/// "225 h 43 min", large. Hours alone when the text is too large for both.
-struct BigTime: View {
-    let seconds: Double
-    @ScaledMetric(relativeTo: .largeTitle) private var size: CGFloat = 48
-
-    var body: some View {
-        let (hours, minutes) = DurationText.parts(seconds)
-        ViewThatFits(in: .horizontal) {
-            if hours > 0 {
-                Text("\(big(hours))\(unit(" h "))\(big(minutes))\(unit(" min"))").lineLimit(1)
-                Text("\(big(hours))\(unit(" h"))").lineLimit(1)
-            } else {
-                Text("\(big(minutes))\(unit(" min"))").lineLimit(1)
-            }
-        }
-    }
-
-    private func big(_ number: Int) -> Text { Text(verbatim: "\(number)").font(.system(size: size, weight: .bold)) }
-    private func unit(_ name: String) -> Text { Text(name).font(.title2.weight(.semibold)).foregroundStyle(.secondary) }
 }
 
 // MARK: A range in words
@@ -443,24 +494,26 @@ struct Tile {
     }
 }
 
-/// The bars for the largest text: one under another, newest first. A year's months open their calendars.
+/// The bars for the largest text: one under another, newest first.
 private struct BarList: View {
-    let summary: ListeningSummary
     let total: RangeTotal
-    let page: (CalendarMonth) -> MonthView
+    let selected: CalendarDay?
+    let tap: (RangeTotal.Bar) -> Void
+    let detail: (CalendarDay) -> DayDetail
 
     var body: some View {
         let most = max(total.busiest?.seconds ?? 0, 1)
         Card {
             VStack(alignment: .leading, spacing: 16) {
                 ForEach(total.bars.filter { !$0.isAhead }.reversed()) { bar in
-                    if total.piece == .month {
-                        NavigationLink { page(bar.first.month) } label: { row(bar, most: most) }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(summary.total(of: bar.first.month).spoken)
-                    } else {
-                        row(bar, most: most).accessibilityElement(children: .combine)
-                    }
+                    Button { tap(bar) } label: { row(bar, most: most) }
+                        .buttonStyle(.plain)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(bar.name(total))
+                        .accessibilityValue(bar.seconds > 0 ? DurationText.spoken(bar.seconds) : "no listening")
+                        .accessibilityAddTraits(.isButton)
+                    // A month has its calendar for that.
+                    if bar.first == selected, total.range == .week { detail(bar.first) }
                 }
             }
         }
@@ -738,7 +791,7 @@ struct StatsNotice: View {
     }
 }
 
-private struct RetryButton: View {
+struct RetryButton: View {
     let retry: () async -> Void
     @Environment(AppModel.self) private var app
 
