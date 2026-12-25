@@ -108,8 +108,9 @@ struct StatsBookView: View {
         .padding(.vertical, 6)
         .background(Color.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
-        .alignmentGuide(.leading) { -min(max(middle - $0.width / 2, 0), max(width - $0.width, 0)) }
-        .alignmentGuide(.top) { $0.height - 4 }
+        .visualEffect { label, space in
+            label.offset(x: min(max(middle - space.size.width / 2, 0), max(width - space.size.width, 0)), y: 4 - space.size.height)
+        }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
