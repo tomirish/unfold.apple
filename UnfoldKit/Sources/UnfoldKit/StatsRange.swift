@@ -5,6 +5,14 @@ public enum StatsRange: String, CaseIterable, Sendable {
     case week, month, year, all
 }
 
+/// How much more or less than in the range before.
+public struct RangeComparison: Equatable, Sendable {
+    /// In seconds; below 0 it was less.
+    public let more: Double
+    /// The day the range before is counted up to. Nil when all of it is.
+    public let until: CalendarDay?
+}
+
 /// Listening from one day to another, a bar for each piece of it. Every range is added up from the same
 /// days, so a month is its days and a year its months.
 public struct RangeTotal: Equatable, Sendable {
@@ -25,6 +33,9 @@ public struct RangeTotal: Equatable, Sendable {
 
     public let range: StatsRange
     public let piece: Piece
+    /// The whole of it, days to come too.
+    public let first: CalendarDay
+    public let last: CalendarDay
     /// Oldest first.
     public let bars: [Bar]
     /// Listening a day, from the first day there was any up to today.
@@ -48,6 +59,8 @@ public struct RangeTotal: Equatable, Sendable {
          finished: [CompletedBook]?, isFinished: (CompletedBook) -> CalendarDay) {
         self.range = range
         self.piece = piece
+        self.first = first
+        self.last = last
         let heard = days.filter { first <= $0.key && $0.key <= last }
         let pieces = Dictionary(grouping: heard) { Self.start(of: piece, with: $0.key) }
         let now = Self.start(of: piece, with: today)

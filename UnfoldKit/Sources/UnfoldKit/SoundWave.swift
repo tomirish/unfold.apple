@@ -93,6 +93,9 @@ public final class SoundWaveTurn {
         number += 1
     }
 
+    /// Something else moves the bars.
+    public func stop() { phase = .still }
+
     /// Starts with the chart on screen, not before. One that left the screen halfway does not start over.
     public func run(moves: Bool) async {
         guard moves, phase != .still else { return phase = .still }

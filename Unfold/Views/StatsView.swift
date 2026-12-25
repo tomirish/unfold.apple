@@ -14,7 +14,12 @@ struct StatsView: View {
     @State private var turn = SoundWaveTurn()
     /// What the book showed before the range was changed.
     @State private var leaving: RangeTotal?
+    /// How many weeks, months or years before the present one is shown.
+    @State private var back = 0
+    @State private var leaf: BookLeaf?
+    @State private var pageTurn = PageTurn()
     @State private var place = BookPlace()
+    @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -65,6 +70,8 @@ struct StatsView: View {
         .onChange(of: isOpen) {
             guard isOpen else { return }
             leaving = nil
+            back = 0
+            pageTurn.stop()
             opening.close()
             turn.play()
         }
@@ -72,23 +79,27 @@ struct StatsView: View {
 
     @ViewBuilder private func pieces(_ summary: ListeningSummary, reader: ScrollViewProxy) -> some View {
         let isLarge = type.isAccessibilitySize, isWide = place.width >= 628 && !isLarge
-        if let total = summary.total(of: model.range) {
+        if let total = summary.total(of: model.range, back: back) {
             if isWide {
                 HStack(alignment: .top, spacing: 0) {
-                    RangeHeading(summary: summary, total: total).frame(width: place.crease, alignment: .leading)
+                    heading(summary, total).frame(width: place.crease, alignment: .leading)
                     rangeSwitch.padding(.leading, 18)
                 }
             } else {
                 rangeSwitch
-                RangeHeading(summary: summary, total: total)
+                heading(summary, total)
             }
             if isLarge {
                 BarList(summary: summary, total: total, page: monthPage(summary))
             } else {
-                StatsBookView(summary: summary, total: total, leaving: leaving, opening: opening, turn: turn, place: place, page: monthPage(summary))
+                StatsBookView(summary: summary, total: total, leaving: leaving, opening: opening, turn: turn, leaf: leaf, pageTurn: pageTurn, place: place,
+                              page: monthPage(summary))
+                    #if os(iOS)
+                    .gesture(PageSwipe { step($0 ? 1 : -1, in: summary) != nil } moved: { hold($0, $1, in: summary) } ended: { letGo($0, $1, $2, in: summary) })
+                    #endif
             }
             // Its own for each range: a wall that was unfolded doesn't stay so in another one.
-            FinishedBooks(summary: summary, finished: total.finished ?? [], client: client, library: library, reader: reader).id(total.range)
+            FinishedBooks(summary: summary, finished: total.finished ?? [], client: client, library: library, reader: reader).id(total.first)
             if total.range == .all { HeardMost(items: summary.top, client: client, columns: isWide ? 2 : 1) }
             FigureRows(rows: total.figures(summary))
         } else {
@@ -109,10 +120,63 @@ struct StatsView: View {
 
     private func pick(_ range: StatsRange) {
         guard range != model.range else { return }
-        leaving = model.summary?.total(of: model.range)
+        leaving = model.summary?.total(of: model.range, back: back)
+        pageTurn.stop()
         turn.play()
-        withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { model.pick(range) }
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) {
+            back = 0
+            model.pick(range)
+        }
     }
+
+    // MARK: Other weeks, months and years
+
+    private var moves: Bool { !reduceMotion && !hasVoiceOver }
+
+    private func heading(_ summary: ListeningSummary, _ total: RangeTotal) -> some View {
+        RangeHeading(summary: summary, total: total, back: back, hasEarlier: step(1, in: summary) != nil, hasLater: step(-1, in: summary) != nil) { go(to: $0, in: summary) }
+    }
+
+    /// The one before this one, or after it with -1. Nil when there is none.
+    private func step(_ step: Int, in summary: ListeningSummary) -> RangeTotal? {
+        guard model.range != .all, step > 0 ? summary.hasEarlier(than: back, in: model.range) : back > 0 else { return nil }
+        return summary.total(of: model.range, back: back + step)
+    }
+
+    private func turn(to other: RangeTotal, isEarlier: Bool, in summary: ListeningSummary) {
+        guard let total = summary.total(of: model.range, back: back) else { return }
+        leaf = isEarlier ? BookLeaf(earlier: other, later: total) : BookLeaf(earlier: total, later: other)
+        turn.stop()
+    }
+
+    private func show(_ back: Int) { withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { self.back = back } }
+
+    private func go(to back: Int, in summary: ListeningSummary) {
+        guard back != self.back, let other = summary.total(of: model.range, back: back) else { return }
+        let isEarlier = back > self.back
+        if moves {
+            turn(to: other, isEarlier: isEarlier, in: summary)
+            pageTurn.letGo(from: isEarlier ? 0 : 1, toEarlier: isEarlier)
+        }
+        show(back)
+    }
+
+    #if os(iOS)
+    /// The page follows the finger: over the whole book is over the whole way.
+    private func share(_ isEarlier: Bool, _ way: CGFloat) -> Double { (isEarlier ? 0 : 1) + way / (place.width * 0.8) }
+
+    private func hold(_ isEarlier: Bool, _ way: CGFloat, in summary: ListeningSummary) {
+        guard moves, opening.isOpen else { return }
+        if pageTurn.isStill || pageTurn.isTurning, let other = step(isEarlier ? 1 : -1, in: summary) { turn(to: other, isEarlier: isEarlier, in: summary) }
+        pageTurn.hold(at: share(isEarlier, way))
+    }
+
+    private func letGo(_ isEarlier: Bool, _ way: CGFloat, _ speed: CGFloat, in summary: ListeningSummary) {
+        let toEarlier = PageTurn.goesToEarlier(from: share(isEarlier, way), speed: speed / (place.width * 0.8))
+        if moves, opening.isOpen { pageTurn.letGo(toEarlier: toEarlier) }
+        if toEarlier == isEarlier, step(isEarlier ? 1 : -1, in: summary) != nil { show(back + (isEarlier ? 1 : -1)) }
+    }
+    #endif
 
     private func monthPage(_ summary: ListeningSummary) -> (CalendarMonth) -> MonthView {
         { MonthView(month: $0, summary: summary, covers: model.covers, client: client) }
@@ -123,25 +187,59 @@ func count(_ number: Int, _ thing: String) -> String { number == 1 ? "1 \(thing)
 
 // MARK: The pieces
 
-/// The range's name, the time heard and on how many days.
+/// The range's name, the time heard and on how many days, and the way to the ones before and after.
 private struct RangeHeading: View {
     let summary: ListeningSummary
     let total: RangeTotal
+    let back: Int
+    let hasEarlier: Bool
+    let hasLater: Bool
+    let go: (Int) -> Void
 
     var body: some View {
-        let days = "on \(count(total.daysHeard, "day"))"
-        VStack(alignment: .leading, spacing: 2) {
-            Text(total.title(summary)).font(.title2.bold())
-            Text(total.seconds > 0 ? "\(DurationText.length(total.seconds)) \(days)" : "No listening yet")
-                .accessibilityLabel(total.seconds > 0 ? "\(DurationText.spoken(total.seconds)) \(days)" : "No listening yet")
-            if total.range == .all, let since = summary.since {
-                Text("Since \(since.date.formatted(.gregorian.month(.wide).day().year()))").font(.subheadline).foregroundStyle(.secondary)
+        HStack(alignment: .top, spacing: 0) {
+            words
+            if total.range != .all {
+                arrow("chevron.left", "Earlier", to: back + 1, isOn: hasEarlier)
+                arrow("chevron.right", "Later", to: back - 1, isOn: hasLater)
             }
+        }
+        .padding(.leading, 4)
+    }
+
+    private func arrow(_ symbol: String, _ name: String, to other: Int, isOn: Bool) -> some View {
+        Button { go(other) } label: { Image(systemName: symbol).font(.title3.weight(.semibold)).frame(minWidth: 44, minHeight: 44) }
+            .buttonStyle(.borderless)
+            .disabled(!isOn)
+            .accessibilityLabel(name)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    @ViewBuilder private var words: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            figures
+            // Nothing in it yet: the last one that has something is a tap away.
+            if total.seconds == 0, back == 0, let last = summary.lastHeard(in: total.range), let other = summary.total(of: total.range, back: last) {
+                Button("See \(other.titleInText(summary)), \(DurationText.length(other.seconds))") { go(last) }
+                    .buttonStyle(.borderless)
+                    .font(.subheadline)
+                    .frame(minHeight: 32)
+                    .accessibilityLabel("See \(other.titleInText(summary)), \(DurationText.spoken(other.seconds))")
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var figures: some View {
+        let days = "on \(count(total.daysHeard, "day"))", nothing = back == 0 ? "Nothing yet" : "No listening"
+        return VStack(alignment: .leading, spacing: 2) {
+            Text(total.title(summary)).font(.title2.bold())
+            Text(total.seconds > 0 ? "\(DurationText.length(total.seconds)) \(days)" : nothing)
+                .accessibilityLabel(total.seconds > 0 ? "\(DurationText.spoken(total.seconds)) \(days)" : nothing)
+            if let line = total.line(summary, back: back) { Text(line).font(.subheadline).foregroundStyle(.secondary) }
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isHeader)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.horizontal, 4)
     }
 }
 
@@ -212,13 +310,53 @@ extension StatsRange {
 }
 
 extension RangeTotal {
-    /// "This Week", "December", "2026", "All Time"
+    /// "This Week", "Nov 8 – 14", "December", "December 2025", "2026", "All Time"
     func title(_ summary: ListeningSummary) -> String {
+        let today = summary.today
         switch range {
-        case .week: "This Week"
-        case .month: summary.today.month.name
-        case .year: String(summary.year.year)
-        case .all: range.name
+        case .week:
+            if first <= today, today <= last { return "This Week" }
+            if last.adding(7) >= today { return "Last Week" }
+            let days = Date.IntervalFormatStyle(date: .omitted, time: .omitted, locale: .autoupdatingCurrent, calendar: CalendarMonth.calendar, timeZone: .gmt).month(.abbreviated).day()
+            return (first.date..<last.date).formatted(first.year == today.year && last.year == today.year ? days : days.year())
+        case .month: return first.year == today.year ? first.month.name : "\(first.month.name) \(String(first.year))"
+        case .year: return String(first.year)
+        case .all: return range.name
+        }
+    }
+
+    func titleInText(_ summary: ListeningSummary) -> String {
+        let title = title(summary)
+        return title == "Last Week" ? "last week" : title
+    }
+
+    /// The gray line: "1 h 28 min less than last week by Thursday", or since when there is listening.
+    func line(_ summary: ListeningSummary, back: Int) -> String? {
+        if range == .all { return summary.since.map { "Since \($0.date.formatted(.gregorian.month(.wide).day().year()))" } }
+        guard seconds > 0 else { return nil }
+        guard let comparison = summary.comparison(of: range, back: back) else { return "Your first \(range.name.lowercased())" }
+        let before = first.adding(-1), until = comparison.until
+        let other = switch range {
+        case .week: back == 0 ? "last week" : "the week before"
+        case .month: before.month.name
+        case .year, .all: String(before.year)
+        }
+        let end = switch range {
+        case .week: until.map { " by \($0.date.formatted(.gregorian.weekday(.wide)))" }
+        case .month: until.map { " by the \(ordinal($0.day))" }
+        case .year, .all: until.map { " by \($0.date.formatted(.gregorian.month(.wide).day()))" }
+        }
+        let than = other + (end ?? "")
+        guard abs(comparison.more) >= 60 else { return "As much as \(than)" }
+        return "\(DurationText.length(abs(comparison.more))) \(comparison.more > 0 ? "more" : "less") than \(than)"
+    }
+
+    private func ordinal(_ day: Int) -> String {
+        switch day {
+        case 1, 21, 31: "\(day)st"
+        case 2, 22: "\(day)nd"
+        case 3, 23: "\(day)rd"
+        default: "\(day)th"
         }
     }
 
@@ -234,8 +372,8 @@ extension RangeTotal {
             let name = "Most, \(range == .month ? busiest.first.shortText(near: summary.today) : busiest.name(self))"
             rows.append(piece == .day ? Tile(length: busiest.seconds, name: name) : Tile(hours: busiest.seconds, name: name))
         }
-        if range == .week || range == .month {
-            if let streak = summary.streak { rows.append(Tile(value: "\(streak)", name: "Days in a Row")) }
+        if range == .week || range == .month, first <= summary.today, summary.today <= last {
+            if let streak = summary.streak, streak > 0 { rows.append(Tile(value: "\(streak)", name: "Days in a Row")) }
         } else if let best {
             let isOn = best.end >= summary.today.adding(-1)
             rows.append(Tile(value: count(best.days, "day"), name: isOn ? "Best Run, up to now" : "Best Run, ended \(best.end.shortText(near: summary.today))"))

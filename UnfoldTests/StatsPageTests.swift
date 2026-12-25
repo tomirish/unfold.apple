@@ -197,6 +197,50 @@ struct StatsPageTests {
         #expect(try accent(after) == accent(straight))
     }
 
+    // MARK: Words
+
+    private func summary(_ days: [String: Double], now: String) throws -> ListeningSummary {
+        let stats = try JSONDecoder().decode(ListeningStats.self, from: try JSONSerialization.data(withJSONObject: ["days": days]))
+        return ListeningSummary(stats: stats, finished: nil, now: try #require(CalendarDay(key: now)).date, timeZone: .gmt, firstWeekday: 1)
+    }
+
+    private func titles(_ range: StatsRange, _ backs: [Int], _ summary: ListeningSummary) -> [String?] {
+        backs.map { summary.total(of: range, back: $0)?.title(summary) }
+    }
+
+    @Test func otherTimesHaveTheirNames() throws {
+        let summary = try summary(["2025-01-01": 60], now: "2027-01-01")
+        #expect(titles(.week, [0, 1], summary) == ["This Week", "Last Week"])
+        let weeks = titles(.week, [2, 60], summary).map { $0 ?? "" }
+        #expect(weeks[0].contains("13") && weeks[0].contains("19") && weeks[0].contains("2026") && weeks[1].contains("2025"), "\(weeks)")
+        #expect(titles(.month, [0, 1, 12], summary) == ["January", "December 2026", "January 2026"])
+        #expect(titles(.year, [0, 1], summary) == ["2027", "2026"])
+    }
+
+    @Test func theGrayLineComparesTheSameDays() throws {
+        func line(_ range: StatsRange, _ back: Int = 0, _ days: [String: Double], now: String = "2026-12-24") throws -> String? {
+            let summary = try summary(days, now: now)
+            return summary.total(of: range, back: back)?.line(summary, back: back)
+        }
+        let days: [String: Double] = ["2026-12-24": 3600, "2026-12-17": 60, "2026-12-10": 7200, "2026-11-24": 3600 + 7260 + 7200, "2025-12-24": 60]
+        #expect(try line(.week, days) == "59 min more than last week by Thursday")
+        #expect(try line(.week, 1, days) == "1 h 59 min less than the week before")
+        #expect(try line(.month, days) == "2 h 0 min less than November by the 24th")
+        #expect(try line(.year, ["2026-12-24": 3600, "2025-12-24": 3590]) == "As much as 2025 by December 24")
+        #expect(try line(.all, days) == "Since December 24, 2025")
+        #expect(try line(.week, ["2026-12-24": 60]) == "Your first week" && line(.year, ["2026-12-24": 60]) == "Your first year")
+        // Nothing yet: the page says so, with a way back.
+        #expect(try line(.month, ["2026-12-31": 60], now: "2027-01-01") == nil)
+    }
+
+    /// The page is laid out for the width it measures, and that adds up to a last digit more.
+    @Test func aRoundingErrorIsNoOtherPlace() {
+        let place = BookPlace(CGRect(x: 16, y: 0, width: 835, height: 0))
+        #expect(BookPlace(CGRect(x: 15.99999999999983, y: 0, width: 835.0000000000003, height: 0)) == place)
+        #expect(BookPlace(CGRect(x: 16.00000000000017, y: 0, width: 834.9999999999997, height: 0)) == place)
+        #expect(BookPlace(CGRect(x: 16, y: 0, width: 834.6666666666667, height: 0)).width <= 834.6666666666667)
+    }
+
     @Test func theStripAsksForTheCoversInSightAndNoMore() async throws {
         #expect(try await page(days: 340, books: 7, width: 390).covers == 7)
         #expect((5...20).contains(try await page(days: 340, books: 90, width: 390).covers))

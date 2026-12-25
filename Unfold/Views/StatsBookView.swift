@@ -9,10 +9,11 @@ struct BookPlace: Equatable {
 
     init() {}
 
-    /// From the book's own place in the window.
+    /// From the book's own place in the window. In hundredths of a point: a page laid out for this width comes
+    /// out wider by the last digit of a sum, and measured to that digit it would be laid out anew for ever.
     @MainActor init(_ frame: CGRect) {
-        width = frame.width
-        crease = YearBook.crease(left: frame.minX, width: frame.width, screen: Self.screenWidth ?? frame.width)
+        width = (frame.width * 100 + 0.001).rounded(.down) / 100
+        crease = YearBook.crease(left: (frame.minX * 100).rounded() / 100, width: width, screen: Self.screenWidth ?? width)
     }
 
     /// The fold is the screen's, not the window's. The Mac has none.
@@ -25,6 +26,12 @@ struct BookPlace: Equatable {
     }
 }
 
+/// A page on its way over, and what lies on both sides of it.
+struct BookLeaf {
+    let earlier: RangeTotal
+    let later: RangeTotal
+}
+
 /// The range as an open book: its bars stand on the two pages, and a year has its days under them, the
 /// stronger a day's color, the longer the listening. A tap on a month opens its calendar.
 struct StatsBookView: View {
@@ -34,6 +41,9 @@ struct StatsBookView: View {
     let leaving: RangeTotal?
     let opening: BookOpening
     let turn: SoundWaveTurn
+    /// Shown while its page turns.
+    let leaf: BookLeaf?
+    let pageTurn: PageTurn
     let place: BookPlace
     let page: (CalendarMonth) -> MonthView
     @Environment(\.accent) private var accent
@@ -47,18 +57,28 @@ struct StatsBookView: View {
     private var name: CGFloat { min(scaledName, 28) }
 
     var body: some View {
-        let book = book(of: total), isStill = opening.isOpen || !moves
+        let height = book(of: total).height, isStill = opening.isOpen || !moves
         VStack(spacing: 10) {
-            TimelineView(.animation(paused: isStill)) { moment in
-                pages(book, share: isStill ? 1 : opening.share(at: moment.date))
+            Group {
+                if let leaf, isStill, !pageTurn.isStill {
+                    TimelineView(.animation(paused: !pageTurn.isTurning)) { moment in
+                        turning(leaf, share: pageTurn.share(at: moment.date))
+                    }
+                    .allowsHitTesting(false)
+                } else {
+                    TimelineView(.animation(paused: isStill)) { moment in
+                        pages(share: isStill ? 1 : opening.share(at: moment.date), height: height)
+                    }
+                }
             }
-            .frame(height: book.height + Self.edge)
+            .frame(height: height + Self.edge)
             .frame(maxWidth: .infinity)
             // The wave waits for the book: never both at once. Another range on the way there starts this anew.
             .task(id: [opening.number, turn.number]) {
                 await opening.run(moves: moves)
                 if opening.isOpen, !Task.isCancelled { await turn.run(moves: moves) }
             }
+            .task(id: pageTurn.number) { await pageTurn.run() }
             if total.range == .year { ColorKey(steps: summary.steps).padding(.horizontal, 4) }
         }
         .font(.caption)
@@ -71,33 +91,46 @@ struct StatsBookView: View {
 
     /// Closed, the book lies in the middle with its cover up. The cover turns over the crease, and its back
     /// is the left page.
-    private func pages(_ book: StatsBook, share: Double) -> some View {
-        let left = book.crease, right = book.width - book.crease
+    private func pages(share: Double, height: CGFloat) -> some View {
+        let left = place.crease, right = place.width - place.crease
         return ZStack(alignment: .topLeading) {
-            paper(book, isRight: true).frame(width: right).offset(x: left)
+            paper(total, isRight: true).frame(width: right).offset(x: left)
             if share < 0.5 {
-                cover.frame(width: left)
-                    .rotation3DEffect(.degrees(-180 * share), axis: (0, 1, 0), anchor: .leading, perspective: 0.3)
-                    .offset(x: left)
+                cover.frame(width: left).modifier(Lifted(share: share, isRight: true)).offset(x: left)
             } else {
-                paper(book, isRight: false).frame(width: left)
-                    .rotation3DEffect(.degrees(180 * (1 - share)), axis: (0, 1, 0), anchor: .trailing, perspective: 0.3)
+                paper(total, isRight: false).frame(width: left).modifier(Lifted(share: 1 - share, isRight: false))
             }
         }
-        .frame(width: book.width, height: book.height + Self.edge, alignment: .topLeading)
-        .offset(x: (1 - share) * (book.width - right) / -2)
+        .frame(width: place.width, height: height + Self.edge, alignment: .topLeading)
+        .offset(x: (1 - share) * (place.width - right) / -2)
     }
 
-    private func paper(_ book: StatsBook, isRight: Bool) -> some View {
-        let shape = PaperShape(isRight: isRight)
+    /// The later left page goes over the crease, and its back is the earlier right one.
+    private func turning(_ leaf: BookLeaf, share: Double) -> some View {
+        let left = place.crease, right = place.width - place.crease
+        return ZStack(alignment: .topLeading) {
+            paper(leaf.earlier, isRight: false).frame(width: left)
+            paper(leaf.later, isRight: true).frame(width: right).offset(x: left)
+            if share < 0.5 {
+                paper(leaf.later, isRight: false).frame(width: left).modifier(Lifted(share: share, isRight: false))
+            } else {
+                paper(leaf.earlier, isRight: true).frame(width: right).modifier(Lifted(share: 1 - share, isRight: true)).offset(x: left)
+            }
+        }
+        .frame(width: place.width, alignment: .topLeading)
+    }
+
+    private func paper(_ total: RangeTotal, isRight: Bool) -> some View {
+        let shape = PaperShape(isRight: isRight), book = book(of: total)
         return ZStack(alignment: .topLeading) {
             shape.fill(Color.paperEdge).padding(.top, Self.edge)
             shape.fill(Color.paper).overlay { shape.fill(shade(isRight: isRight)) }.padding(.bottom, Self.edge)
-            bars(book, isRight: isRight)
+            bars(of: total, on: book, isRight: isRight)
             if let months = book.months {
+                let year = summary.total(ofYear: total.first.year)
                 ForEach(isRight ? 7...12 : 1...6, id: \.self) { number in
                     let place = months.place(ofMonth: number)
-                    month(summary.year.months[number - 1], months)
+                    month(year.months[number - 1], months)
                         .frame(width: place.width, height: place.height, alignment: .topLeading)
                         .offset(x: place.minX - (isRight ? book.crease : 0), y: place.minY)
                 }
@@ -106,7 +139,7 @@ struct StatsBookView: View {
         }
     }
 
-    private func bars(_ book: StatsBook, isRight: Bool) -> some View {
+    private func bars(of total: RangeTotal, on book: StatsBook, isRight: Bool) -> some View {
         let isStill = turn.isStill || !moves, wave = SoundWave(heights: total.heights), before = leaving.map { (book: self.book(of: $0), heights: $0.heights) }
         let all = Array(total.bars.enumerated()), own = isRight ? all[book.left...] : all[..<book.left]
         return TimelineView(.animation(paused: isStill)) { moment in
@@ -122,7 +155,7 @@ struct StatsBookView: View {
                     }
                 }
                 for (index, day) in own {
-                    draw(day, wave.bar(index, at: time), at: index, on: book, in: context)
+                    draw(day, of: total, wave.bar(index, at: time), at: index, on: book, in: context)
                 }
             }
         }
@@ -138,7 +171,7 @@ struct StatsBookView: View {
     }
 
     /// A bar with its words. One without listening is one of the wave until it is as low as it gets.
-    private func draw(_ day: RangeTotal.Bar, _ bar: SoundWave.Bar, at index: Int, on book: StatsBook, in context: GraphicsContext) {
+    private func draw(_ day: RangeTotal.Bar, of total: RangeTotal, _ bar: SoundWave.Bar, at index: Int, on book: StatsBook, in context: GraphicsContext) {
         let slot = book.slot(index), middle = (slot.lowerBound + slot.upperBound) / 2
         if day.seconds > 0 || bar.wave > 0.02 {
             var own = context
@@ -208,6 +241,16 @@ private extension StatsBook {
         let size = max((high - low) * full, least), bottom = min(base - low * full, base)
         let box = CGRect(x: (slot.lowerBound + slot.upperBound - barWidth) / 2, y: bottom - size, width: barWidth, height: size)
         return Path(roundedRect: box, cornerRadius: min(corner + (barWidth / 2 - corner) * roundness, size / 2, barWidth / 2))
+    }
+}
+
+/// A page held up over the crease: flat at 0, on its edge at a half.
+private struct Lifted: ViewModifier {
+    let share: Double
+    let isRight: Bool
+
+    func body(content: Content) -> some View {
+        content.rotation3DEffect(.degrees(isRight ? -180 * share : 180 * share), axis: (0, 1, 0), anchor: isRight ? .leading : .trailing, perspective: 0.3)
     }
 }
 

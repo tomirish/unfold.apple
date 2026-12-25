@@ -87,11 +87,64 @@ struct StatsRangeTests {
         #expect(summary.total(of: .all)?.bars.map(\.first.year) == [2026, 2027])
     }
 
-    /// Before the first listening of January the year on show is still the last one, whole.
-    @Test func theOldYearStaysUntilTheNewOneHasListening() throws {
-        let year = try #require(try summary(["2026-12-31": 3650], finished: [CompletedBook(id: "b", at: Self.moment("2026-12-31"))], now: "2027-01-01").total(of: .year))
-        #expect(year.seconds == 3650 && year.finished?.count == 1)
-        #expect(!year.bars.contains { $0.isNow || $0.isAhead })
+    /// The new year starts empty, and the old one is the last with listening.
+    @Test func januaryStartsEmpty() throws {
+        let summary = try summary(["2026-12-31": 3650], finished: [CompletedBook(id: "b", at: Self.moment("2026-12-31"))], now: "2027-01-01")
+        let year = try #require(summary.total(of: .year)), old = try #require(summary.total(of: .year, back: 1))
+        #expect(year.first.year == 2027 && year.seconds == 0 && year.finished?.isEmpty == true && year.bars[0].isNow)
+        #expect(old.seconds == 3650 && old.finished?.count == 1 && !old.bars.contains { $0.isNow || $0.isAhead })
+        #expect(summary.lastHeard(in: .year) == 1 && summary.lastHeard(in: .month) == 1 && summary.lastHeard(in: .week) == nil)
+    }
+
+    // MARK: Back in time
+
+    /// Side by side, with none missing and none twice, they are all there is.
+    @Test(arguments: StatsRange.allCases.filter { $0 != .all }, ["2026-12-24", "2027-01-01", "2028-02-29"])
+    func goingBackAddsUpToAllThereIs(range: StatsRange, today: String) throws {
+        let days = history(upTo: today), summary = try summary(days, now: today, firstWeekday: 2)
+        var back = 0, seconds = 0.0, heard = 0, first: CalendarDay?
+        while true {
+            let total = try #require(summary.total(of: range, back: back))
+            #expect(first == nil || total.last.adding(1) == first)
+            first = total.first
+            seconds += total.seconds
+            heard += total.daysHeard
+            guard summary.hasEarlier(than: back, in: range) else { break }
+            back += 1
+        }
+        #expect(seconds == summary.total(of: .all)?.seconds && heard == days.count)
+        #expect(!summary.hasEarlier(than: 0, in: .all) && summary.comparison(of: .all) == nil)
+    }
+
+    @Test func theLastOneWithListeningIsFoundOverAGap() throws {
+        let summary = try summary(["2026-11-10": 60, "2025-03-01": 60], now: "2026-12-24")
+        #expect(summary.lastHeard(in: .week) == 6 && summary.total(of: .week, back: 6)?.seconds == 60)
+        #expect(summary.lastHeard(in: .month) == 1 && summary.lastHeard(in: .year) == 1 && summary.lastHeard(in: .all) == nil)
+        #expect(try self.summary(["2026-12-24": 60], now: "2026-12-24").lastHeard(in: .week) == nil)
+    }
+
+    /// 24 December 2026 is a Thursday: last week counts up to its Thursday, and a week that is over has all of it.
+    @Test func aWeekIsComparedWithTheSameDays() throws {
+        let days: [String: Double] = ["2026-12-24": 1000, "2026-12-13": 100, "2026-12-17": 10, "2026-12-18": 1, "2026-12-12": 5000]
+        let summary = try summary(days, now: "2026-12-24")
+        #expect(summary.comparison(of: .week) == RangeComparison(more: 890, until: day("2026-12-17")))
+        #expect(summary.comparison(of: .week, back: 1) == RangeComparison(more: 111 - 5000, until: nil))
+        #expect(summary.comparison(of: .week, back: 2) == nil)
+        // On its last day a week is whole.
+        #expect(try self.summary(days.merging(["2026-12-26": 1]) { $1 }, now: "2026-12-26").comparison(of: .week)?.until == nil)
+    }
+
+    @Test(arguments: [("2027-03-30", "2027-02-10", nil), ("2027-03-28", "2027-02-10", nil), ("2027-03-27", "2027-02-10", "2027-02-27"),
+                      ("2027-01-15", "2026-12-10", "2026-12-15")] as [(String, String, String?)])
+    func aMonthIsComparedUpToTheSameDate(today: String, heard: String, until: String?) throws {
+        let comparison = try #require(try summary([today: 100, heard: 30], now: today).comparison(of: .month))
+        #expect(comparison == RangeComparison(more: 70, until: until.map { day($0) }))
+    }
+
+    @Test func aYearIsComparedUpToTheSameDate() throws {
+        let days: [String: Double] = ["2028-02-29": 100, "2027-02-28": 30, "2027-03-01": 9]
+        #expect(try summary(days, now: "2028-02-29").comparison(of: .year) == RangeComparison(more: 70, until: day("2027-02-28")))
+        #expect(try summary(days, now: "2028-12-31").comparison(of: .year) == RangeComparison(more: 61, until: nil))
     }
 
     /// Eleven at night on New Year's Eve in Los Angeles, and the server's clock is in the new year.
@@ -122,7 +175,7 @@ struct StatsRangeTests {
         let new = try summary(["2026-12-22": 300], now: "2026-12-24")
         for range in StatsRange.allCases { #expect(new.total(of: range)?.average == 100, "\(range)") }
         // A year that is over has all its days.
-        #expect(try summary(["2025-01-01": 1, "2026-12-31": 364], now: "2027-01-01").total(of: .year)?.average == 364.0 / 365)
+        #expect(try summary(["2025-01-01": 1, "2026-12-31": 364], now: "2027-01-01").total(of: .year, back: 1)?.average == 364.0 / 365)
         #expect(try summary([:], now: "2026-12-24").total(of: .week)?.average == 0)
     }
 
