@@ -28,10 +28,15 @@ final class Navigation {
     var isListHidden: Bool {
         didSet { defaults.set(isListHidden, forKey: Self.listKey) }
     }
+    /// The same for the rows of Profile, on their own: a list put away to look at covers must not take the
+    /// way to the settings with it.
+    var areProfileRowsHidden: Bool {
+        didSet { defaults.set(areProfileRowsHidden, forKey: Self.rowsKey) }
+    }
     let layouts: BookLayouts
     let places = ScrollPlaces()
     private let defaults: UserDefaults
-    static let pageKey = "libraryPage", listKey = "libraryListHidden"
+    static let pageKey = "libraryPage", listKey = "libraryListHidden", rowsKey = "profileRowsHidden"
     static let libraryPages: [BookLayouts.Screen] = [.books, .series, .authors, .narrators, .lists]
     /// Now Playing, over everything. This and `bookPage` are the only two things opened over the tabs,
     /// for the bar, a book's page and a tap on a widget alike, and never both at once.
@@ -48,6 +53,7 @@ final class Navigation {
         layouts = BookLayouts(defaults: defaults)
         let left = defaults.string(forKey: Self.pageKey).flatMap(BookLayouts.Screen.init)
         isListHidden = defaults.bool(forKey: Self.listKey)
+        areProfileRowsHidden = defaults.bool(forKey: Self.rowsKey)
         libraryPage = left.flatMap { Self.libraryPages.contains($0) ? $0 : nil } ?? .books
     }
 

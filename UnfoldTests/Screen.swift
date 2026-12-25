@@ -59,6 +59,14 @@ struct Screen {
     #expect(found.isEmpty, "\(comment.map { "\($0): " } ?? "")\(found.joined(separator: ", ")) in:\n\(screen.text)", sourceLocation: place)
 }
 
+extension UINavigationBar {
+    /// The names of its buttons, from the left.
+    var buttonNames: [String] {
+        guard let item = topItem else { return [] }
+        return (item.leadingItemGroups + item.trailingItemGroups + [item.pinnedTrailingGroup].compactMap(\.self)).flatMap(\.barButtonItems).compactMap { $0.accessibilityLabel ?? $0.title }
+    }
+}
+
 /// Waits until something is so, for ten seconds at most.
 @MainActor func becomes(_ isSo: () -> Bool) async throws -> Bool {
     let end = ContinuousClock.now + .seconds(10)

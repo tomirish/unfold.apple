@@ -80,6 +80,16 @@ struct WayToTheSeriesTests {
         }
         #expect(Navigation(defaults: defaults).isListHidden)
     }
+
+    /// The list put away to look at covers leaves the rows of the settings where they are.
+    @Test func theRowsOfProfileArePutAwayOnTheirOwn() {
+        let navigation = Navigation(defaults: defaults)
+        navigation.isListHidden = true
+        #expect(!navigation.areProfileRowsHidden && !Navigation(defaults: defaults).areProfileRowsHidden)
+        navigation.areProfileRowsHidden = true
+        navigation.isListHidden = false
+        #expect(Navigation(defaults: defaults).areProfileRowsHidden && !Navigation(defaults: defaults).isListHidden)
+    }
 }
 
 /// The series on the screens, in a window of the test's own.
@@ -127,10 +137,6 @@ struct SeriesAppTests {
             .environment(app).environment(\.downloadStore, app.downloadStore))
         try await Task.sleep(for: .seconds(1))
         return Shown(app: app, library: library, engine: engine, navigation: navigation, window: window)
-    }
-
-    private func bars(in view: UIView) -> [UINavigationBar] {
-        view.subviews.flatMap { (($0 as? UINavigationBar).map { [$0] } ?? []) + bars(in: $0) }
     }
 
     private let north = LibraryStop.shelf(Shelf.id(.series, "North"))
@@ -222,9 +228,21 @@ struct SeriesAppTests {
         await player.stop()
     }
 
-    /// The place on the screen of the bar of each half: the list first, then what was chosen.
-    private func halves(_ shown: Shown) -> [CGRect] {
-        bars(in: shown.window).map { $0.convert($0.bounds, to: shown.window) }.sorted { $0.minX < $1.minX }
+    /// The list first, then what was chosen. A page with no title and no button has no bar.
+    private func stacks(_ shown: Shown) -> [UINavigationController] {
+        func all(in parent: UIViewController?) -> [UINavigationController] {
+            (parent?.children ?? []).flatMap { (($0 as? UINavigationController).map { [$0] } ?? []) + all(in: $0) }
+        }
+        return all(in: shown.window.rootViewController).filter { $0.view.window != nil }.sorted { place($0).minX < place($1).minX }
+    }
+
+    private func place(_ stack: UINavigationController) -> CGRect { stack.view.convert(stack.view.bounds, to: nil) }
+
+    private func halves(_ shown: Shown) -> [CGRect] { stacks(shown).map(place) }
+
+    /// What the bar of each half has of the list's button and Back, by their names for VoiceOver.
+    private func buttons(_ shown: Shown) -> [[String]] {
+        stacks(shown).map { $0.navigationBar.buttonNames.filter(["Hide List", "Show List", "Back"].contains) }
     }
 
     private func turn(_ shown: Shown, _ size: UIUserInterfaceSizeClass) async throws {
@@ -240,25 +258,34 @@ struct SeriesAppTests {
         let open = halves(shown), width = shown.window.bounds.width
         try #require(open.count == 2)
         #expect(open[0].minX >= 0 && open[1].minX > 0)
+        #expect(buttons(shown) == [["Hide List"], []])
+        let player = try #require(shown.app.player)
+        await player.play("n1")
         shown.navigation.isListHidden = true
-        try await Task.sleep(for: .seconds(1))
+        // With a book just started the way there can take longer than a second.
+        #expect(try await becomes { halves(shown).last?.minX == 0 })
         let away = halves(shown)
         try #require(away.count == 2)
         // It keeps its size, off to the side, and so its place.
         #expect(away[0].maxX <= width - away[1].width + 1 && abs(away[0].width - open[0].width) < 1)
         #expect(away[1].width > open[1].width + open[0].width - 2)
+        #expect(buttons(shown) == [[], ["Show List", "Back"]])
         // Folded there are no halves, and opened again the list is still away.
         try await turn(shown, .compact)
         #expect(halves(shown).count == 1 && halves(shown)[0].minX >= 0 && shown.navigation.libraryPath == [north])
+        #expect(buttons(shown) == [[]])
         try await turn(shown, .regular)
         #expect(halves(shown) == away)
-        // With nothing chosen the list is there, whatever the setting.
+        // A book on top of the series, and with nothing chosen: away all the same, and there is a way back.
+        shown.navigation.libraryPath = [north, .book("n2")]
+        try await Task.sleep(for: .seconds(1))
+        #expect(halves(shown) == away && buttons(shown).last?.contains("Show List") == true)
         shown.navigation.libraryPath = []
         try await Task.sleep(for: .seconds(1))
-        #expect(halves(shown).first?.minX == open[0].minX && shown.navigation.isListHidden)
-        shown.navigation.libraryPath = [north]
+        #expect(halves(shown) == away && buttons(shown) == [[], ["Show List"]])
         shown.navigation.isListHidden = false
-        try await Task.sleep(for: .seconds(1))
-        #expect(halves(shown) == open)
+        #expect(try await becomes { halves(shown) == open && buttons(shown) == [["Hide List"], []] })
+        #expect(player.isPlaying && player.session?.libraryItemId == "n1")
+        await player.stop()
     }
 }

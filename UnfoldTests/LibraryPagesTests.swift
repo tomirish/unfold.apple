@@ -156,6 +156,24 @@ struct LibraryPagesTests {
         view.subviews.flatMap { (($0 as? T).map { [$0] } ?? []) + subviews(type, in: $0) }
     }
 
+    @Test func theListComesBackWhereItWas() async throws {
+        let shown = try await show(BigServer(600))
+        defer { shown.window.isHidden = true }
+        shown.window.traitOverrides.horizontalSizeClass = .regular
+        try await Task.sleep(for: .seconds(1))
+        // The books, not the chips above them.
+        let list = try #require(subviews(UIScrollView.self, in: shown.window).first { $0.contentSize.height > 5000 })
+        list.setContentOffset(CGPoint(x: 0, y: 1234), animated: false)
+        try await Task.sleep(for: .seconds(1))
+        let place = list.contentOffset
+        #expect(place.y > 1000)
+        for isAway in [true, false, true, false] {
+            shown.navigation.isListHidden = isAway
+            try await Task.sleep(for: .seconds(1))
+            #expect(list.window != nil && list.contentOffset == place)
+        }
+    }
+
     /// Folded and opened again: a series and the book on it are still there.
     @Test func whatIsOpenStaysWhenTheWidthChanges() async throws {
         let shown = try await show(BigServer(600))

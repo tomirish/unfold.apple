@@ -268,6 +268,40 @@ struct ProfileTests {
         try await expect(shown.window, says: ["independent app"])
     }
 
+    @Test func theRowsGoAwayAndComeBackWhereTheyWere() async throws {
+        let shown = try await show(await start(), page: .playback, isWide: true)
+        defer { shown.window.isHidden = true }
+        // Low enough that the rows scroll.
+        shown.window.frame.size.height = 500
+        func bars() -> [UINavigationBar] {
+            subviews(UINavigationBar.self, in: shown.window).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
+        }
+        try await expect(shown.window, says: ["Skip Back"])
+        #expect(bars().map(\.buttonNames) == [["Hide List"], []])
+        let rows = try #require(subviews(UICollectionView.self, in: shown.window).min { $0.convert(CGPoint.zero, to: nil).x < $1.convert(CGPoint.zero, to: nil).x })
+        rows.setContentOffset(CGPoint(x: 0, y: 200), animated: false)
+        try await Task.sleep(for: .milliseconds(300))
+        let place = rows.contentOffset
+        #expect(place.y > 100)
+        shown.navigation.areProfileRowsHidden = true
+        try await expect(shown.window, says: ["Skip Back"], not: ["Appearance"])
+        #expect(bars().map(\.buttonNames) == [[], ["Show List"]])
+        let page = try #require(bars().last)
+        #expect(page.convert(CGPoint.zero, to: nil).x == 0 && page.bounds.width == 900)
+        shown.navigation.areProfileRowsHidden = false
+        try await expect(shown.window, says: ["Appearance", "Skip Back"])
+        #expect(rows.window != nil && rows.contentOffset == place)
+    }
+
+    /// Put away on the open Duo, and then folded.
+    @Test func inANarrowWindowTheRowsAreAlwaysThere() async throws {
+        let shown = try await show(await start())
+        defer { shown.window.isHidden = true }
+        shown.navigation.areProfileRowsHidden = true
+        try await expect(shown.window, says: ["Downloads", "Appearance", "Help and About"])
+        #expect(subviews(UINavigationBar.self, in: shown.window).flatMap(\.buttonNames).isEmpty)
+    }
+
     @Test func theOpenPageStaysWhenTheWidthChanges() async throws {
         let app = await start()
         let player = try #require(app.player), library = try #require(app.library), client = try #require(app.client)

@@ -5,6 +5,7 @@ import UnfoldKit
 struct LibraryPages: View {
     let tools: LibraryTools
     @Bindable var navigation: Navigation
+    let isBesidePage: Bool
     /// What is open beside the page.
     let chosen: LibraryStop?
 
@@ -17,7 +18,7 @@ struct LibraryPages: View {
             switch page {
             case .series, .authors, .narrators: ShelvesPage(page: page, tools: tools, navigation: navigation, chosen: chosen)
             case .lists: ListsPage(tools: tools, navigation: navigation, chosen: chosen)
-            case .books, .downloads: BooksPage(tools: tools, navigation: navigation, chosen: chosen)
+            case .books, .downloads: BooksPage(tools: tools, navigation: navigation, isBesidePage: isBesidePage, chosen: chosen)
             }
         }
         .navigationTitle(tools.library.current?.name ?? "Library")
@@ -34,7 +35,11 @@ struct LibraryPages: View {
             ToolbarItem(placement: .topBarTrailing) {
                 Button("Downloads", systemImage: "arrow.down.circle") { tools.open(.downloads) }
             }
-            ToolbarItem(placement: .topBarTrailing) { LayoutButton(layout: Bindable(navigation.layouts)[page]) }
+            // Beside a page the bar has the button that puts the list away too. With a fifth thing in it the
+            // library's name would be cut, so there Books has this one in its menu.
+            if !isBesidePage || page != .books {
+                ToolbarItem(placement: .topBarTrailing) { LayoutButton(layout: Bindable(navigation.layouts)[page]) }
+            }
         }
         .refreshable {
             await tools.library.load()
@@ -201,6 +206,7 @@ struct LibraryWall<Thing: Identifiable, Chips: View, Row: View, Cell: View>: Vie
 private struct BooksPage: View {
     let tools: LibraryTools
     let navigation: Navigation
+    let isBesidePage: Bool
     let chosen: LibraryStop?
     @Environment(AppModel.self) private var app
 
@@ -236,6 +242,7 @@ private struct BooksPage: View {
                     Picker("Sort By", selection: Binding(get: { library.sort }, set: sort)) {
                         ForEach(BookSort.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
+                    if isBesidePage { LayoutButton(layout: Bindable(navigation.layouts)[.books]) }
                 }
             }
         }

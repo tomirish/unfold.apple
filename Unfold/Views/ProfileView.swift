@@ -40,7 +40,7 @@ enum ProfilePage: Hashable {
 }
 
 /// The person and their listening, and a row for each of their things and settings. A row opens its
-/// page; in a wide window the two are side by side, as in the Library.
+/// page; in a wide window the two are side by side, as in the Library, and the rows can be put away.
 struct ProfileView: View {
     let player: Player
     let client: ABSClient
@@ -51,28 +51,31 @@ struct ProfileView: View {
     /// Beside the rows there is always a page.
     private var chosen: ProfilePage { navigation.profilePage ?? .downloads }
 
+    private var isListAway: Bool { isWide && navigation.areProfileRowsHidden }
+
     private var pushed: Binding<ProfilePage?> {
         Binding(get: { isWide ? nil : navigation.profilePage }, set: { if !isWide { navigation.profilePage = $0 } })
     }
 
     var body: some View {
         let _ = Redraws.count("ProfileView")
-        GeometryReader { space in
-            HStack(spacing: 0) {
-                NavigationStack {
-                    ProfileRows(chosen: isWide ? chosen : nil) { navigation.profilePage = $0 }
-                        // As in the Library: the room of the menu at the side.
-                        .ignoresSafeArea(isWide ? .container : [], edges: .trailing)
-                        .navigationDestination(item: pushed) { page($0) }
-                }
-                .frame(width: isWide ? min(400, space.size.width / 2) : space.size.width)
-                if isWide {
-                    Divider().ignoresSafeArea()
-                    NavigationStack { page(chosen) }.id(chosen)
-                }
+        ListBesidePage(isWide: isWide, isListAway: isListAway) {
+            NavigationStack {
+                ProfileRows(chosen: isWide ? chosen : nil) { navigation.profilePage = $0 }
+                    // As in the Library: the room of the menu at the side.
+                    .ignoresSafeArea(isWide ? .container : [], edges: .trailing)
+                    .toolbar { if isWide, !isListAway { listButton } }
+                    .navigationDestination(item: pushed) { page($0) }
             }
+        } page: {
+            NavigationStack {
+                page(chosen).toolbar { if isListAway { listButton } }
+            }
+            .id(chosen)
         }
     }
+
+    private var listButton: SideListButton { SideListButton(isListAway: $navigation.areProfileRowsHidden) }
 
     private func page(_ page: ProfilePage) -> some View { ProfilePageView(page: page, player: player, client: client) }
 }
@@ -122,7 +125,9 @@ private struct ProfileRows: View {
         }
         .onAppear { refused = app.downloadStore.refusedBooks }
         .navigationTitle("Profile")
-        .toolbar(.hidden, for: .navigationBar)
+        .toolbarTitleDisplayMode(.inlineLarge)
+        // Alone the rows need no bar. Beside a page it has the button that puts them away.
+        .toolbar(chosen == nil ? .hidden : .visible, for: .navigationBar)
     }
 
     private func row(_ page: ProfilePage, value: String? = nil) -> some View {

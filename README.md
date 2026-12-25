@@ -105,9 +105,10 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Home: Continue Listening, then what was added last. With no connection, what is on the device.
 - Library: the list pushes the book on a narrow screen, and has it alongside on a wide one, lying or
   upright.
-- On a wide screen Hide List gives the page the whole width, and Show List brings the list back where it
-  was. One setting for all pages of the Library, kept until it is changed. With the list away, Back
-  goes to it.
+- On a wide screen the list of the Library and the rows of Profile can be put away with the button at their
+  top right, Hide List. The page takes the whole width, and Show List at its top left brings the list back
+  where it was. Kept until it is changed, once for all pages of the Library and once for Profile. With the
+  Library's list away, Back from a book goes to Continue Listening.
 - A series' page: its covers as one folded strip that opens at the current book and slides, from edge to
   edge of the screen. The cover it stops on unfolds, a tap on a folded cover unfolds that one, and a tap
   on the open cover goes to the book. A line with a piece for each book, as long as the book is, marks the

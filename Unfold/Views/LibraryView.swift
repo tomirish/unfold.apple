@@ -13,10 +13,8 @@ struct LibraryView: View {
     /// Room for the book beside the page.
     let isWide: Bool
     let openPlayer: () -> Void
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    /// With nothing chosen there would be nothing without the list.
-    private var hidesList: Bool { isWide && navigation.isListHidden && !navigation.libraryPath.isEmpty }
+    private var isListAway: Bool { isWide && navigation.isListHidden }
 
     private var path: Binding<[LibraryStop]> {
         Binding(get: { isWide ? [] : navigation.libraryPath }, set: { if !isWide { navigation.libraryPath = $0 } })
@@ -30,30 +28,16 @@ struct LibraryView: View {
 
     var body: some View {
         let _ = Redraws.count("LibraryView")
-        GeometryReader { space in
-            let half = isWide ? min(400, space.size.width / 2) : space.size.width
-            HStack(spacing: 0) {
-                HStack(spacing: 0) {
-                    list
-                    if isWide { Divider().ignoresSafeArea() }
-                }
-                .frame(width: half)
-                .opacity(hidesList ? 0 : 1)
-                .accessibilityHidden(hidesList)
-                if isWide { chosen.frame(width: space.size.width - (hidesList ? 0 : half)) }
-            }
-            // The list stays as it is and goes off to the side.
-            .frame(width: space.size.width, alignment: .trailing)
-            .animation(reduceMotion ? nil : .smooth, value: hidesList)
-        }
+        ListBesidePage(isWide: isWide, isListAway: isListAway) { list } page: { chosen }
     }
 
     private var list: some View {
         NavigationStack(path: path) {
             LibraryPages(tools: tools { navigation.libraryPath = [$0] }, navigation: navigation,
-                         chosen: isWide ? navigation.libraryPath.first : nil)
+                         isBesidePage: isWide, chosen: isWide ? navigation.libraryPath.first : nil)
                 // The system keeps the room of the menu at the side free in every list, this one in the middle too.
                 .ignoresSafeArea(isWide ? .container : [], edges: .trailing)
+                .toolbar { if isWide, !isListAway { listButton } }
                 .navigationDestination(for: LibraryStop.self) { page($0) }
         }
     }
@@ -64,34 +48,40 @@ struct LibraryView: View {
             NavigationStack(path: rest) {
                 page(first)
                     .toolbar {
-                        // First, so it is in the same place with the list and without.
-                        listButton
-                        if hidesList {
+                        if isListAway {
+                            // First, so it is in the same place on every page.
+                            listButton
                             ToolbarSpacer(.fixed, placement: .topBarLeading)
                             ToolbarItem(placement: .topBarLeading) {
                                 Button("Back", systemImage: "chevron.backward") { navigation.libraryPath = [] }
                             }
                         }
                     }
-                    .navigationDestination(for: LibraryStop.self) { page($0).toolbar { listButton } }
+                    .navigationDestination(for: LibraryStop.self) { page($0).toolbar { if isListAway { listButton } } }
             }
             .id(first)
         } else {
             NavigationStack {
-                if !library.continueListening.isEmpty {
-                    ContinueShelf(library: library, player: player, client: client) { navigation.libraryPath = [.book($0)] }
-                } else {
-                    ContentUnavailableView("Choose a Book", systemImage: "book")
+                Group {
+                    if !library.continueListening.isEmpty {
+                        ContinueShelf(library: library, player: player, client: client) { navigation.libraryPath = [.book($0)] }
+                            .navigationTitle("Continue Listening")
+                            .navigationBarTitleDisplayMode(.inline)
+                    } else {
+                        ContentUnavailableView {
+                            Label("Choose a Book", systemImage: "book")
+                        } actions: {
+                            // The books, and what keeps them from loading, are all in the list.
+                            if isListAway { Button("Show List") { navigation.isListHidden = false } }
+                        }
+                    }
                 }
+                .toolbar { if isListAway { listButton } }
             }
         }
     }
 
-    private var listButton: some ToolbarContent {
-        ToolbarItem(placement: .topBarLeading) {
-            Button(navigation.isListHidden ? "Show List" : "Hide List", systemImage: "sidebar.left") { navigation.isListHidden.toggle() }
-        }
-    }
+    private var listButton: SideListButton { SideListButton(isListAway: $navigation.isListHidden) }
 
     private func page(_ stop: LibraryStop) -> some View {
         LibraryStopPage(stop: stop, tools: tools { navigation.libraryPath.append($0) }, path: $navigation.libraryPath, openPlayer: openPlayer)
@@ -263,31 +253,28 @@ struct ContinueShelf: View {
 
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Continue Listening").font(.title2.bold())
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: cover), spacing: 20, alignment: .top)], spacing: 24) {
-                    ForEach(library.continueListening) { book in
-                        VStack(alignment: .leading, spacing: 6) {
-                            Button { open(book.id) } label: {
-                                CoverView(bookID: book.id, client: client, size: cover)
-                                    .shadow(radius: 8, y: 4)
-                            }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(book.title)
-                            .accessibilityHint("Shows the book")
-                            Text(book.title).font(.headline).lineLimit(2)
-                            HStack {
-                                LeftText(library: library, book: book).font(.subheadline).foregroundStyle(.secondary)
-                                Spacer()
-                                Button("Play \(book.title)", systemImage: "play.circle.fill") {
-                                    Task { await player.play(book.id) }
-                                }
-                                .labelStyle(.iconOnly)
-                                .font(.title2)
-                            }
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: cover), spacing: 20, alignment: .top)], spacing: 24) {
+                ForEach(library.continueListening) { book in
+                    VStack(alignment: .leading, spacing: 6) {
+                        Button { open(book.id) } label: {
+                            CoverView(bookID: book.id, client: client, size: cover)
+                                .shadow(radius: 8, y: 4)
                         }
-                        .frame(width: cover)
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(book.title)
+                        .accessibilityHint("Shows the book")
+                        Text(book.title).font(.headline).lineLimit(2)
+                        HStack {
+                            LeftText(library: library, book: book).font(.subheadline).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Play \(book.title)", systemImage: "play.circle.fill") {
+                                Task { await player.play(book.id) }
+                            }
+                            .labelStyle(.iconOnly)
+                            .font(.title2)
+                        }
                     }
+                    .frame(width: cover)
                 }
             }
             .padding(24)
