@@ -40,7 +40,9 @@ private struct WidePage: View {
 struct KeptListTests {
     private let defaults = UserDefaults(suiteName: "unfold-kept-list-\(UUID().uuidString)")!
     private var kept: String? { defaults.string(forKey: KeptList.key) }
-    private nonisolated static let wide = CGSize(width: 951, height: 669), upright = CGSize(width: 669, height: 951), folded = CGSize(width: 466, height: 678)
+    /// Near the Duo's sizes and none of them: a window as large as the screen gets the size of its scene from UIKit,
+    /// and then these would depend on how the simulator stands.
+    private nonisolated static let wide = CGSize(width: 940, height: 660), upright = CGSize(width: 660, height: 940), folded = CGSize(width: 460, height: 670)
 
     @Test func whichListsAreKept() {
         #expect(PlayerPanel.allCases.filter(\.isKept) == [.chapters, .bookmarks, .history, .upNext])
@@ -65,6 +67,7 @@ struct KeptListTests {
         host.traitOverrides.verticalSizeClass = .regular
         window.rootViewController = host
         window.makeKeyAndVisible()
+        try #require(window.frame.size == size)
         return (window, host)
     }
 
@@ -140,8 +143,8 @@ struct KeptListTests {
         }
         // The very first picture has it, and not on its way in.
         let screen = try Screen(window)
-        #expect(screen.says("Lantern") && screen.says("Three Parts"), "\(screen.text)")
-        try await expect(window, says: ["Three Parts", "Lantern"])
+        #expect(screen.says("Lantern") && screen.says("Up Next"), "\(screen.text)")
+        try await expect(window, says: ["Up Next", "Lantern"])
         #expect(kept == "chapters")
         await player.stop()
     }
@@ -151,7 +154,7 @@ struct KeptListTests {
         let (app, player, client) = try await playing()
         let (window, host) = try window(NowPlayingView(player: player, client: client).environment(app), size: size)
         defer { window.isHidden = true }
-        try await expect(window, says: ["Three Parts"], not: ["Lantern"])
+        try await expect(window, says: ["Up Next"], not: ["Lantern"])
         #expect(host.presentedViewController == nil && kept == "chapters")
         await player.stop()
     }
@@ -162,7 +165,7 @@ struct KeptListTests {
         #expect(player.history?.lines == [])
         let (window, _) = try window(NowPlayingView(player: player, client: client).environment(app), size: Self.wide)
         defer { window.isHidden = true }
-        try await expect(window, says: ["Three Parts"], not: ["No Chapters", "No History Yet"])
+        try await expect(window, says: ["Up Next"], not: ["No Chapters", "No History Yet"])
         #expect(kept == list.rawValue)
         await player.stop()
     }

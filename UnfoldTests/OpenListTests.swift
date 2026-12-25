@@ -132,7 +132,9 @@ struct OpenListTests {
         let (app, player, client) = try await playing()
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: 669, height: 951)
+        // Near the Duo's sizes and none of them: UIKit gives a window as large as the screen the size of its scene.
+        let upright = CGSize(width: 660, height: 940), small = CGSize(width: 460, height: 670)
+        window.frame = CGRect(origin: .zero, size: upright)
         let host = UIHostingController(rootView: NowPlayingView(player: player, client: client, panel: .chapters).environment(app))
         host.traitOverrides.horizontalSizeClass = .regular
         host.traitOverrides.verticalSizeClass = .regular
@@ -144,7 +146,8 @@ struct OpenListTests {
         #expect(try await becomes(false, isSheet))
         for folded in [true, false, true] {
             host.traitOverrides.horizontalSizeClass = folded ? .compact : .regular
-            window.frame.size = folded ? CGSize(width: 466, height: 678) : CGSize(width: 669, height: 951)
+            window.frame.size = folded ? small : upright
+            #expect(window.frame.size == (folded ? small : upright))
             #expect(try await becomes(folded, isSheet), "folded \(folded)")
         }
         await player.stop()
