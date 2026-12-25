@@ -6,17 +6,19 @@ their own server. iPhone first, with a two-pane layout for foldable iPhones unfo
 
 ## Slices
 
-1. **Listen and sync** (built): sign in, browse, stream with resume, progress sync, lock screen and
+Status: all built but slice 6 and what is marked as waiting on a yes.
+
+1. **Listen and sync:** sign in, browse, stream with resume, progress sync, lock screen and
    background audio.
 2. **The two-pane layout and listening controls:** full-width library with the book on the right;
-   full-width Now Playing; Details, Chapters and Bookmarks open in the right pane; a toggle to a
-   sidebar player. Chapters, speed per book, sleep timer, bookmarks, filters and sort, collections
+   full-width Now Playing; Details, Chapters and Bookmarks open in the right pane of a window on
+   its side, and in an upright one the lists take the cover's place; a toggle to a sidebar player. Chapters, speed per book, sleep timer, bookmarks, filters and sort, collections
    and playlists. Going back a little after a stop. Planned and waiting on a yes: equalizer.
    **Up Next** (rules below): the listener's picks, then the rest of the series.
 3. **Downloads and offline**, with progress synced on reconnect.
 4. **CarPlay and HomeView.** Widgets for the Home Screen and Lock Screen.
-5. **Stats and Audiobookshelf's admin tools:** users (list, add, edit type, libraries and
-   permissions, reset a password, turn off, delete) and who is listening now; admin only. Planned
+5. **Stats and Audiobookshelf's admin tools:** users (list, add, edit type and
+   download permission, reset a password, turn off, delete) and who is listening now; admin only. Planned
    and waiting on a yes: server backups.
 6. **App Store readiness:** privacy policy and support pages, a review server, the listing. More
    servers and accounts, OpenID sign-in and custom headers for a reverse proxy before publishing.

@@ -7,7 +7,7 @@ server so every other app picks up where you stopped.
 
 Unfold is an independent app for Audiobookshelf. It is not made by the Audiobookshelf project.
 
-## What works today (slice 1)
+## Slice 1: your library and your place
 
 - Sign in to any Audiobookshelf 2.26 or later with a username and password, over https only (the
   home network too).
@@ -24,7 +24,8 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Speed from 0.8x to 3x, kept per book on the phone. Time left is shown at that speed.
 - A sleep timer (5 to 60 minutes, or the end of the chapter) that counts only while playing. The last
   30 seconds get softer. A shake in the last two minutes, also with the phone locked, brings the sound
-  back and adds five minutes. The next Play goes back 30 seconds.
+  back and adds five minutes. The next Play goes back 30 seconds. On iPhone and iPad it also takes a time of
+  your own, up to 12 hours, or the end of one of the next two chapters, and Add 5 Minutes gives a running one more.
 - At Night, under Sleep Timer on Profile (off at first): the timer starts by itself when a book plays
   between two times, 10 PM and 6 AM at first. It stops the book after 5 to 60 minutes or with the chapter. The
   player says so for eight seconds. Turned off, it stays off until the next night. A timer you set is never
@@ -33,9 +34,12 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Bookmarks: add at the current place, rename, delete, jump.
 - Library filter (in progress, not started, finished) and sort (title, author, recently added, length).
 - The Library by book, series, author, narrator and list, each as a list or as covers; one search over all of it.
-- Unfolded: Now Playing fills the screen, cover on the left; Details, Chapters and Bookmarks open
-  on the right with the player beside them; or the player moves to a left sidebar with the library
-  on the right.
+  A book's row names its narrator too. "(Unabridged)" at the end of a title is left out.
+- Unfolded and held wide: Now Playing fills the screen, cover on the left; Details, Chapters and Bookmarks open
+  on the right with the player beside them, and the list left open is there again the next time. Or the player
+  moves to a left sidebar with the library on the right.
+- Unfolded and held upright, or on an upright iPad: a list takes the cover's place, with the buttons below
+  it. Details opens as a sheet.
 
 ## Slice 3: downloads and listening offline
 
@@ -74,7 +78,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Listening Stats in a tab of its own: Week, Month, Year or All Time, picked at the top and kept for next
   time. The time stands as bars on the pages of an open book, and another range turns them into a sound wave
   that settles into the new ones. Under them the books finished then, the average a day, the most, and the
-  days in a row; the year has a square for every day too, and All Time what was heard most. These are the
+  days in a row, or the best run in a longer or an earlier time; the year has a square for every day too, and All Time what was heard most. These are the
   server's record, from every device. A new listener starts with the week.
 - Arrows, or a finger that turns the book's page, go to the week, month or year before, and a line says how
   much more or less it is than the time before, counted up to the same day.
@@ -93,8 +97,8 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Now Playing opens full screen from the mini player with a zoom, and takes its background from
   the cover's colour, darkened so white text stays easy to read.
 - The cover sizes to the screen, folded or unfolded, and the play button grows with Dynamic Type.
-- Folding or unfolding keeps the open panel: a side pane becomes a sheet and back. Layout changes
-  animate, except with Reduce Motion on.
+- Folding, unfolding or turning keeps the open panel: beside the player, in the cover's place or as a sheet.
+  Layout changes animate, except with Reduce Motion on.
 - Unfolded, the right pane shows Continue Listening as big covers until a book is chosen.
 
 ## The tabs
@@ -102,7 +106,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Home, Library, Stats, Profile and Search, where the system puts them: along the bottom of a phone
   and of an unfolded one held upright, down the side of a folded one and of an unfolded one held
   wide, along the top on iPad.
-- Home: Continue Listening, then what was added last. With no connection, what is on the device.
+- Home: Continue Listening, Up Next, then what was added last. With no connection, what is on the device.
 - Library: the list pushes the book on a narrow screen, and has it alongside on a wide one, lying or
   upright.
 - On a wide screen the list of the Library and the rows of Profile can be put away with the button at their
@@ -193,7 +197,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - A native Mac app on the same code: a sidebar (Continue Listening, All Books, Downloaded,
   Listening Stats, and Users for admins), a grid of covers with search, filter and sort, the book
   page, and a player bar along the bottom with chapters, speed, the sleep timer and Details,
-  Chapters and Bookmarks in popovers. The Controls menu has the same keys as the iPad.
+  Chapters, Bookmarks, Playback History and Up Next in popovers. The Controls menu has the same keys as the iPad.
 - Sandboxed, with outgoing network only. Downloads and offline listening work as on the phone.
 
 ## Apple TV
@@ -218,6 +222,8 @@ Needs Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 swift test --package-path UnfoldKit   # the client, player and models (runs on the Mac, no simulator)
 scripts/test_app.sh                   # generates Unfold.xcodeproj and runs the app's tests on a simulator
 DEVICE=iPad scripts/test_app.sh       # the same on an iPad simulator
+scripts/test_all.sh                   # the package's and the app's tests, on a clean commit
+scripts/rough_run.sh                  # hours of rough use, to find crashes, freezes and lost places (docs/rough-run.md)
 scripts/build_mac.sh                  # builds the Mac app
 scripts/build_tv.sh                   # builds the Apple TV app
 xcodegen generate && open Unfold.xcodeproj
@@ -251,6 +257,9 @@ python3 scripts/record_fixtures.py http://127.0.0.1:13378 "$PWD/build/abs-books"
   several screens are shared with the Mac and Apple TV apps (`project.yml` lists which).
 - `Mac/`: the Mac app's own screens.
 - `TV/`: the Apple TV app's own screens.
+- `UnfoldWidgets/`: the widgets.
+- `UnfoldTests/`: the app's tests. The package's are in `UnfoldKit/Tests/`.
+- `Rough/`: the rough run, see [docs/rough-run.md](docs/rough-run.md).
 - `docs/icon/`: the icon's source drawings. `scripts/make_icons.py` draws the icons in the other colors
   from them.
 

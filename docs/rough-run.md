@@ -37,7 +37,8 @@ declares its own `Task.sleep`. A runtime without the hook stops it with a messag
 **Simulator** (`Rough/project.yml`, `Rough/rough_sim.py`). The real app under another name and id:
 `Simulator/Local.swift` only sends its calls and streams to a stand-in server on this Mac, puts two
 downloaded books on the phone, and watches the main thread. A UI test uses it roughly for ten
-minutes. The first lap has the slow presses in the player's menu, which no other test covers: run this
+minutes. Before the first lap it puts the lists of Profile and the Library away and brings them back while
+the phone folds and turns; the button for it has to be there afterwards and do both. The first lap has the slow presses in the player's menu, which no other test covers: run this
 layer after any change to the player's controls or its menu. The figures come from the kernel's counters for the process, the ones behind Xcode's gauges
 (`proc_pid_rusage`), from `sample` for the stack of a stuck main thread, and from the system's
 crash reports. A wait that XCUITest causes by reading the screen, or that comes while the Mac itself
