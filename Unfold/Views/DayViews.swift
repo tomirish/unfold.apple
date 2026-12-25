@@ -2,7 +2,7 @@ import SwiftUI
 import UnfoldKit
 
 /// A month as a calendar: each day wears the cover heard most, and the line under it grows with the time.
-/// Under the week of the tapped day stand its books.
+/// Under the week of the tapped day stand its books, unless they have their place elsewhere.
 struct MonthCalendar: View {
     let month: MonthTotal
     let today: CalendarDay
@@ -10,11 +10,11 @@ struct MonthCalendar: View {
     let selected: CalendarDay?
     let client: ABSClient
     let tap: (CalendarDay) -> Void
-    let detail: (CalendarDay) -> DayDetail
+    let detail: (CalendarDay) -> DayDetail?
     private let firstWeekday = Calendar.current.firstWeekday
 
     init(month: MonthTotal, today: CalendarDay, books: DayBooks, selected: CalendarDay?, client: ABSClient,
-         tap: @escaping (CalendarDay) -> Void, detail: @escaping (CalendarDay) -> DayDetail) {
+         tap: @escaping (CalendarDay) -> Void, detail: @escaping (CalendarDay) -> DayDetail?) {
         self.month = month
         self.today = today
         self.books = books
@@ -42,8 +42,8 @@ struct MonthCalendar: View {
                                 if let day { cell(day, share: day.seconds / most) } else { Color.clear.frame(maxWidth: .infinity, maxHeight: 1) }
                             }
                         }
-                        if let selected, week.contains(where: { $0?.day == selected }) {
-                            detail(selected).padding(.vertical, 8)
+                        if let selected, week.contains(where: { $0?.day == selected }), let detail = detail(selected) {
+                            detail.padding(.vertical, 8)
                         }
                     }
                     if books.isLoading(id) { LoadingBooks() }

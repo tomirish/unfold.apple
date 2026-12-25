@@ -115,14 +115,16 @@ struct StatsView: View {
             if total.range == .month {
                 if isWide {
                     HStack(alignment: .top, spacing: 14) {
-                        calendar(total, summary).frame(width: place.crease - 7)
+                        calendar(total, summary, hasDetail: false).frame(width: place.crease - 7)
                         VStack(spacing: 14) {
+                            // Beside the calendar, not under its week: there it would be off the screen.
+                            if let selected { Card { detail(selected, in: total) } }
                             figures
                             finished
                         }
                     }
                 } else {
-                    calendar(total, summary)
+                    calendar(total, summary, hasDetail: !isLarge)
                     finished
                     figures
                 }
@@ -194,10 +196,10 @@ struct StatsView: View {
         return DayDetail(day: day, seconds: total.bars.first { $0.first == day }?.seconds ?? 0, books: model.dayBooks, finished: Set(finished.map(\.id)), client: client)
     }
 
-    private func calendar(_ total: RangeTotal, _ summary: ListeningSummary) -> some View {
+    private func calendar(_ total: RangeTotal, _ summary: ListeningSummary, hasDetail: Bool) -> some View {
         MonthCalendar(month: summary.total(of: total.first.month), today: summary.today, books: model.dayBooks, selected: selected, client: client) {
             select($0 == selected ? nil : $0)
-        } detail: { detail($0, in: total) }
+        } detail: { hasDetail ? detail($0, in: total) : nil }
     }
 
     // MARK: Other weeks, months and years

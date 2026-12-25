@@ -148,8 +148,8 @@ struct StatsPageTests {
     }
 
     /// How much shorter than its neighbour a half of the page is: the longest stretch with nothing in it, in
-    /// points. Nil while there is no page yet.
-    private func longestGap(_ picture: UIImage) throws -> Int? {
+    /// points. Nil while there is no page yet. The calendar of a month may go on below what stands beside it.
+    private func longestGap(_ picture: UIImage, butTheEnd: Bool = false) throws -> Int? {
         let (pixels, width, height) = try self.pixels(picture)
         func isPage(_ x: Int, _ y: Int) -> Bool { (0..<3).allSatisfy { pixels[(y * width + x) * 4 + $0] == pixels[$0] } }
         let halves = [40..<(width / 2 - 40), (width / 2 + 40)..<(width - 40)].map { half in
@@ -159,10 +159,11 @@ struct StatsPageTests {
         guard let top = rows.first, let bottom = rows.last, bottom - top > 300 else { return nil }
         var worst = 0
         for half in halves {
-            var empty = 0
+            var empty = 0, gap = 0
             for y in top...bottom {
                 empty = half[y] ? 0 : empty + 1
-                worst = max(worst, empty)
+                if !butTheEnd { worst = max(worst, empty) } else if half[y] { worst = max(worst, gap) }
+                gap = empty
             }
         }
         return worst
@@ -175,7 +176,7 @@ struct StatsPageTests {
     }
 
     @Test(arguments: StatsRange.allCases, [340, 4]) func norInAnotherRange(range: StatsRange, days: Int) async throws {
-        let gap = try #require(try longestGap(try await page(days: days, books: 7, width: 900, range: range).picture))
+        let gap = try #require(try longestGap(try await page(days: days, books: 7, width: 900, range: range).picture, butTheEnd: range == .month))
         #expect(gap < 100, "\(gap)")
     }
 
