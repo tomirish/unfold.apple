@@ -154,9 +154,10 @@ class State:
         self.dice = random.Random(1)
         self.began = time.time()
         self.parts = []  # (seconds, name): what the test was doing
-        self.hangs = []  # (seconds, part, ms, worked, late)
+        self.hangs = []  # (seconds, part, ms, worked, late, began on Unfold's clock)
         self.notes = []
-        self.screen = []  # (seconds, "left" or "back"), told by Unfold itself
+        # (seconds, "leaving", "left", "back" or "active", when on Unfold's clock), told by Unfold itself
+        self.screen = []
         self.reports = []  # (seconds, session, place)
         self.stuck = threading.Event()
 
@@ -256,12 +257,13 @@ class Handler(BaseHTTPRequestHandler):
                             int(value),
                             int(query["worked"][0]),
                             int(query["late"][0]),
+                            float(query["began"][0]),
                         )
                     )
                 elif name == "stuck":
                     state.stuck.set()
                 elif name == "screen":
-                    state.screen.append((state.now(), value))
+                    state.screen.append((state.now(), value, float(query["at"][0])))
                 elif name in ("stopped", "missed", "skipped", "lost"):
                     state.notes.append((state.now(), state.part(), name, value))
         self.answer(200, {})
@@ -484,9 +486,18 @@ def audio_seconds(pid):
 
 def is_off_screen(start, stop):
     """Unfold said that it left, and not that it came back meanwhile."""
-    before = [what for at, what in state.screen if at <= start + 8]
-    during = [what for at, what in state.screen if start + 8 < at < stop]
+    before = [what for at, what, _ in state.screen if at <= start + 8]
+    during = [what for at, what, _ in state.screen if start + 8 < at < stop]
     return before[-1:] == ["left"] and not during
+
+
+def is_leaving(began):
+    """A wait that began once Unfold was on its way off the screen, or gone from it. Only being covered
+    for a moment, with no leaving after it, is still being used."""
+    steps = sorted((at, what) for _, what, at in state.screen)
+    before = [what for at, what in steps if at <= began][-1:]
+    after = [what for at, what in steps if at > began][:1]
+    return before == ["left"] or before == ["leaving"] and after == ["left"]
 
 
 def find_app():
@@ -586,10 +597,22 @@ def judge(meter, reports, is_test_ok, is_late):
 
     busy = [h for h in state.hangs if h[4] > LATE]
     real = [h for h in state.hangs if h[4] <= LATE]
-    for at, part, took, worked, _ in real:
+    in_use = [h for h in real if not is_leaving(h[5])]
+    for at, part, took, worked, _, began in real:
         stack = next(
             (f for t, f in meter.stacks if at - took / 1000 - 1 <= t <= at + 1), None
         )
+        if is_leaving(began):
+            over = began + took / 1000
+            is_back = any(
+                what == "back" and began < at < over for _, what, at in state.screen
+            )
+            lines.append(
+                f"leaving the screen, not counted: {took} ms in {part} ({worked} ms of work"
+                + (", over only after it was back" if is_back else "")
+                + f"), {f'stack in {stack}' if stack else 'no stack taken'}"
+            )
+            continue
         if took < HANG:
             continue
         whose = someone_elses(stack) if stack else None
@@ -600,7 +623,7 @@ def judge(meter, reports, is_test_ok, is_late):
                 f"hang: {took} ms in {part} ({worked} ms of work), {f'stack in {stack}' if stack else 'no stack taken'}"
             )
     lines.append(
-        f"main thread: {len(real)} waits over 250 ms, the longest {max((h[2] for h in real), default=0)} ms"
+        f"main thread in use: {len(in_use)} waits over 250 ms, the longest {max((h[2] for h in in_use), default=0)} ms"
         + (f"; {len(busy)} more not counted, the Mac was busy" if busy else "")
     )
 

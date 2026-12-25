@@ -12,9 +12,10 @@ enum MainTab: Hashable {
 @Observable
 final class Navigation {
     var tab = MainTab.home
-    /// What is open from Home, from Search and in the Library, the last one on top.
+    /// What is open from Home, from Search, from Stats and in the Library, the last one on top.
     var homePath: [LibraryStop] = [] { didSet { forgetStrips() } }
     var searchPath: [LibraryStop] = [] { didSet { forgetStrips() } }
+    var statsPath: [LibraryStop] = [] { didSet { forgetStrips() } }
     var libraryPath: [LibraryStop] = [] { didSet { forgetStrips() } }
     @ObservationIgnored private var strips: [Shelf.ID: StripPlace] = [:]
     /// What is open from Profile.
@@ -100,7 +101,7 @@ final class Navigation {
     }
 
     private func forgetStrips() {
-        strips = strips.filter { id, _ in [homePath, searchPath, libraryPath].contains { $0.contains(.shelf(id)) } }
+        strips = strips.filter { id, _ in [homePath, searchPath, statsPath, libraryPath].contains { $0.contains(.shelf(id)) } }
     }
 
     func closeEverything() {
@@ -110,7 +111,7 @@ final class Navigation {
     }
 }
 
-/// Something opened from Home, the Library or a search: a book, a series, author or narrator, a list, or the
+/// Something opened from Home, the Library, Stats or a search: a book, a series, author or narrator, a list, or the
 /// downloads.
 enum LibraryStop: Hashable {
     case book(String), shelf(Shelf.ID), list(BookList.ID), downloads

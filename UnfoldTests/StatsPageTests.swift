@@ -301,6 +301,39 @@ struct StatsPageTests {
         }
     }
 
+    /// Two books of a day with their times. The one that is gone is there, and opens nothing.
+    @Test func aDaysBooksSayWhenTheyWereHeard() async throws {
+        let app = AppModel(store: InMemorySecretStore(person()), transport: ListeningServer(days: 1, books: 0),
+                           downloadStore: DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)"))) { SilentEngine() }
+        await app.start()
+        let day = CalendarDay(key: "2026-12-23")!, morning = Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: 7, minute: 10))!
+        func session(_ item: String, _ title: String, after hours: Double, minutes: Double, heard: Double? = nil) -> ListenedSession {
+            let start = morning.addingTimeInterval(hours * 3600)
+            return ListenedSession(id: "\(item)\(hours)", day: day, itemID: item, title: title, isPodcast: false, seconds: (heard ?? minutes) * 60,
+                                   startedAt: start, updatedAt: start.addingTimeInterval(minutes * 60))
+        }
+        let shelf = Sessions(sessions: [session("b1", "Field Notes", after: 0, minutes: 55)] + (0..<5).map { session("b2", "Salt and Iron", after: 2 + Double($0), minutes: 20) }
+            + [session("b3", "Gone Since", after: 10, minutes: 300, heard: 9)])
+        let books = DayBooks(source: MonthBooks(api: shelf))
+        await books.load(day.month)
+        let detail = DayDetail(day: day, seconds: 9840, books: books, finished: [], client: try #require(app.client), isThere: { $0.id != "b3" }) { _ in }
+        let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+        window.frame = CGRect(x: 0, y: 0, width: 390, height: 700)
+        window.rootViewController = UIHostingController(rootView: detail.padding())
+        window.isHidden = false
+        defer { window.isHidden = true }
+        func time(_ hour: Int, _ minute: Int) -> String {
+            Calendar.current.date(from: DateComponents(year: 2026, month: 12, day: 23, hour: hour, minute: minute))!.formatted(date: .omitted, time: .shortened)
+        }
+        try await expect(window, says: ["Field Notes", "\(time(7, 10)) to \(time(8, 5))", "Salt and Iron", "\(time(11, 10)) to \(time(11, 30))", "and 2 more", "Gone Since", "Started \(time(17, 10))"],
+                         not: ["\(time(12, 10)) to"])
+    }
+
+    private struct Sessions: SessionsAPI {
+        let sessions: [ListenedSession]
+        func listeningSessions(page: Int, size: Int) async throws -> SessionPage { SessionPage(sessions: sessions, pages: 1) }
+    }
+
     @Test func aRowHasAsManyCoversAsFit() {
         #expect(CoverWall.perRow(in: 326, atLeast: 68) == 4)
         #expect(CoverWall.perRow(in: 836, atLeast: 68) == 10)

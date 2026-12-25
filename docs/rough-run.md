@@ -10,7 +10,7 @@ of every feature.
 | Fault | Limit | Why this number |
 |---|---|---|
 | Crash | One | Nothing excuses one. |
-| Hang | The main thread keeps a tap waiting for 500 ms. In the package layer, 100 ms of processor time in one go. | Apple's tools call half a second a hang; from about 250 ms people notice. A phone is slower than this Mac and has the screen to draw as well, so work alone gets less. |
+| Hang | The main thread keeps a tap waiting for 500 ms while Unfold is in use. In the package layer, 100 ms of processor time in one go. | Apple's tools call half a second a hang; from about 250 ms people notice. A phone is slower than this Mac and has the screen to draw as well, so work alone gets less. |
 | Memory grows | 30 MB more after the last lap than after the second. No play left in memory once the last one is closed. | The first laps fill the cover cache. After that the same books again should cost nothing. |
 | More than one player | Places of two sessions while one book plays in peace | A second player is heard as two voices, or moves the place under the first. |
 | A place lost | 4 seconds off (one look at the highest speed) after a pause, a change of book or a move by nobody; about 17 after the system closes Unfold (51 allowed, for three closings in a row). A book opened after a stop may begin up to 30 seconds earlier, which is Unfold going back on purpose | A place is written down every 15 seconds and at every pause, so that much can go when Unfold is closed with no warning, and no more. |
@@ -42,6 +42,19 @@ layer after any change to the player's controls or its menu. The figures come fr
 (`proc_pid_rusage`), from `sample` for the stack of a stuck main thread, and from the system's
 crash reports. A wait that XCUITest causes by reading the screen, or that comes while the Mac itself
 is late, is told apart and not counted.
+
+A wait that begins once Unfold is leaving the screen is no fault either, and is printed on a line of its
+own ("leaving the screen, not counted"). It is the system laying the app out again for the app switcher:
+measured on 2026-12-24, a bare page with tabs and a list waits 352 ms folded and 396 ms open, Unfold's
+Home 365 and 394, and Unfold with the player open 492 and 855. In the run itself, with 600 books, it was
+0.7 to 1.6 seconds. Much more than that is worth a look. Unfold says when it is leaving, gone and back. A
+wait that began before it was leaving stays a fault, however far it runs on, and so does one while
+something only covers Unfold for a moment.
+
+After a fold or a turn the test taps a button only once it has lain still for a whole second: the screen
+may begin to move up to a second after it was told to. While it folds no button can be touched, so one
+counts as missing only after three seconds. One that moves away all the same is tried again, and after
+three times left alone, with a note.
 
 It does not cover downloading (a background session needs https; the downloaded books are put there),
 CarPlay, or anything only a phone shows: battery, heat, memory pressure, real calls and headphones.

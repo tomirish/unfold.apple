@@ -10,20 +10,25 @@ public struct ListenedSession: Decodable, Sendable, Equatable {
     public let title: String
     public let isPodcast: Bool
     public let seconds: Double
+    public let libraryID: String?
+    /// When the play began, by the clock of the server or of the phone that was offline.
+    public let startedAt: Date?
     /// When it was last heard. The server sends sessions in this order, newest first.
     public let updatedAt: Date?
 
-    init(id: String, day: CalendarDay?, itemID: String?, title: String, isPodcast: Bool, seconds: Double, updatedAt: Date?) {
+    init(id: String, day: CalendarDay?, itemID: String?, title: String, isPodcast: Bool, seconds: Double, libraryID: String? = nil, startedAt: Date? = nil, updatedAt: Date?) {
         self.id = id
         self.day = day
         self.itemID = itemID
         self.title = title
         self.isPodcast = isPodcast
         self.seconds = seconds
+        self.libraryID = libraryID
+        self.startedAt = startedAt
         self.updatedAt = updatedAt
     }
 
-    enum CodingKeys: String, CodingKey { case id, date, libraryItemId, mediaType, displayTitle, mediaMetadata, timeListening, updatedAt }
+    enum CodingKeys: String, CodingKey { case id, date, libraryItemId, libraryId, mediaType, displayTitle, mediaMetadata, timeListening, startedAt, updatedAt }
 
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -35,6 +40,8 @@ public struct ListenedSession: Decodable, Sendable, Equatable {
         isPodcast = (try? c.decode(String.self, forKey: .mediaType)) == "podcast"
         title = (isPodcast ? details?.title ?? shown : shown ?? details?.title)?.wrappedValue ?? "Untitled"
         seconds = (try? c.decode(Double.self, forKey: .timeListening)) ?? 0
+        libraryID = try? c.decode(String.self, forKey: .libraryId)
+        startedAt = (try? c.decode(Double.self, forKey: .startedAt)).map { Date(timeIntervalSince1970: $0 / 1000) }
         updatedAt = (try? c.decode(Double.self, forKey: .updatedAt)).map { Date(timeIntervalSince1970: $0 / 1000) }
     }
 }
@@ -69,6 +76,10 @@ public struct DayBook: Equatable, Sendable, Identifiable {
     public let title: String
     public let isPodcast: Bool
     public internal(set) var seconds: Double
+    /// The library it was in.
+    public var libraryID: String?
+    /// When it was heard, the first one first.
+    public internal(set) var sittings: [Sitting] = []
 }
 
 /// Finds what was heard on each day of a month. The server only gives sessions in pages from
@@ -91,19 +102,21 @@ public actor MonthBooks {
         let last = (try await page(0).pages).map { max(0, $0 - 1) }
         var number = try await firstPage(for: month, last: last ?? 0)
         var seen: Set<String> = []
-        var heard: [CalendarDay: [String: DayBook]] = [:]
+        var heard: [CalendarDay: [String: DayBook]] = [:], plays: [CalendarDay: [String: [ListenedSession]]] = [:]
         while true {
             let sessions = try await page(number).sessions
             // Listening done meanwhile pushes sessions on to the next page, where they come again.
             let new = sessions.filter { seen.insert($0.id).inserted }
             for session in new {
                 guard let day = session.day, day.month == month, let item = session.itemID, session.seconds > 0 else { continue }
-                let book = DayBook(id: item, title: session.title, isPodcast: session.isPodcast, seconds: 0)
+                let book = DayBook(id: item, title: session.title, isPodcast: session.isPodcast, seconds: 0, libraryID: session.libraryID)
                 heard[day, default: [:]][item, default: book].seconds += session.seconds
+                plays[day, default: [:]][item, default: []].append(session)
             }
             guard !new.isEmpty, !sessions.last!.isBefore(month), number < last ?? .max else { break }
             number += 1
         }
+        for (day, books) in plays { for (item, sessions) in books { heard[day]?[item]?.sittings = Sitting.all(of: sessions) } }
         return heard.mapValues { $0.values.sorted { ($0.seconds, $1.id) > ($1.seconds, $0.id) } }
     }
 
