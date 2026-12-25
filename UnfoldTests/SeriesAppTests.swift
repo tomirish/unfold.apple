@@ -47,6 +47,19 @@ struct WayToTheSeriesTests {
         #expect(navigation.libraryPath == [.downloads, north])
     }
 
+    /// Folding a Duo makes the page anew. Opened again later, it begins at the next book.
+    @Test func theOpenCoverIsKeptAsLongAsThePageIsOpen() {
+        let navigation = Navigation(defaults: defaults)
+        navigation.libraryPath = [north]
+        navigation.strip(of: id).go(to: 3, glides: false)
+        navigation.libraryPath.append(.book("n2"))
+        navigation.homePath = [.downloads]
+        #expect(navigation.strip(of: id).open == 3)
+        navigation.libraryPath = []
+        navigation.libraryPath = [north]
+        #expect(navigation.strip(of: id).open == nil)
+    }
+
     @Test func aListPutAwayStaysAway() {
         let navigation = Navigation(defaults: defaults)
         #expect(!navigation.isListHidden)
@@ -134,16 +147,51 @@ struct SeriesAppTests {
             return [Double(sum.finished), sum.listened, sum.left]
         }
         #expect(times() == [0, 5000, 139_000])
-        try await expect(shown.window, says: ["Ben Example · 4 books · 40 h", "1 h 23 min listened", "38 h 37 min left", "Carry On",
-                                              "Book n1 · 8 h 37 min left", "Books", "Download the Rest (4)"])
+        try await expect(shown.window, says: ["Ben Example · 4 books · 40 h", "1 h 23 min listened", "38 h 37 min left",
+                                              "Carry On: Book n1 · 8 h 37 min left", "Books", "Download the Rest (4)"])
         shown.library.note(MediaProgress(libraryItemId: "n1", currentTime: 36_000, duration: 36_000, isFinished: true))
         #expect(times() == [1, 36_000, 108_000])
-        try await expect(shown.window, says: ["4 books, 1 finished", "10 h 0 min listened", "30 h 0 min left", "Book n2 · 10 h 0 min", "Download the Rest (3)"],
+        try await expect(shown.window, says: ["4 books, 1 finished", "10 h 0 min listened", "30 h 0 min left", "Next: Book n2 · 10 h 0 min", "Download the Rest (3)"],
                          not: ["Book n1 · 8 h"])
         // Finished books are not worth the room: with nothing left to hear there is nothing to download.
         for id in ["n2", "n3", "n4"] { shown.library.note(MediaProgress(libraryItemId: id, currentTime: 0, duration: 36_000, isFinished: true)) }
         #expect(times() == [4, 144_000, 0])
-        try await expect(shown.window, says: ["4 books, all finished", "0 min left", "Listen Again"], not: ["Download"])
+        try await expect(shown.window, says: ["4 books, all finished", "0 min left", "Listen Again: Book n1"], not: ["Download"])
+    }
+
+    /// The strip and the line under it look at another book; the button stays with the one it plays.
+    @Test func theLineNamesTheOpenBookAndTheButtonStays() async throws {
+        let shown = try await show()
+        defer { shown.window.isHidden = true }
+        shown.navigation.libraryPath = [north]
+        func hand(in view: UIView) -> (AlongTheLine.Hand, UIView)? {
+            for finger in view.gestureRecognizers ?? [] { if let hand = finger.delegate as? AlongTheLine.Hand { return (hand, view) } }
+            for part in view.subviews { if let found = hand(in: part) { return found } }
+            return nil
+        }
+        #expect(try await becomes { (hand(in: shown.window)?.1.bounds.width ?? 0) > 0 })
+        let (finger, line) = try #require(hand(in: shown.window))
+        #expect(line.bounds.height == 44)
+        finger.line?.ended(line.bounds.width * 0.6)
+        try await expect(shown.window, says: ["Book 3 · Book n3", "Carry On: Book n1 · 8 h 37 min left"], not: ["listened"])
+        // Heard before book 1, which stays the next one.
+        shown.library.note(MediaProgress(libraryItemId: "n3", currentTime: 0, duration: 36_000, isFinished: true, lastUpdate: -1))
+        try await expect(shown.window, says: ["Book 3 · Book n3", "Finished"])
+        finger.line?.ended(1)
+        try await expect(shown.window, says: ["11 h 23 min listened", "28 h 37 min left"], not: ["Book 3 · Book n3"])
+    }
+
+    @Test func theLineSaysThatItsBookPlays() async throws {
+        let shown = try await show()
+        defer { shown.window.isHidden = true }
+        shown.navigation.libraryPath = [north]
+        let player = try #require(shown.app.player)
+        try await expect(shown.window, says: ["Carry On: Book n1"])
+        await player.play("n1")
+        try await expect(shown.window, says: ["Now Playing: Book n1"], not: ["Carry On: Book n1"])
+        await player.pause()
+        try await expect(shown.window, says: ["Carry On: Book n1"], not: ["Now Playing"])
+        await player.stop()
     }
 
     /// As in `TabsTests`: a book that plays draws neither the tabs nor the page again.

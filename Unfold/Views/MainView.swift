@@ -38,6 +38,7 @@ struct MainView: View {
                 }
             }
             .environment(\.openSeries) { navigation.openSeries($0) }
+            .environment(navigation)
             .animation(reduceMotion ? nil : .smooth, value: showsPlayerBeside)
             .onChange(of: tappedBook, initial: true) { showTappedBook() }
             .onChange(of: app.isSigningOut) { navigation.closeEverything() }

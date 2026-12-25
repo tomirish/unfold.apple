@@ -211,6 +211,37 @@ extension Shelf {
     }
 }
 
+/// The line of a series that plays its next book: what it says, and what a tap does.
+public struct NextLine: Sendable, Equatable {
+    public enum Tap: Sendable, Equatable { case play, pause, askFirst }
+
+    /// "Next", before the title.
+    public let word: String
+    public let title: String
+    /// What is left of the book. Nil when nobody knows its length.
+    public let time: String?
+    /// For VoiceOver: what a tap does, and with which book.
+    public let spoken: String
+    public let tap: Tap
+
+    public init(_ next: Shelf.Next, place: MediaProgress?, isPlaying: Bool) {
+        let book = next.book, isFinished = place?.isFinished == true, isBegun = !isFinished && (place?.currentTime ?? 0) > 0
+        title = book.title
+        time = isFinished ? "From the beginning" : book.duration > 0 ? DurationText.left(duration: book.duration, progress: isBegun ? place : nil) : nil
+        let left = isFinished || book.duration <= 0 ? "" : ", \(DurationText.spoken(book.duration - (place?.currentTime ?? 0))) left"
+        if isPlaying {
+            (word, spoken, tap) = ("Now Playing", "Pause \(book.title)\(left)", .pause)
+            return
+        }
+        switch next {
+        case .start: (word, spoken, tap) = ("Start", "Play \(book.title), the start of the series\(left)", .play)
+        case .carryOn where isBegun: (word, spoken, tap) = ("Carry On", "Carry on with \(book.title)\(left)", .play)
+        case .carryOn: (word, spoken, tap) = ("Next", "Play \(book.title), next in the series\(left)", .play)
+        case .again: (word, spoken, tap) = ("Listen Again", "Listen to the series again, from the beginning of \(book.title)", .askFirst)
+        }
+    }
+}
+
 extension UpNextBook {
     init(_ book: BookSummary) {
         self.init(id: book.id, title: book.title, author: book.author, duration: book.duration,
@@ -296,6 +327,14 @@ extension Shelf {
             x += span.width + gap
             return span
         }
+    }
+
+    /// The place in the series a finger on that line points at: half way between two books where one piece
+    /// ends and the next begins.
+    public static func place(at x: CGFloat, on spans: [(x: CGFloat, width: CGFloat)]) -> CGFloat {
+        guard let index = spans.lastIndex(where: { $0.x <= x }), spans[index].width > 0 else { return 0 }
+        let along = min((x - spans[index].x) / spans[index].width, 1) - 0.5
+        return min(max(0, CGFloat(index) + along), CGFloat(spans.count - 1))
     }
 }
 

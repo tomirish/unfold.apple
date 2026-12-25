@@ -157,7 +157,7 @@ Play they are looked at in this order, and the first that moves the place rules 
   back to the page, the order and the place it was left at, folded or open (`Navigation`,
   `ScrollPlaces`). What is opened from it is one path, beside the page where there is room.
 - **Play on a row** starts the book and leaves the list. In a list of the server's, the books after it go
-  to Up Next. **A series has one button:** Start, Carry On, or Listen Again, which asks first.
+  to Up Next. **A series has one line that plays:** Start, Next, Carry On, or Listen Again, which asks first.
 - **Lists** are only shown and played. Making and changing them is still to come.
 - **Covers** are kept as pictures in 80 MB, no larger than their place. Six come at a time, and one
   scrolled past is not fetched (`CoverShelf`).

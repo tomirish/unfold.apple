@@ -13,9 +13,10 @@ enum MainTab: Hashable {
 final class Navigation {
     var tab = MainTab.home
     /// What is open from Home, from Search and in the Library, the last one on top.
-    var homePath: [LibraryStop] = []
-    var searchPath: [LibraryStop] = []
-    var libraryPath: [LibraryStop] = []
+    var homePath: [LibraryStop] = [] { didSet { forgetStrips() } }
+    var searchPath: [LibraryStop] = [] { didSet { forgetStrips() } }
+    var libraryPath: [LibraryStop] = [] { didSet { forgetStrips() } }
+    @ObservationIgnored private var strips: [Shelf.ID: StripPlace] = [:]
     /// What is open from Profile.
     var profilePage: ProfilePage?
     /// Books, Series, Authors, Narrators or Lists, as it was left.
@@ -88,6 +89,18 @@ final class Navigation {
         } else {
             path.append(.shelf(id))
         }
+    }
+
+    /// Which cover lies open on a series' page, kept as long as the page is open somewhere.
+    func strip(of id: Shelf.ID) -> StripPlace {
+        if let strip = strips[id] { return strip }
+        let strip = StripPlace()
+        strips[id] = strip
+        return strip
+    }
+
+    private func forgetStrips() {
+        strips = strips.filter { id, _ in [homePath, searchPath, libraryPath].contains { $0.contains(.shelf(id)) } }
     }
 
     func closeEverything() {
