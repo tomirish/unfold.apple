@@ -265,10 +265,12 @@ struct StatsPageTests {
         book.on()
         let window = try await open(server, width: 390)
         defer { window.isHidden = true }
-        #expect(try await wait { try accent(picture(window)) > 45_000 }, "the book was never closed")
+        let closed = try accent(try await settled(window))
         book.letGo()
+        // A cover is all accent, and pages have it in bars and squares only.
+        #expect(try await wait { try accent(picture(window)) < closed }, "the book was never closed")
         let lies = try await settled(window), open = lies.pngData()
-        #expect(try accent(lies) < 35_000)
+        #expect(try accent(lies) < closed)
 
         func refresher(_ view: UIView) -> UIRefreshControl? {
             (view as? UIScrollView)?.refreshControl ?? view.subviews.lazy.compactMap(refresher).first
