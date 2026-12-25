@@ -109,3 +109,7 @@ CarPlay Audio on.
   wave (`SoundWave`), never both at once; another range plays the wave alone. Neither with Reduce Motion or
   VoiceOver. Where bars, months and days lie is `StatsBook` and `YearBook` in UnfoldKit, and every range is added
   up from the same days (`RangeTotal`).
+- **A finger that goes sideways over the book turns its page** (`PageSwipe`), and only that: up and down stays the
+  page's scrolling. Going back in time turns a page and plays no wave.
+- **`BookPlace` is measured in hundredths of a point.** Unrounded, the page is laid out for its own width plus a
+  rounding error, measures that, and never comes to rest: the app froze on an open Duo.

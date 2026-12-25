@@ -76,6 +76,8 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   that settles into the new ones. Under them the books finished then, the average a day, the most, and the
   days in a row; the year has a square for every day too, and All Time what was heard most. These are the
   server's record, from every device. A new listener starts with the week.
+- Arrows, or a finger that turns the book's page, go to the week, month or year before, and a line says how
+  much more or less it is than the time before, counted up to the same day.
 - A month in the year opens as a calendar: each day has the cover heard most and a line for the time,
   and arrows step through the months.
 - Users, for admins: who has an account and who is listening now (heard on the server in the last two minutes); add an account with a type

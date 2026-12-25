@@ -116,6 +116,13 @@ struct StatsRangeTests {
         #expect(!summary.hasEarlier(than: 0, in: .all) && summary.comparison(of: .all) == nil)
     }
 
+    /// Listening that began on the first day of a range has nothing before it.
+    @Test func theFirstDayIsNotAnEarlierRange() throws {
+        let summary = try summary(["2026-01-01": 60, "2026-12-01": 60, "2026-12-24": 60], now: "2026-12-24")
+        #expect(!summary.hasEarlier(than: 0, in: .year) && !summary.hasEarlier(than: 11, in: .month) && summary.hasEarlier(than: 10, in: .month))
+        #expect(summary.comparison(of: .year) == nil)
+    }
+
     @Test func theLastOneWithListeningIsFoundOverAGap() throws {
         let summary = try summary(["2026-11-10": 60, "2025-03-01": 60], now: "2026-12-24")
         #expect(summary.lastHeard(in: .week) == 6 && summary.total(of: .week, back: 6)?.seconds == 60)
