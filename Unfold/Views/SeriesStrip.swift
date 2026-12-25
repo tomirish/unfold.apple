@@ -68,6 +68,11 @@ extension Shelf {
     var offset: CGFloat = 0
     /// Until the strip lies still after it.
     var isMoving = false
+    /// On its way to where it was sent.
+    var glides = false
+    /// Where the strip was sent last, until a finger moves it.
+    var sent: CGFloat?
+    var check: Task<Void, Never>?
 }
 
 struct SlidingStripView: View {
@@ -110,15 +115,19 @@ struct SlidingStripView: View {
         .onScrollGeometryChange(for: CGFloat.self, of: { $0.contentOffset.x + $0.contentInsets.leading }) { _, offset in
             hand.offset = offset
             if hand.isMoving { place.slid(to: strip.book(slid: offset)) }
+            checkPlace()
         }
         .onScrollPhaseChange { _, phase in
+            hand.glides = phase == .animating
             switch phase {
             case .interacting:
                 hand.isMoving = true
+                hand.sent = nil
                 place.slid(to: strip.book(slid: hand.offset))
             case .idle, .animating: hand.isMoving = false
             default: break
             }
+            checkPlace()
         }
         .onChange(of: place.sent) { _, trip in
             if let trip { go(to: trip.place, glides: trip.glides) }
@@ -129,12 +138,27 @@ struct SlidingStripView: View {
         // scroll view has the size too, or the strip stops where the old one ended.
         .onScrollGeometryChange(for: CGSize.self, of: { CGSize(width: $0.contentSize.width, height: $0.containerSize.width) }) { _, _ in
             go(to: CGFloat(open), glides: false)
+            checkPlace()
         }
     }
 
     private func go(to book: CGFloat, glides: Bool) {
         guard slides else { return }
+        hand.sent = book
         withAnimation(glides && !reduceMotion ? .snappy : nil) { position.scrollTo(x: strip.offset(at: book)) }
+    }
+
+    /// When the page changes size, SwiftUI moves the strip by a rule of its own, and now and then drops the
+    /// place it was sent to meanwhile. Once the strip lies still it is sent there again.
+    private func checkPlace() {
+        hand.check?.cancel()
+        guard slides, !hand.isMoving, !hand.glides else { return }
+        hand.check = Task {
+            try? await Task.sleep(for: .milliseconds(100))
+            guard !Task.isCancelled else { return }
+            let book = hand.sent ?? CGFloat(open)
+            if abs(hand.offset - strip.offset(at: book)) > 0.5 { go(to: book, glides: false) }
+        }
     }
 
     private func tapped(_ x: CGFloat) {
