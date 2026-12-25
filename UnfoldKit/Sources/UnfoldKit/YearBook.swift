@@ -14,16 +14,19 @@ public struct YearBook: Equatable, Sendable {
 
     /// How far a page's outer edge stands over the crease.
     public static let lean = 10.0
-    private static let outer = 13.0, gutter = 18.0, gap = 10.0, top = 18.0, bottom = 16.0, rowGap = 8.0
+    static let outer = 13.0, gutter = 18.0, wide = 600.0
+    private static let gap = 10.0, bottom = 16.0, rowGap = 8.0
     private static let widest = 24.0
     private let name: Double
+    private let top: Double
 
-    /// `name` is the height of a month's name.
-    public init(width: Double, crease: Double, name: Double) {
+    /// `name` is the height of a month's name, and `top` what lies over the first ones.
+    public init(width: Double, crease: Double, name: Double, top: Double = 18) {
         self.width = width
         self.crease = crease
         self.name = name
-        let columns = width >= 600 ? 3 : 2
+        self.top = top
+        let columns = width >= Self.wide ? 3 : 2
         self.columns = columns
         let narrow = min(crease, width - crease) - Self.outer - Self.gutter - Double(columns - 1) * Self.gap
         pitch = min(max(narrow / Double(columns * 7), 1), Self.widest)
@@ -34,7 +37,7 @@ public struct YearBook: Equatable, Sendable {
     private var monthHeight: Double { name + 6 * pitch }
 
     public var height: Double {
-        Self.top + Double(rows) * monthHeight + Double(rows - 1) * Self.rowGap + Self.bottom
+        top + Double(rows) * monthHeight + Double(rows - 1) * Self.rowGap + Self.bottom
     }
 
     /// A month's place, name and all, 1 for January: what a finger can hit.
@@ -43,7 +46,7 @@ public struct YearBook: Equatable, Sendable {
         let page = isRight ? width - crease : crease
         let step = (page - Self.outer - Self.gutter + Self.gap) / Double(columns)
         let left = isRight ? crease + Self.gutter : Self.outer
-        return CGRect(x: left + Double(place % columns) * step, y: Self.top + Double(place / columns) * (monthHeight + Self.rowGap),
+        return CGRect(x: left + Double(place % columns) * step, y: top + Double(place / columns) * (monthHeight + Self.rowGap),
                       width: step - Self.gap, height: monthHeight)
     }
 
@@ -58,6 +61,51 @@ public struct YearBook: Equatable, Sendable {
     public static func crease(left: Double, width: Double, screen: Double) -> Double {
         let fold = screen / 2 - left
         return abs(fold - width / 2) <= width * 0.06 ? fold : width / 2
+    }
+}
+
+/// Where the bars stand on the open book's two pages: the first half on the left one, the rest on the right,
+/// and a year's months under them. In points, from the book's top left corner.
+public struct StatsBook: Equatable, Sendable {
+    public let width: Double
+    public let crease: Double
+    public let count: Int
+    /// The year's months, under its bars.
+    public let months: YearBook?
+    /// From a full bar's top to the line they all stand on.
+    public let top: Double
+    public let base: Double
+    public let height: Double
+
+    /// `name` is the height of a line of words: under the bars, and over them with `hasTimes`.
+    public init(width: Double, crease: Double, name: Double, count: Int, hasTimes: Bool, hasMonths: Bool) {
+        self.width = width
+        self.crease = crease
+        self.count = count
+        let isWide = width >= YearBook.wide
+        top = 20 + (hasTimes ? name - 2 : 0)
+        base = top + (hasMonths ? (isWide ? 80 : 64) : (isWide ? 124 : 112))
+        let under = base + name + 4
+        months = hasMonths ? YearBook(width: width, crease: crease, name: name, top: under + 6) : nil
+        height = months?.height ?? under + 14
+    }
+
+    /// How many stand on the left page: one more than on the right when they don't come out even.
+    public var left: Int { (count + 1) / 2 }
+
+    /// The room a bar has, from its left to its right neighbour's.
+    public func slot(_ index: Int) -> ClosedRange<Double> {
+        let isLeft = index < left, place = Double(isLeft ? index : index - left), page = Double(isLeft ? left : count - left)
+        let from = isLeft ? YearBook.outer : crease + YearBook.gutter, to = isLeft ? crease - YearBook.gutter : width - YearBook.outer
+        let step = (to - from) / page
+        return (from + place * step)...(from + (place + 1) * step)
+    }
+
+    /// The same for all of them: the fuller page tells.
+    public var barWidth: Double {
+        guard count > 0 else { return 0 }
+        let slots = [slot(0), slot(count - 1)].map { $0.upperBound - $0.lowerBound }
+        return min(slots.min()! * 0.62, 44)
     }
 }
 

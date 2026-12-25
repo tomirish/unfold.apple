@@ -184,26 +184,11 @@ struct ListeningSummaryTests {
         Dictionary(uniqueKeysWithValues: (0..<count).map { (day(from).adding($0).key, seconds) })
     }
 
-    // MARK: Week and month
+    // MARK: New Year
 
-    @Test func theWeekStartsWhereTheListenersDoes() throws {
-        let days: [String: Double] = ["2026-12-23": 1, "2026-12-21": 10, "2026-12-20": 100, "2026-12-19": 1000]
-        #expect(try summary(days, firstWeekday: 1).week == 111) // from Sunday
-        #expect(try summary(days, firstWeekday: 2).week == 11) // from Monday
-        #expect(try summary(days, firstWeekday: 7).week == 1111) // from Saturday
-        #expect(try summary(days, firstWeekday: 4).week == 1) // from today itself
-    }
-
-    @Test func theMonthIsThisMonthOnly() throws {
-        #expect(try summary(["2026-12-23": 1, "2026-12-01": 10, "2026-11-30": 100, "2025-12-10": 1000]).month == 11)
-    }
-
-    /// The week carries on over New Year; the month and the year do not.
     @Test func newYear() throws {
         let summary = try summary(["2027-01-01": 1, "2026-12-31": 10, "2026-12-27": 100, "2026-12-26": 1000],
                                   now: at("2027-01-01"))
-        #expect(summary.week == 111)
-        #expect(summary.month == 1)
         #expect(summary.streak == 2)
         #expect(summary.year.year == 2027)
         #expect(summary.year.seconds == 1)
@@ -223,9 +208,8 @@ struct ListeningSummaryTests {
         let summary = try summary(["2026-12-24": 600, "2026-12-23": 60], today: 600, now: at("2026-12-23", hour: 23))
         #expect(summary.today == day("2026-12-24"))
         #expect(summary.todaySeconds == 600)
-        #expect(summary.week == 660)
         #expect(summary.streak == 2)
-        #expect(summary.recentDays.last == DayTotal(day: day("2026-12-24"), seconds: 600))
+        #expect(summary.total(of: .week)?.bars.first(where: \.isNow)?.seconds == 600)
     }
 
     /// Ahead, and nothing heard yet on the server's new day.
@@ -256,37 +240,8 @@ struct ListeningSummaryTests {
         #expect(try summary(["2026-12-21": 10]).streak == 0)
     }
 
-    @Test func theBestStreakShowsOnceItBeatsThisOne() throws {
-        let best = try summary(run("2026-08-10", 5).merging(run("2026-12-21", 3)) { a, _ in a })
-        #expect(best.streak == 3)
-        #expect(best.best == Streak(days: 5, end: day("2026-08-14")))
-        #expect(try summary(run("2026-08-10", 3).merging(run("2026-12-21", 3)) { a, _ in a }).best == nil)
-        #expect(try summary(run("2026-12-21", 3)).best == nil)
-    }
-
     @Test func aStreakRunsOverNewYearAndPastAYear() throws {
-        #expect(try summary(run("2025-12-30", 4)).best == Streak(days: 4, end: day("2026-01-02")))
         #expect(try summary(run("2025-06-01", 571)).streak == 571)
-    }
-
-    // MARK: The bars
-
-    @Test func thirtyDaysOnceThereAreSevenToShow() throws {
-        let summary = try summary(run("2026-12-05", 1, seconds: 9000).merging(run("2026-12-15", 6)) { a, _ in a })
-        #expect(!summary.isNew)
-        #expect(summary.recentDays.count == 30)
-        #expect(summary.recentDays.first?.day == day("2026-11-24"))
-        #expect(summary.busiest == DayTotal(day: day("2026-12-05"), seconds: 9000))
-    }
-
-    @Test func aNewListenerHasSevenDays() throws {
-        let summary = try summary(run("2026-12-18", 6))
-        #expect(summary.isNew)
-        #expect(summary.recentDays.map(\.seconds) == [0, 60, 60, 60, 60, 60, 60])
-    }
-
-    @Test func nothingInThirtyDaysHasNoBusiestDay() throws {
-        #expect(try summary(run("2026-01-01", 9)).busiest == nil)
     }
 
     // MARK: The year
@@ -316,13 +271,9 @@ struct ListeningSummaryTests {
         let summary = try summary(nil)
         #expect(summary.total == nil)
         #expect(summary.todaySeconds == nil)
-        #expect(summary.week == nil)
-        #expect(summary.month == nil)
         #expect(summary.streak == nil)
-        #expect(summary.best == nil)
         #expect(summary.since == nil)
-        #expect(summary.recentDays.isEmpty)
-        #expect(!summary.showsYear)
+        #expect(StatsRange.allCases.allSatisfy { summary.total(of: $0) == nil })
     }
 
     @Test func nothingHeardYet() throws {

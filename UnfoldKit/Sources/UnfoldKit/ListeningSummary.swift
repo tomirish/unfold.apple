@@ -3,24 +3,19 @@ import Foundation
 /// Everything the Listening screen shows, worked out once from the server's answers. A nil piece is
 /// one the server didn't send.
 public struct ListeningSummary: Sendable, Equatable {
-    /// Fewer listening days than this is a new listener: seven bars, and no year yet.
+    /// Fewer listening days than this is a new listener, who starts with the week.
     static let daysForAYear = 7
 
     /// The day it is where the server is.
     public let today: CalendarDay
     public let total: Double?
     public let todaySeconds: Double?
-    public let week: Double?
-    public let month: Double?
     /// The first day with listening.
     public let since: CalendarDay?
     /// Days in a row up to today, or up to yesterday while today has nothing yet.
     public let streak: Int?
-    /// The longest run of days, once it beats the present one.
-    public let best: Streak?
     public let isNew: Bool
-    /// The last 30 days, or 7 for a new listener, oldest first.
-    public let recentDays: [DayTotal]
+    /// The last year with listening.
     public let year: YearTotal
     public let steps: TimeSteps
     /// The five heard most, longest first. Podcasts are among them, marked.
@@ -32,37 +27,28 @@ public struct ListeningSummary: Sendable, Equatable {
     public let titles: [String: String]
 
     private let days: [CalendarDay: Double]?
+    private let everFinished: [CompletedBook]?
     private let timeZone: TimeZone
+    private let firstWeekday: Int
 
     public init(stats: ListeningStats, finished: [CompletedBook]?, now: Date, timeZone: TimeZone, firstWeekday: Int) {
-        let days = stats.days
-        let heard = days ?? [:]
         let today = Self.serverToday(stats, listenersToday: CalendarDay(now, in: timeZone))
+        // A day to come is from a device whose clock is wrong.
+        let days = stats.days?.filter { $0.key <= today }
+        let heard = days ?? [:]
         self.today = today
         self.days = days
+        everFinished = finished
         self.timeZone = timeZone
+        self.firstWeekday = firstWeekday
         total = stats.totalTime
         todaySeconds = stats.today
-
-        let weekStart = today.adding(-((today.weekday - firstWeekday + 7) % 7))
-        week = days?.filter { weekStart <= $0.key && $0.key <= today }.reduce(0) { $0 + $1.value }
-        month = days.map { MonthTotal(today.month, days: $0).seconds }
         since = heard.keys.min()
-
-        let runs = Self.runs(heard.keys.sorted())
-        let current = runs.last.flatMap { $0.end >= today.adding(-1) ? $0.days : nil } ?? 0
-        streak = days.map { _ in current }
-        best = runs.max { ($0.days, $0.end) < ($1.days, $1.end) }.flatMap { $0.days > current ? $0 : nil }
-
+        streak = days.map { Streak.runs($0.keys.sorted()).last.flatMap { $0.end >= today.adding(-1) ? $0.days : nil } ?? 0 }
         isNew = heard.count < Self.daysForAYear
-        let span = isNew ? 7 : 30
-        recentDays = days == nil ? [] : (0..<span).reversed().map { back in
-            let day = today.adding(-back)
-            return DayTotal(day: day, seconds: heard[day] ?? 0)
-        }
 
         // Until the new year has listening of its own, the last year with some stays.
-        let shown = heard.keys.max().map { min($0.year, today.year) } ?? today.year
+        let shown = heard.keys.max()?.year ?? today.year
         year = YearTotal(year: shown, months: (1...12).map { MonthTotal(CalendarMonth(year: shown, month: $0), days: heard) })
         steps = TimeSteps(days: Array(heard.values))
         top = Array((stats.items ?? []).filter { $0.seconds > 0 }.prefix(5))
@@ -71,16 +57,31 @@ public struct ListeningSummary: Sendable, Equatable {
         recentSessions = stats.recentSessions
     }
 
-    /// Whether there are days enough for the year to say something.
-    public var showsYear: Bool { days != nil && !isNew }
     /// The server says this person has listened to nothing.
     public var isEmpty: Bool { days?.isEmpty == true && (total ?? 0) == 0 }
     /// The server answered with nothing this screen can show.
     public var isUnreadable: Bool { days == nil && total == nil && todaySeconds == nil && top.isEmpty }
 
-    /// The day with the most listening among `recentDays`.
-    public var busiest: DayTotal? {
-        recentDays.max { $0.seconds < $1.seconds }.flatMap { $0.seconds > 0 ? $0 : nil }
+    /// This week, this month, the year on show, or all there is. Nil when the server sent no days.
+    public func total(of range: StatsRange) -> RangeTotal? {
+        guard let days else { return nil }
+        func total(_ piece: RangeTotal.Piece, _ first: CalendarDay, _ last: CalendarDay) -> RangeTotal {
+            RangeTotal(range: range, piece: piece, first: first, last: last, today: today, days: days, finished: everFinished, isFinished: day(of:))
+        }
+        func years(_ piece: RangeTotal.Piece, _ first: Int, _ last: Int) -> RangeTotal {
+            total(piece, CalendarMonth(year: first, month: 1).first, CalendarMonth(year: last + 1, month: 1).first.adding(-1))
+        }
+        switch range {
+        case .week:
+            let start = today.adding(-((today.weekday - firstWeekday + 7) % 7))
+            return total(.day, start, start.adding(6))
+        case .month: return total(.day, today.month.first, today.month.adding(1).first.adding(-1))
+        case .year: return years(.month, year.year, year.year)
+        case .all:
+            let first = (since ?? today).year
+            // One bar alone says nothing: the first year is shown by its months.
+            return years(first == today.year ? .month : .year, first, today.year)
+        }
     }
 
     public func total(of month: CalendarMonth) -> MonthTotal { MonthTotal(month, days: days ?? [:]) }
@@ -97,9 +98,14 @@ public struct ListeningSummary: Sendable, Equatable {
         guard let today = stats.today else { return days[next] == nil ? listenersToday : next }
         return [listenersToday, next, listenersToday.adding(-1)].first { abs((days[$0] ?? 0) - today) < 0.5 } ?? listenersToday
     }
+}
+
+public struct Streak: Equatable, Sendable {
+    public let days: Int
+    public let end: CalendarDay
 
     /// Every run of days one after another, oldest first.
-    private static func runs(_ days: [CalendarDay]) -> [Streak] {
+    static func runs(_ days: [CalendarDay]) -> [Streak] {
         var runs: [Streak] = []
         for day in days {
             if let last = runs.last, last.end.adding(1) == day {
@@ -110,11 +116,6 @@ public struct ListeningSummary: Sendable, Equatable {
         }
         return runs
     }
-}
-
-public struct Streak: Equatable, Sendable {
-    public let days: Int
-    public let end: CalendarDay
 }
 
 public struct DayTotal: Equatable, Sendable, Identifiable {

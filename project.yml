@@ -111,10 +111,10 @@ targets:
       - Unfold/Views/PanelView.swift
       - Unfold/Views/PlayerParts.swift
       - Unfold/Views/SleepSheet.swift
+      - Unfold/Views/StatsBookView.swift
       - Unfold/Views/StatsView.swift
       - Unfold/Views/UpNextView.swift
       - Unfold/Views/UsersView.swift
-      - Unfold/Views/YearBookView.swift
       - Unfold/Preview
     dependencies:
       - package: UnfoldKit

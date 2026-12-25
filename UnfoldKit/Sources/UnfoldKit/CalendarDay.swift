@@ -41,6 +41,9 @@ public struct CalendarDay: Hashable, Comparable, Sendable, Identifiable {
         CalendarDay(CalendarMonth.calendar.date(byAdding: .day, value: days, to: date)!, in: .gmt)
     }
 
+    /// How many days from this one to that one.
+    func days(to other: CalendarDay) -> Int { Int((other.date.timeIntervalSince(date) / 86_400).rounded()) }
+
     /// 1 for Sunday to 7 for Saturday, as `Calendar` counts.
     public var weekday: Int { CalendarMonth.calendar.component(.weekday, from: date) }
 

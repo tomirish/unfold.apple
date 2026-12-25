@@ -1,9 +1,9 @@
-import Charts
 import SwiftUI
 import UnfoldKit
 
-/// The signed-in person's listening: the year as an open book, the books finished in it, the last 30
-/// days with every figure, and what was heard most. All of it is the server's record, from every device.
+/// The signed-in person's listening in a week, a month, a year or all of it: one switch, and the whole page
+/// follows. The time stands as bars on an open book; then the books finished and a few figures. All of it is
+/// the server's record, from every device.
 struct StatsView: View {
     let client: ABSClient
     let library: LibraryModel
@@ -11,8 +11,12 @@ struct StatsView: View {
     let isOpen: Bool
     @State private var model: StatsModel
     @State private var opening = BookOpening()
-    @State private var isWide = false
+    @State private var turn = SoundWaveTurn()
+    /// What the book showed before the range was changed.
+    @State private var leaving: RangeTotal?
+    @State private var place = BookPlace()
     @Environment(\.dynamicTypeSize) private var type
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(client: ABSClient, library: LibraryModel, model: StatsModel? = nil, isOpen: Bool = true) {
         self.client = client
@@ -30,6 +34,7 @@ struct StatsView: View {
                         pieces(summary, reader: reader)
                     }
                 }
+                .onGeometryChange(for: CGRect.self) { CGRect(x: $0.frame(in: .global).minX, y: 0, width: $0.size.width, height: 0) } action: { place = BookPlace($0) }
                 .padding(.horizontal)
                 .padding(.bottom, 24)
                 .frame(maxWidth: 1000)
@@ -38,7 +43,6 @@ struct StatsView: View {
             }
         }
         .background(Color.page)
-        .onGeometryChange(for: Bool.self) { $0.size.width >= 660 } action: { isWide = $0 }
         .overlay {
             if let summary = model.summary {
                 if summary.isEmpty {
@@ -58,45 +62,56 @@ struct StatsView: View {
         .inlineTitle()
         .task { await model.open() }
         .refreshable { await model.load() }
-        .onChange(of: isOpen) { if isOpen { opening.close() } }
+        .onChange(of: isOpen) {
+            guard isOpen else { return }
+            leaving = nil
+            opening.close()
+            turn.play()
+        }
     }
 
     @ViewBuilder private func pieces(_ summary: ListeningSummary, reader: ScrollViewProxy) -> some View {
-        let isWide = isWide && !type.isAccessibilitySize
-        // A new listener has no year yet: the days come first.
-        if summary.showsYear {
-            year(summary)
-            FinishedBooks(summary: summary, client: client, library: library, reader: reader)
-            LastDays(summary: summary, isWide: isWide)
-        } else {
-            LastDays(summary: summary, isWide: isWide)
-            FinishedBooks(summary: summary, client: client, library: library, reader: reader)
-        }
-        HeardMost(items: summary.top, client: client, columns: isWide ? 2 : 1)
-        if !summary.recentSessions.isEmpty {
-            NavigationLink { RecentSessions(sessions: summary.recentSessions) } label: {
-                Card {
-                    HStack {
-                        Text("Recent Sessions")
-                        Spacer()
-                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                            .accessibilityHidden(true)
-                    }
-                    .contentShape(Rectangle())
+        let isLarge = type.isAccessibilitySize, isWide = place.width >= 628 && !isLarge
+        if let total = summary.total(of: model.range) {
+            if isWide {
+                HStack(alignment: .top, spacing: 0) {
+                    RangeHeading(summary: summary, total: total).frame(width: place.crease, alignment: .leading)
+                    rangeSwitch.padding(.leading, 18)
                 }
+            } else {
+                rangeSwitch
+                RangeHeading(summary: summary, total: total)
             }
-            .buttonStyle(.plain)
+            if isLarge {
+                BarList(summary: summary, total: total, page: monthPage(summary))
+            } else {
+                StatsBookView(summary: summary, total: total, leaving: leaving, opening: opening, turn: turn, place: place, page: monthPage(summary))
+            }
+            // Its own for each range: a wall that was unfolded doesn't stay so in another one.
+            FinishedBooks(summary: summary, finished: total.finished ?? [], client: client, library: library, reader: reader).id(total.range)
+            if total.range == .all { HeardMost(items: summary.top, client: client, columns: isWide ? 2 : 1) }
+            FigureRows(rows: total.figures(summary))
+        } else {
+            FinishedBooks(summary: summary, finished: summary.finished ?? [], client: client, library: library, reader: reader)
+            HeardMost(items: summary.top, client: client, columns: isWide ? 2 : 1)
+            FigureRows(rows: [summary.todaySeconds.map { Tile(length: $0, name: "Today") }, summary.total.map { Tile(length: $0, name: "All Time") }].compactMap(\.self))
         }
     }
 
-    @ViewBuilder private func year(_ summary: ListeningSummary) -> some View {
-        let hours = Tile(hours: summary.year.seconds, name: ""), days = "on \(count(summary.year.daysHeard, "day"))"
-        SectionTitle(String(summary.year.year), detail: "\(hours.value) \(days)", spoken: "\(hours.spoken) \(days)")
-        if type.isAccessibilitySize {
-            YearByMonth(summary: summary, page: monthPage(summary))
-        } else {
-            YearBookView(summary: summary, opening: opening, page: monthPage(summary))
+    private var rangeSwitch: some View {
+        Picker("Range", selection: Binding { model.range } set: { pick($0) }) {
+            ForEach(StatsRange.allCases, id: \.self) { Text($0.name) }
         }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(.top, 4)
+    }
+
+    private func pick(_ range: StatsRange) {
+        guard range != model.range else { return }
+        leaving = model.summary?.total(of: model.range)
+        turn.play()
+        withAnimation(reduceMotion ? nil : .smooth(duration: 0.45)) { model.pick(range) }
     }
 
     private func monthPage(_ summary: ListeningSummary) -> (CalendarMonth) -> MonthView {
@@ -108,64 +123,57 @@ func count(_ number: Int, _ thing: String) -> String { number == 1 ? "1 \(thing)
 
 // MARK: The pieces
 
-/// A bar for each of the last 30 days, and every figure as a plain row. Side by side where there is room,
-/// so no half is empty.
-private struct LastDays: View {
+/// The range's name, the time heard and on how many days.
+private struct RangeHeading: View {
     let summary: ListeningSummary
-    let isWide: Bool
+    let total: RangeTotal
 
     var body: some View {
-        let rows = figures
-        if !summary.recentDays.isEmpty || !rows.isEmpty {
-            SectionTitle(summary.recentDays.isEmpty ? "All Listening" : "Last \(summary.recentDays.count) Days", detail: summary.recentDays.isEmpty ? nil : most)
-            Card {
-                let layout = isWide ? AnyLayout(HStackLayout(spacing: 28)) : AnyLayout(VStackLayout(spacing: 10))
-                layout {
-                    if !summary.recentDays.isEmpty { DayBars(summary: summary, fills: isWide && !rows.isEmpty) }
-                    if !rows.isEmpty {
-                        VStack(spacing: 0) {
-                            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                                if index > 0 { Divider() }
-                                ViewThatFits(in: .horizontal) {
-                                    HStack(spacing: 12) {
-                                        Text(row.name)
-                                        Spacer(minLength: 0)
-                                        Text(row.value).fontWeight(.semibold)
-                                    }
-                                    VStack(alignment: .leading, spacing: 2) {
-                                        Text(row.name)
-                                        Text(row.value).fontWeight(.semibold)
-                                    }
-                                    .frame(maxWidth: .infinity, alignment: .leading)
-                                }
-                                .padding(.vertical, 10)
-                                .accessibilityElement(children: .ignore)
-                                .accessibilityLabel("\(row.name), \(row.spoken)")
-                            }
-                        }
-                    }
-                }
-                .fixedSize(horizontal: false, vertical: true)
+        let days = "on \(count(total.daysHeard, "day"))"
+        VStack(alignment: .leading, spacing: 2) {
+            Text(total.title(summary)).font(.title2.bold())
+            Text(total.seconds > 0 ? "\(DurationText.length(total.seconds)) \(days)" : "No listening yet")
+                .accessibilityLabel(total.seconds > 0 ? "\(DurationText.spoken(total.seconds)) \(days)" : "No listening yet")
+            if total.range == .all, let since = summary.since {
+                Text("Since \(since.date.formatted(.gregorian.month(.wide).day().year()))").font(.subheadline).foregroundStyle(.secondary)
             }
         }
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isHeader)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
     }
+}
 
-    private var most: String {
-        summary.busiest.map { "Most: \(DurationText.length($0.seconds)), \($0.day.shortText(near: summary.today))" } ?? "No listening"
-    }
+/// Figures as plain rows.
+private struct FigureRows: View {
+    let rows: [Tile]
 
-    private var figures: [Tile] {
-        func time(_ seconds: Double?, _ name: String) -> Tile? {
-            seconds.map { Tile(value: DurationText.length($0), spoken: DurationText.spoken($0), name: name) }
+    var body: some View {
+        if !rows.isEmpty {
+            Card {
+                VStack(spacing: 0) {
+                    ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                        if index > 0 { Divider() }
+                        ViewThatFits(in: .horizontal) {
+                            HStack(spacing: 12) {
+                                Text(row.name)
+                                Spacer(minLength: 0)
+                                Text(row.value).fontWeight(.semibold)
+                            }
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(row.name)
+                                Text(row.value).fontWeight(.semibold)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.vertical, 10)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("\(row.name), \(row.spoken)")
+                    }
+                }
+            }
         }
-        let since = summary.since.map { ", since \($0.longText(near: summary.today))" } ?? ""
-        return [time(summary.todaySeconds, "Today"), time(summary.week, "This Week"), time(summary.month, "This Month"),
-                summary.streak.map { Tile(value: "\($0)", name: "Days in a Row") },
-                summary.best.map { Tile(value: count($0.days, "day"), name: "Best Run, ended \($0.end.shortText(near: summary.today))") },
-                // The year's own hours stand over its book, once there is one.
-                summary.showsYear || summary.finished?.isEmpty != false || summary.year.seconds == 0 ? nil
-                    : time(summary.year.seconds, "In \(summary.year.year)"),
-                time(summary.total, "All Time" + since)].compactMap(\.self)
     }
 }
 
@@ -190,49 +198,81 @@ struct BigTime: View {
     private func unit(_ name: String) -> Text { Text(name).font(.title2.weight(.semibold)).foregroundStyle(.secondary) }
 }
 
-private struct DayBars: View {
-    let summary: ListeningSummary
-    /// As tall as what stands beside it.
-    let fills: Bool
-    @Environment(\.dynamicTypeSize) private var type
+// MARK: A range in words
 
-    var body: some View {
-        let most = max(summary.busiest?.seconds ?? 0, 1)
-        VStack(spacing: 6) {
-            Chart(summary.recentDays) { day in
-                BarMark(x: .value("Day", day.day.key), y: .value("Time", max(day.seconds, most / 60)),
-                        width: .ratio(summary.isNew ? 0.8 : 0.7))
-                    .foregroundStyle(day.seconds > 0 ? AnyShapeStyle(.tint) : AnyShapeStyle(.quaternary))
-                    .clipShape(RoundedRectangle(cornerRadius: summary.isNew ? 4 : 2))
-                    .accessibilityLabel(day.day.fullText)
-                    .accessibilityValue(day.seconds > 0 ? DurationText.spoken(day.seconds) : "no listening")
-            }
-            .chartYAxis(.hidden)
-            .chartYScale(domain: 0...most)
-            .chartXAxis {
-                if summary.isNew {
-                    AxisMarks { value in
-                        AxisValueLabel(value.as(String.self).flatMap(CalendarDay.init(key:))?.weekdayText ?? "", centered: true)
-                    }
-                }
-            }
-            .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            .frame(minHeight: 100, maxHeight: fills ? .infinity : 100)
-            .accessibilityLabel(spoken)
-            if !summary.isNew, !type.isAccessibilitySize {
-                HStack {
-                    Text(summary.recentDays.first?.day.shortText(near: summary.today) ?? "")
-                    Spacer()
-                    Text("Today")
-                }
-                .font(.caption).foregroundStyle(.secondary).accessibilityHidden(true)
-            }
+extension StatsRange {
+    var name: String {
+        switch self {
+        case .week: "Week"
+        case .month: "Month"
+        case .year: "Year"
+        case .all: "All Time"
+        }
+    }
+}
+
+extension RangeTotal {
+    /// "This Week", "December", "2026", "All Time"
+    func title(_ summary: ListeningSummary) -> String {
+        switch range {
+        case .week: "This Week"
+        case .month: summary.today.month.name
+        case .year: String(summary.year.year)
+        case .all: range.name
         }
     }
 
-    private var spoken: String {
-        let most = summary.busiest.map { "Most, \(DurationText.spoken($0.seconds)), \($0.day.longText(near: summary.today))." } ?? "No listening."
-        return "Last \(summary.recentDays.count) days. \(most)"
+    /// Whether there is room for its time over each bar.
+    var hasTimes: Bool { range == .week || piece == .year }
+
+    /// The listening a day, the highest bar, and the days in a row: up to now in a week or a month, the best
+    /// ones in a longer time.
+    func figures(_ summary: ListeningSummary) -> [Tile] {
+        var rows: [Tile] = []
+        if seconds > 0 { rows.append(Tile(length: average, name: "Average a Day")) }
+        if let busiest {
+            let name = "Most, \(range == .month ? busiest.first.shortText(near: summary.today) : busiest.name(self))"
+            rows.append(piece == .day ? Tile(length: busiest.seconds, name: name) : Tile(hours: busiest.seconds, name: name))
+        }
+        if range == .week || range == .month {
+            if let streak = summary.streak { rows.append(Tile(value: "\(streak)", name: "Days in a Row")) }
+        } else if let best {
+            let isOn = best.end >= summary.today.adding(-1)
+            rows.append(Tile(value: count(best.days, "day"), name: isOn ? "Best Run, up to now" : "Best Run, ended \(best.end.shortText(near: summary.today))"))
+        }
+        return rows
+    }
+}
+
+extension RangeTotal.Bar {
+    /// "Wednesday", "December 23", "December", "2025"
+    func name(_ total: RangeTotal) -> String {
+        switch total.piece {
+        case .day: total.range == .week ? first.date.formatted(.gregorian.weekday(.wide)) : first.date.formatted(.gregorian.month(.wide).day())
+        case .month: first.month.name
+        case .year: String(first.year)
+        }
+    }
+
+    /// Under the bar. In a month only a few have one: the ends of both pages, and today.
+    func label(_ total: RangeTotal) -> String? {
+        switch total.piece {
+        case .month: String(first.month.shortName.prefix(1))
+        case .year: String(first.year)
+        case .day where total.range == .week: isNow ? "Today" : first.weekdayText
+        case .day: isNow || labelled(total).contains(first.day) ? String(first.day) : nil
+        }
+    }
+
+    private func labelled(_ total: RangeTotal) -> [Int] {
+        let last = total.bars.count, left = (last + 1) / 2, now = total.bars.first(where: \.isNow)?.first.day
+        // Today's own number needs the room beside it.
+        return [1, 8, left, left + 1, 24, last].filter { day in now.map { abs($0 - day) > 2 } ?? true }
+    }
+
+    /// Over the bar.
+    func time(_ total: RangeTotal) -> String {
+        total.piece == .year && seconds >= 3600 ? "\(Int(seconds / 3600)) h" : DurationText.brief(seconds)
     }
 }
 
@@ -252,6 +292,10 @@ struct Tile {
         self.init(value: DurationText.short(time), spoken: DurationText.spoken(time), name: name)
     }
 
+    init(length time: Double, name: String) {
+        self.init(value: DurationText.length(time), spoken: DurationText.spoken(time), name: name)
+    }
+
     /// A long time, in whole hours once there is one.
     init(hours time: Double, name: String) {
         if time < 3600 {
@@ -262,31 +306,35 @@ struct Tile {
     }
 }
 
-/// The year for the largest text: a bar for each month, newest first.
-private struct YearByMonth: View {
+/// The bars for the largest text: one under another, newest first. A year's months open their calendars.
+private struct BarList: View {
     let summary: ListeningSummary
+    let total: RangeTotal
     let page: (CalendarMonth) -> MonthView
 
     var body: some View {
-        let months = summary.year.months.filter { $0.month <= summary.today.month }
-        let most = max(months.map(\.seconds).max() ?? 0, 1)
+        let most = max(total.busiest?.seconds ?? 0, 1)
         Card {
             VStack(alignment: .leading, spacing: 16) {
-                ForEach(months.reversed()) { month in
-                    NavigationLink { page(month.month) } label: { row(month, most: most) }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(month.spoken)
+                ForEach(total.bars.filter { !$0.isAhead }.reversed()) { bar in
+                    if total.piece == .month {
+                        NavigationLink { page(bar.first.month) } label: { row(bar, most: most) }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(summary.total(of: bar.first.month).spoken)
+                    } else {
+                        row(bar, most: most).accessibilityElement(children: .combine)
+                    }
                 }
             }
         }
     }
 
-    private func row(_ month: MonthTotal, most: Double) -> some View {
+    private func row(_ bar: RangeTotal.Bar, most: Double) -> some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(month.month.name)
-            Text(DurationText.short(month.seconds)).font(.subheadline).foregroundStyle(.secondary)
+            Text(bar.isNow && total.range == .week ? "Today" : bar.name(total))
+            Text(DurationText.short(bar.seconds)).font(.subheadline).foregroundStyle(.secondary)
             GeometryReader { geometry in
-                Capsule().fill(.tint).frame(width: geometry.size.width * month.seconds / most)
+                Capsule().fill(.tint).frame(width: geometry.size.width * bar.seconds / most)
             }
             .frame(height: 8)
         }
@@ -342,10 +390,11 @@ private struct HeardMost: View {
     }
 }
 
-/// The books finished in the year: a folded strip of their covers, and unfolded a wall with the dates. Books
+/// The books finished in the range: a folded strip of their covers, and unfolded a wall with the dates. Books
 /// that fill no more than a row stand unfolded. Not there until one is finished.
 private struct FinishedBooks: View {
     let summary: ListeningSummary
+    let finished: [CompletedBook]
     let client: ABSClient
     let library: LibraryModel
     let reader: ScrollViewProxy
@@ -356,7 +405,7 @@ private struct FinishedBooks: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        if let finished = summary.finished, !finished.isEmpty {
+        if !finished.isEmpty {
             // Inside the card's margins.
             let row = CoverWall.perRow(in: width - 32, atLeast: type.isAccessibilitySize ? 120 : 68)
             let folds = finished.count > row

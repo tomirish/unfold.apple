@@ -104,6 +104,8 @@ CarPlay Audio on.
   `OnAccent` (white, or near black `#121213` on orange) for text on a filled button, because white on
   orange fails contrast (light mode blue since 2026-12-23; the iOS style guide has it too). That is the
   default: the listener can pick another on iPhone and iPad.
-- **Stats starts with the year as an open book,** not with a large total: that is Unfold's own, and other
-  listening apps open with the total and its bars. The book opens once each time the page comes up, never with
-  Reduce Motion or VoiceOver. Where pages, months and days lie is `YearBook` in UnfoldKit.
+- **Stats is an open book in every range,** the bars standing on its pages, not a large total with a chart under
+  it: that is Unfold's own. The book opens once each time the page comes up, and then the bars play their sound
+  wave (`SoundWave`), never both at once; another range plays the wave alone. Neither with Reduce Motion or
+  VoiceOver. Where bars, months and days lie is `StatsBook` and `YearBook` in UnfoldKit, and every range is added
+  up from the same days (`RangeTotal`).

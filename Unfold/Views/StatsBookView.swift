@@ -1,0 +1,306 @@
+import SwiftUI
+import UnfoldKit
+
+/// Where the book lies: its width, and the crease of its pages on an open Duo's fold.
+struct BookPlace: Equatable {
+    /// A phone's, until the first layout tells.
+    var width: CGFloat = 370
+    var crease: CGFloat = 185
+
+    init() {}
+
+    /// From the book's own place in the window.
+    @MainActor init(_ frame: CGRect) {
+        width = frame.width
+        crease = YearBook.crease(left: frame.minX, width: frame.width, screen: Self.screenWidth ?? frame.width)
+    }
+
+    /// The fold is the screen's, not the window's. The Mac has none.
+    @MainActor private static var screenWidth: CGFloat? {
+        #if os(macOS)
+        nil
+        #else
+        UIApplication.shared.connectedScenes.lazy.compactMap { ($0 as? UIWindowScene)?.screen.bounds.width }.first
+        #endif
+    }
+}
+
+/// The range as an open book: its bars stand on the two pages, and a year has its days under them, the
+/// stronger a day's color, the longer the listening. A tap on a month opens its calendar.
+struct StatsBookView: View {
+    let summary: ListeningSummary
+    let total: RangeTotal
+    /// The range before this one: its bars make room for the wave.
+    let leaving: RangeTotal?
+    let opening: BookOpening
+    let turn: SoundWaveTurn
+    let place: BookPlace
+    let page: (CalendarMonth) -> MonthView
+    @Environment(\.accent) private var accent
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
+    @ScaledMetric(relativeTo: .caption) private var scaledName: CGFloat = 20
+
+    /// What shows under a page: the pages below it.
+    private static let edge: CGFloat = 5
+    private var moves: Bool { !reduceMotion && !hasVoiceOver }
+    private var name: CGFloat { min(scaledName, 28) }
+
+    var body: some View {
+        let book = book(of: total), isStill = opening.isOpen || !moves
+        VStack(spacing: 10) {
+            TimelineView(.animation(paused: isStill)) { moment in
+                pages(book, share: isStill ? 1 : opening.share(at: moment.date))
+            }
+            .frame(height: book.height + Self.edge)
+            .frame(maxWidth: .infinity)
+            // The wave waits for the book: never both at once. Another range on the way there starts this anew.
+            .task(id: [opening.number, turn.number]) {
+                await opening.run(moves: moves)
+                if opening.isOpen, !Task.isCancelled { await turn.run(moves: moves) }
+            }
+            if total.range == .year { ColorKey(steps: summary.steps).padding(.horizontal, 4) }
+        }
+        .font(.caption)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+    }
+
+    private func book(of total: RangeTotal) -> StatsBook {
+        StatsBook(width: place.width, crease: place.crease, name: name, count: total.bars.count, hasTimes: total.hasTimes, hasMonths: total.range == .year)
+    }
+
+    /// Closed, the book lies in the middle with its cover up. The cover turns over the crease, and its back
+    /// is the left page.
+    private func pages(_ book: StatsBook, share: Double) -> some View {
+        let left = book.crease, right = book.width - book.crease
+        return ZStack(alignment: .topLeading) {
+            paper(book, isRight: true).frame(width: right).offset(x: left)
+            if share < 0.5 {
+                cover.frame(width: left)
+                    .rotation3DEffect(.degrees(-180 * share), axis: (0, 1, 0), anchor: .leading, perspective: 0.3)
+                    .offset(x: left)
+            } else {
+                paper(book, isRight: false).frame(width: left)
+                    .rotation3DEffect(.degrees(180 * (1 - share)), axis: (0, 1, 0), anchor: .trailing, perspective: 0.3)
+            }
+        }
+        .frame(width: book.width, height: book.height + Self.edge, alignment: .topLeading)
+        .offset(x: (1 - share) * (book.width - right) / -2)
+    }
+
+    private func paper(_ book: StatsBook, isRight: Bool) -> some View {
+        let shape = PaperShape(isRight: isRight)
+        return ZStack(alignment: .topLeading) {
+            shape.fill(Color.paperEdge).padding(.top, Self.edge)
+            shape.fill(Color.paper).overlay { shape.fill(shade(isRight: isRight)) }.padding(.bottom, Self.edge)
+            bars(book, isRight: isRight)
+            if let months = book.months {
+                ForEach(isRight ? 7...12 : 1...6, id: \.self) { number in
+                    let place = months.place(ofMonth: number)
+                    month(summary.year.months[number - 1], months)
+                        .frame(width: place.width, height: place.height, alignment: .topLeading)
+                        .offset(x: place.minX - (isRight ? book.crease : 0), y: place.minY)
+                }
+                .transition(.opacity)
+            }
+        }
+    }
+
+    private func bars(_ book: StatsBook, isRight: Bool) -> some View {
+        let isStill = turn.isStill || !moves, wave = SoundWave(heights: total.heights), before = leaving.map { (book: self.book(of: $0), heights: $0.heights) }
+        let all = Array(total.bars.enumerated()), own = isRight ? all[book.left...] : all[..<book.left]
+        return TimelineView(.animation(paused: isStill)) { moment in
+            let time = isStill ? SoundWave.length : turn.time(at: moment.date)
+            Canvas { context, _ in
+                if isRight { context.translateBy(x: -book.crease, y: 0) }
+                if let before {
+                    for index in isRight ? before.book.left..<before.book.count : 0..<before.book.left where before.heights[index] > 0 {
+                        guard let bar = SoundWave.leaving(before.heights[index], at: time) else { break }
+                        var fading = context
+                        fading.opacity = 1 - bar.wave * bar.wave
+                        fading.fill(before.book.shape(from: bar.bottom, to: bar.top, roundness: bar.wave, at: index), with: .style(.tint))
+                    }
+                }
+                for (index, day) in own {
+                    draw(day, wave.bar(index, at: time), at: index, on: book, in: context)
+                }
+            }
+        }
+        .accessibilityChildren {
+            HStack(spacing: 0) {
+                ForEach(own.map(\.element).filter { !$0.isAhead }) { bar in
+                    Rectangle().accessibilityLabel(bar.name(total)).accessibilityValue(bar.seconds > 0 ? DurationText.spoken(bar.seconds) : "no listening")
+                }
+            }
+        }
+        .frame(height: book.base + name + 4)
+        .allowsHitTesting(false)
+    }
+
+    /// A bar with its words. One without listening is one of the wave until it is as low as it gets.
+    private func draw(_ day: RangeTotal.Bar, _ bar: SoundWave.Bar, at index: Int, on book: StatsBook, in context: GraphicsContext) {
+        let slot = book.slot(index), middle = (slot.lowerBound + slot.upperBound) / 2
+        if day.seconds > 0 || bar.wave > 0.02 {
+            var own = context
+            if day.seconds == 0 { own.opacity = bar.wave }
+            own.fill(book.shape(from: bar.bottom, to: bar.top, roundness: bar.wave, at: index), with: .style(.tint))
+        }
+        if day.seconds == 0, bar.wave < 1 {
+            var dash = context
+            dash.opacity = (day.isAhead ? 0.5 : 1) * (1 - bar.wave)
+            dash.fill(book.shape(from: 0, to: 0, at: index), with: .style(.tertiary))
+        }
+        func write(_ words: Text, at y: Double, _ context: GraphicsContext) {
+            let words = context.resolve(words), size = words.measure(in: CGSize(width: 400, height: 100)), room = book.count > 20 ? 40 : slot.upperBound - slot.lowerBound - 1
+            var own = context
+            own.translateBy(x: middle, y: y)
+            let scale = min(1, room / size.width)
+            own.scaleBy(x: scale, y: scale)
+            own.draw(words, at: .zero, anchor: .center)
+        }
+        if let words = day.label(total) {
+            write(Text(words).fontWeight(day.isNow ? .bold : .regular).foregroundStyle(day.isNow ? .primary : .secondary), at: book.base + 4 + name / 2, context)
+        }
+        if total.hasTimes, day.seconds > 0, bar.wave < 0.25 {
+            var settled = context
+            settled.opacity = 1 - bar.wave * 4
+            write(Text(day.time(total)).foregroundStyle(.secondary), at: book.base - bar.top * (book.base - book.top) - name / 2, settled)
+        }
+    }
+
+    /// The page bends down to the crease, and the left one lies in more shadow.
+    private func shade(isRight: Bool) -> LinearGradient {
+        LinearGradient(stops: [.init(color: .paperShade.opacity(isRight ? 0.7 : 1), location: 0), .init(color: .paperShade.opacity(0), location: 0.13)],
+                       startPoint: isRight ? .leading : .trailing, endPoint: isRight ? .trailing : .leading)
+    }
+
+    private var cover: some View {
+        PaperShape(isRight: true).fill(accent)
+            .overlay {
+                Text(total.title(summary)).font(.largeTitle.bold()).multilineTextAlignment(.center).minimumScaleFactor(0.5).onAccent()
+            }
+            .overlay(alignment: .leading) {
+                Rectangle().fill(.black.opacity(0.18)).frame(width: 2).padding(.leading, 14).padding(.vertical, YearBook.lean)
+            }
+            .padding(.bottom, Self.edge)
+    }
+
+    private func month(_ month: MonthTotal, _ book: YearBook) -> some View {
+        let isAhead = month.month > summary.today.month
+        return NavigationLink { page(month.month) } label: {
+            ZStack(alignment: .topLeading) {
+                Text(month.month.shortName).fontWeight(.semibold).foregroundStyle(.secondary).lineLimit(1)
+                MonthSquares(month: month, today: summary.today, steps: summary.steps, book: book)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(isAhead)
+        .accessibilityLabel(month.spoken)
+        .accessibilityHidden(isAhead)
+    }
+}
+
+private extension StatsBook {
+    /// Never lower than a dash, and round at both ends while it is one of the wave.
+    func shape(from low: Double, to high: Double, roundness: Double = 0, at index: Int) -> Path {
+        let slot = slot(index), full = base - top, least = 3.0, corner = count > 20 ? 2.0 : 4.0
+        let size = max((high - low) * full, least), bottom = min(base - low * full, base)
+        let box = CGRect(x: (slot.lowerBound + slot.upperBound - barWidth) / 2, y: bottom - size, width: barWidth, height: size)
+        return Path(roundedRect: box, cornerRadius: min(corner + (barWidth / 2 - corner) * roundness, size / 2, barWidth / 2))
+    }
+}
+
+/// A page seen a little from above: its outer edge stands over the crease.
+private struct PaperShape: Shape {
+    let isRight: Bool
+
+    func path(in box: CGRect) -> Path {
+        let outer = isRight ? box.maxX : box.minX, inner = isRight ? box.minX : box.maxX, lean = YearBook.lean
+        let corners = [CGPoint(x: inner, y: box.minY + lean), CGPoint(x: outer, y: box.minY),
+                       CGPoint(x: outer, y: box.maxY), CGPoint(x: inner, y: box.maxY - lean)]
+        var path = Path()
+        path.move(to: corners[0])
+        path.addArc(tangent1End: corners[1], tangent2End: corners[2], radius: 9)
+        path.addArc(tangent1End: corners[2], tangent2End: corners[3], radius: 9)
+        path.addLine(to: corners[3])
+        path.closeSubpath()
+        return path
+    }
+}
+
+/// A month's days as a small calendar.
+private struct MonthSquares: View {
+    let month: MonthTotal
+    let today: CalendarDay
+    let steps: TimeSteps
+    let book: YearBook
+    private let firstWeekday = Calendar.current.firstWeekday
+
+    var body: some View {
+        Canvas { context, _ in
+            let blanks = month.month.blanks(firstWeekday: firstWeekday)
+            for day in month.days {
+                let box = Path(roundedRect: book.square(ofDay: day.day.day, blanks: blanks), cornerRadius: book.side * 0.28)
+                let level = steps.level(day.seconds)
+                if day.day > today {
+                    context.stroke(box, with: .style(.tertiary), lineWidth: 0.5)
+                } else if level == 0 {
+                    context.fill(box, with: .style(.quaternary.opacity(0.6)))
+                } else {
+                    var strong = context
+                    strong.opacity = ColorKey.strength(level, of: steps.count)
+                    strong.fill(box, with: .style(.tint))
+                }
+            }
+        }
+    }
+}
+
+/// What each strength of the color stands for.
+private struct ColorKey: View {
+    let steps: TimeSteps
+
+    static func strength(_ level: Int, of count: Int) -> Double {
+        count < 2 ? 1 : 0.34 + 0.66 * Double(level - 1) / Double(count - 1)
+    }
+
+    var body: some View {
+        let names = Array(steps.key.enumerated())
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 0) {
+                ForEach(names, id: \.offset) { step, name in
+                    if step > 0 { Spacer(minLength: 8) }
+                    item(step, name)
+                }
+            }
+            Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 6) {
+                ForEach([0, 2], id: \.self) { start in
+                    GridRow { ForEach(names.dropFirst(start).prefix(2), id: \.offset) { item($0, $1) } }
+                }
+            }
+        }
+        .accessibilityHidden(true)
+    }
+
+    private func item(_ step: Int, _ name: String) -> some View {
+        HStack(spacing: 5) {
+            RoundedRectangle(cornerRadius: 3).fill(.tint).opacity(Self.strength(step + 1, of: steps.count))
+                .frame(width: 11, height: 11)
+            Text(name).foregroundStyle(.secondary).fixedSize()
+        }
+    }
+}
+
+private extension Color {
+    /// A page of the book, the pages under it, and the shadow at the crease.
+    #if os(macOS)
+    static let paper = Color(nsColor: .controlBackgroundColor)
+    static let paperEdge = Color(nsColor: .separatorColor)
+    static let paperShade = Color.black.opacity(0.2)
+    #else
+    static let paper = Color(uiColor: UIColor { $0.userInterfaceStyle == .dark ? UIColor(white: 0.195, alpha: 1) : .white })
+    static let paperEdge = Color(uiColor: UIColor { UIColor(white: $0.userInterfaceStyle == .dark ? 0.1 : 0.82, alpha: 1) })
+    static let paperShade = Color(uiColor: UIColor { UIColor(white: 0, alpha: $0.userInterfaceStyle == .dark ? 0.5 : 0.18) })
+    #endif
+}

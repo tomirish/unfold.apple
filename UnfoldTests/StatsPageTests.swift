@@ -43,17 +43,21 @@ struct StatsPageTests {
         }
     }
 
-    private func open(_ server: ListeningServer, width: CGFloat) async throws -> UIWindow {
+    private let defaults = UserDefaults(suiteName: "unfold-stats-page-\(UUID().uuidString)")!
+
+    private func open(_ server: ListeningServer, width: CGFloat, height: CGFloat = 3800, range: StatsRange = .year) async throws -> UIWindow {
         let folder = FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)")
         let app = AppModel(store: InMemorySecretStore(person()), transport: server, downloadStore: DownloadStore(root: folder)) { SilentEngine() }
         CoverStore.shared.empty()
         await app.start()
         let client = try #require(app.client), library = try #require(app.library)
+        let model = StatsModel(api: client, defaults: defaults)
+        model.pick(range)
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.frame = CGRect(x: 0, y: 0, width: width, height: 3800)
+        window.frame = CGRect(x: 0, y: 0, width: width, height: height)
         window.overrideUserInterfaceStyle = .light
-        let host = UIHostingController(rootView: StatsView(client: client, library: library).environment(app))
+        let host = UIHostingController(rootView: StatsView(client: client, library: library, model: model).environment(app))
         host.traitOverrides.preferredContentSizeCategory = .large
         window.rootViewController = host
         window.isHidden = false
@@ -91,15 +95,24 @@ struct StatsPageTests {
     }
 
     /// The page's picture, and the finished books' covers it asked for.
-    private func page(days: Int, books: Int, width: CGFloat) async throws -> (picture: UIImage, covers: Int) {
+    private func page(days: Int, books: Int, width: CGFloat, range: StatsRange = .year) async throws -> (picture: UIImage, covers: Int) {
         let server = ListeningServer(days: days, books: books)
-        let window = try await open(server, width: width)
+        let window = try await open(server, width: width, range: range)
         defer { window.isHidden = true }
         let picture = try await settled(window)
         let pictures = FileManager.default.temporaryDirectory.appending(path: "Unfold pictures")
         try FileManager.default.createDirectory(at: pictures, withIntermediateDirectories: true)
-        try picture.pngData()?.write(to: pictures.appending(path: "stats-\(Int(width))-\(days)-days-\(books)-books.png"))
+        try picture.pngData()?.write(to: pictures.appending(path: "stats-\(range)-\(Int(width))-\(days)-days-\(books)-books.png"))
         return (picture, server.covers)
+    }
+
+    /// The switch, turned by hand.
+    private func pick(_ range: StatsRange, in window: UIWindow) async throws {
+        func control(_ view: UIView) -> UISegmentedControl? { view as? UISegmentedControl ?? view.subviews.lazy.compactMap(control).first }
+        try #require(try await wait { control(window) != nil }, "the page has no switch")
+        let control = try #require(control(window))
+        control.selectedSegmentIndex = try #require(StatsRange.allCases.firstIndex(of: range))
+        control.sendActions(for: .valueChanged)
     }
 
     /// Four bytes for each pixel: red, green, blue and alpha.
@@ -143,6 +156,45 @@ struct StatsPageTests {
         let gap = try #require(try longestGap(try await page(days: days, books: books, width: 900).picture))
         // The room beside a title is about 60 high.
         #expect(gap < 100, "\(gap)")
+    }
+
+    @Test(arguments: StatsRange.allCases, [340, 4]) func norInAnotherRange(range: StatsRange, days: Int) async throws {
+        let gap = try #require(try longestGap(try await page(days: days, books: 7, width: 900, range: range).picture))
+        #expect(gap < 100, "\(gap)")
+    }
+
+    /// The heading, a figure and the rows are the range's own, and the switch is remembered.
+    @Test func thePageFollowsTheSwitch() async throws {
+        let server = ListeningServer(days: 800, books: 3)
+        let window = try await open(server, width: 390, height: 1400, range: .month)
+        defer { window.isHidden = true }
+        let stats = try JSONDecoder().decode(ListeningStats.self, from: try await server.send(URLRequest(url: URL(string: "/listening-stats")!)).body)
+        let summary = ListeningSummary(stats: stats, finished: nil, now: Date(), timeZone: .current, firstWeekday: Calendar.current.firstWeekday)
+        for range in [StatsRange.week, .year, .all, .month] {
+            try await pick(range, in: window)
+            let total = try #require(summary.total(of: range))
+            try await expect(window, says: [total.title(summary), "\(DurationText.length(total.seconds)) on \(count(total.daysHeard, "day"))", "Average a Day"],
+                             headers: range == .all ? ["Since", "Heard Most"] : [], not: range == .all ? [] : ["Since", "Heard Most"], "\(range)")
+            #expect(defaults.string(forKey: StatsModel.rangeKey) == range.rawValue)
+        }
+    }
+
+    /// Another range waves and comes to rest as if the page had opened with it.
+    @Test func anotherRangeWavesAndSettles() async throws {
+        let window = try await open(ListeningServer(days: 340, books: 0), width: 390)
+        defer { window.isHidden = true }
+        _ = try await settled(window)
+        try await pick(.week, in: window)
+        var seen: Set<Data> = []
+        let start = ContinuousClock.now
+        while ContinuousClock.now < start + .seconds(1.4) {
+            try await Task.sleep(for: .milliseconds(20))
+            if let picture = picture(window).pngData() { seen.insert(picture) }
+        }
+        #expect(seen.count > 5, "\(seen.count) pictures")
+        let after = try await settled(window)
+        let straight = try await page(days: 340, books: 0, width: 390, range: .week).picture
+        #expect(try accent(after) == accent(straight))
     }
 
     @Test func theStripAsksForTheCoversInSightAndNoMore() async throws {

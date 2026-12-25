@@ -23,6 +23,12 @@ public enum DurationText {
         return h > 0 && m > 0 ? "\(h) h \(m) m" : plain(seconds)
     }
 
+    /// Over a bar: "50 m", "1 h 30", "2 h".
+    public static func brief(_ seconds: Double) -> String {
+        let (h, m) = parts(seconds)
+        return h == 0 ? "\(m) m" : m == 0 ? "\(h) h" : "\(h) h \(m)"
+    }
+
     /// For VoiceOver: "18 hours, 4 minutes".
     public static func spoken(_ seconds: Double) -> String {
         let (h, m) = parts(seconds)
