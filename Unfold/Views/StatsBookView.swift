@@ -98,19 +98,19 @@ struct StatsBookView: View {
 
     /// What the held finger is on: over the book, where the finger doesn't cover it, and never past its sides.
     private func reading(_ bar: RangeTotal.Bar) -> some View {
-        let slot = book(of: total).slot(total.bars.firstIndex(of: bar) ?? 0), middle = (slot.lowerBound + slot.upperBound) / 2, width = place.width
-        return VStack(spacing: 1) {
-            Text(bar.fullName(total)).foregroundStyle(.secondary)
-            Text(bar.seconds > 0 ? DurationText.length(bar.seconds) : "No listening").font(.subheadline.bold())
+        let slot = book(of: total).slot(total.bars.firstIndex(of: bar) ?? 0)
+        return OverTheBook(middle: (slot.lowerBound + slot.upperBound) / 2) {
+            VStack(spacing: 1) {
+                Text(bar.fullName(total)).foregroundStyle(.secondary)
+                Text(bar.seconds > 0 ? DurationText.length(bar.seconds) : "No listening").font(.subheadline.bold())
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 6)
+            .background(Color.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
         }
-        .fixedSize()
-        .padding(.horizontal, 12)
-        .padding(.vertical, 6)
-        .background(Color.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-        .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
-        .visualEffect { label, space in
-            label.offset(x: min(max(middle - space.size.width / 2, 0), max(width - space.size.width, 0)), y: 4 - space.size.height)
-        }
+        // It goes with the finger, and does not come after it.
+        .transaction { $0.animation = nil }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }
@@ -310,6 +310,20 @@ private extension StatsBook {
         let size = max((high - low) * full, least), bottom = min(base - low * full, base)
         let box = CGRect(x: (slot.lowerBound + slot.upperBound - barWidth) / 2, y: bottom - size, width: barWidth, height: size)
         return Path(roundedRect: box, cornerRadius: min(corner + (barWidth / 2 - corner) * roundness, size / 2, barWidth / 2))
+    }
+}
+
+/// Stands on the book's upper edge, over a place on it, and never past its sides.
+private struct OverTheBook: Layout {
+    let middle: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { proposal.replacingUnspecifiedDimensions() }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for label in subviews {
+            let size = label.sizeThatFits(.unspecified), last = max(bounds.width - size.width, 0)
+            label.place(at: CGPoint(x: bounds.minX + min(max(middle - size.width / 2, 0), last), y: bounds.minY + 4 - size.height), proposal: ProposedViewSize(size))
+        }
     }
 }
 
