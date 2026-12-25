@@ -188,8 +188,33 @@ struct PlayerSidebar: View {
     let open: (PlayerPanel?) -> Void
     @State private var bookmarks: BookmarksModel?
     @State private var panel: PlayerPanel?
+    @Environment(\.tabBarPlacement) private var menu
 
     var body: some View {
+        Group {
+            if menu == .topBar {
+                // An iPad held upright: the system keeps its menu off a navigation stack, and lays it over the
+                // buttons of anything else.
+                NavigationStack { controls.toolbar(.hidden, for: .navigationBar) }
+            } else {
+                controls
+            }
+        }
+        .onChange(of: panel) { _, chosen in
+            if let chosen {
+                open(chosen)
+                panel = nil
+            }
+        }
+        .task(id: player.session?.libraryItemId) {
+            guard let id = player.session?.libraryItemId else { return }
+            let model = BookmarksModel(bookID: id, api: client)
+            bookmarks = model
+            await model.load()
+        }
+    }
+
+    private var controls: some View {
         ScrollView {
             HStack {
                 Button("Hide Player", systemImage: "xmark", action: close)
@@ -203,18 +228,6 @@ struct PlayerSidebar: View {
             PlayerControls(player: player, client: client, bookmarks: bookmarks, panel: $panel, compact: true)
         }
         .background(.bar)
-        .onChange(of: panel) { _, chosen in
-            if let chosen {
-                open(chosen)
-                panel = nil
-            }
-        }
-        .task(id: player.session?.libraryItemId) {
-            guard let id = player.session?.libraryItemId else { return }
-            let model = BookmarksModel(bookID: id, api: client)
-            bookmarks = model
-            await model.load()
-        }
     }
 }
 

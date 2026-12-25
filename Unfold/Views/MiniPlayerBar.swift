@@ -34,7 +34,8 @@ struct MiniPlayerBar: View {
                     CoverView(bookID: book.id, client: client, size: 36)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(book.title).font(.footnote.weight(.semibold))
-                        Text(detail).font(.caption2).foregroundStyle(.secondary).monospacedDigit()
+                        // The bar is clear glass: the system's gray is lost over a bright cover.
+                        Text(detail).font(.caption2).foregroundStyle(.primary.opacity(0.8)).monospacedDigit()
                         ProgressView(value: book.heard).scaleEffect(y: 0.5)
                     }
                     .lineLimit(1)

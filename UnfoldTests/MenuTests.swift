@@ -116,6 +116,36 @@ struct TabsTests {
         await shown.player.stop()
     }
 
+    /// Upright, an iPad has its menu at the top, over the inner corner of the player beside the pages.
+    @Test(.enabled("only an iPad has its menu there") { await UIDevice.current.userInterfaceIdiom == .pad },
+          arguments: [MainTab.home, .library, .stats, .profile, .search])
+    func theMenuLiesOnNoButtonOfThePlayerBeside(tab: MainTab) async throws {
+        let shown = try await show()
+        defer { shown.window.isHidden = true }
+        await shown.player.play("b1")
+        shown.navigation.isPlayerBeside = true
+        shown.navigation.tab = tab
+        func subviews<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
+            view.subviews.flatMap { (($0 as? T).map { [$0] } ?? []) + subviews(type, in: $0) }
+        }
+        func tabs(_ controller: UIViewController?) -> UITabBarController? {
+            controller as? UITabBarController ?? controller?.children.lazy.compactMap { tabs($0) }.first
+        }
+        let menu = try #require(tabs(shown.window.rootViewController))
+        /// The page has the other half.
+        func side() -> UIScrollView? {
+            subviews(UIScrollView.self, in: menu.view).first {
+                let place = $0.convert($0.bounds, to: menu.view)
+                return $0.window != nil && place.height > 400 && place.width < menu.view.bounds.width * 0.6 && place.maxX < menu.view.bounds.width - 100
+            }
+        }
+        #expect(try await becomes { side() != nil })
+        try await Task.sleep(for: .seconds(1))
+        let top = try #require(side()).adjustedContentInset.top, below = menu.contentLayoutGuide.layoutFrame.minY
+        #expect(top >= below && below > 0, "the player begins at \(top), the menu ends at \(below)")
+        await shown.player.stop()
+    }
+
     @Test func aPausedBookRedrawsNothing() async throws {
         let shown = try await show()
         defer { shown.window.isHidden = true }

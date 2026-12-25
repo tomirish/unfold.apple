@@ -153,6 +153,35 @@ struct OpenListTests {
         await player.stop()
     }
 
+    /// Beside the player: its rows went on behind the bar and its button, and its margin was on one side only.
+    /// Where the bar's buttons are at the right edge, on an open Duo, the list has the whole height.
+    @Test func besideThePlayerTheListLiesBelowTheBar() async throws {
+        let (app, player, client) = try await playing()
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 940, height: 660)
+        let host = UIHostingController(rootView: NowPlayingView(player: player, client: client, panel: .chapters).environment(app))
+        host.traitOverrides.horizontalSizeClass = .regular
+        host.traitOverrides.verticalSizeClass = .regular
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        func subviews<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
+            view.subviews.flatMap { (($0 as? T).map { [$0] } ?? []) + subviews(type, in: $0) }
+        }
+        #expect(try await becomes(true) { subviews(UICollectionView.self, in: window).first?.visibleCells.isEmpty == false })
+        let list = try #require(subviews(UICollectionView.self, in: window).first), row = try #require(list.visibleCells.first).frame
+        let bar = try #require(subviews(UINavigationBar.self, in: window).first)
+        let top = list.convert(list.bounds, to: window).minY, end = bar.convert(bar.bounds, to: window).maxY
+        if host.view.safeAreaInsets.left + host.view.safeAreaInsets.right == 0 {
+            #expect(top >= end, "\(top), the bar ends at \(end)")
+            #expect(row.minX > 0 && abs(row.minX - (list.bounds.width - row.maxX)) < 1, "\(row) in \(list.bounds.width)")
+        } else {
+            #expect(top == 0 && row.minX == 0, "\(top), \(row)")
+        }
+        await player.stop()
+    }
+
     /// A place to go to is no button to read in the accent color: only the mark of the chapter that plays
     /// has it, and the button that adds a bookmark.
     @Test(arguments: [PlayerPanel.chapters, .bookmarks]) func theRowsOfASheetHaveTheListsOwnColor(panel: PlayerPanel) async throws {

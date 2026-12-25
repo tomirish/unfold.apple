@@ -51,14 +51,23 @@ struct NowPlayingView: View {
                                                description: player.failure.map { Text($0) })
                     }
                 } else if width == .regular, space.size.width > space.size.height {
+                    // An open Duo on its side has the bar's buttons at the right edge, and the list beside them.
+                    let isBarAbove = space.safeAreaInsets.leading + space.safeAreaInsets.trailing == 0
                     HStack(spacing: 0) {
                         if let panel {
                             PlayerColumn(player: player, client: client, bookmarks: bookmarks, panel: $panel, largestCover: 240, fold: fold)
                                 .frame(maxWidth: .infinity)
                             Divider()
-                            PanelView(panel: panel, player: player, client: client, bookmarks: bookmarks) { self.panel = nil }
-                                .frame(maxWidth: .infinity)
-                                .transition(.move(edge: .trailing).combined(with: .opacity))
+                            VStack(spacing: 0) {
+                                // Keeps the rows below the bar: a list that touches it goes on behind its button.
+                                if isBarAbove { Divider() }
+                                PanelView(panel: panel, player: player, client: client, bookmarks: bookmarks) { self.panel = nil }
+                                    // The system leaves a margin only at the window's own edge.
+                                    .contentMargins(.leading, isBarAbove ? 20 : nil, for: .scrollContent)
+                            }
+                            .background(Color(.systemGroupedBackground))
+                            .frame(maxWidth: .infinity)
+                            .transition(.move(edge: .trailing).combined(with: .opacity))
                         } else {
                             sideBySide(in: space.size)
                         }
