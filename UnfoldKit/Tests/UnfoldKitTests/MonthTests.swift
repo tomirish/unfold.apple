@@ -145,7 +145,7 @@ struct MonthBooksTests {
         let net = FakeTransport { _ in
             HTTPResponse(status: 200, body: Data(#"""
             {"total":4,"numPages":2,"page":1,"itemsPerPage":50,"sessions":[
-              {"id":"s1","libraryItemId":"b1","mediaType":"book","displayTitle":"One","date":"2026-12-21","timeListening":60,"updatedAt":1797824661882},
+              {"id":"s1","libraryItemId":"b1","mediaType":"book","libraryId":"lib","displayTitle":"One","date":"2026-12-21","timeListening":60,"startedAt":1797824600000,"updatedAt":1797824661882},
               {"id":"s2","libraryItemId":"p1","mediaType":"podcast","displayTitle":"Episode 4","mediaMetadata":{"title":"The Tide Table"},"date":"2026-12-20","timeListening":30,"updatedAt":1797824660000},
               {"id":"s3","date":null,"timeListening":null},
               "odd"]}
@@ -158,6 +158,7 @@ struct MonthBooksTests {
         #expect(page.pages == 2)
         #expect(page.sessions.map(\.id) == ["s1", "s2", "s3"])
         #expect(page.sessions[0].day == day("2026-12-21"))
+        #expect(page.sessions[0].startedAt == Date(timeIntervalSince1970: 1_797_824_600) && page.sessions[0].libraryID == "lib")
         #expect(page.sessions[1].title == "The Tide Table")
         #expect(page.sessions[1].isPodcast)
         #expect(page.sessions[2].seconds == 0)

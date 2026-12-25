@@ -34,6 +34,7 @@ struct BookLeaf {
 
 /// The range as an open book: its bars stand on the two pages, and a year has its days under them, the
 /// stronger a day's color, the longer the listening. A tap on a bar tells which one, and one on a month shows it.
+/// A finger held on the bars reads them, one after the other as it goes.
 struct StatsBookView: View {
     let summary: ListeningSummary
     let total: RangeTotal
@@ -48,6 +49,8 @@ struct StatsBookView: View {
     /// The day that was tapped: the others stand back.
     let selected: CalendarDay?
     let tap: (RangeTotal.Bar) -> Void
+    /// The bar under a finger that is held.
+    @State private var touched: CalendarDay?
     @Environment(\.accent) private var accent
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityVoiceOverEnabled) private var hasVoiceOver
@@ -74,6 +77,8 @@ struct StatsBookView: View {
                 }
             }
             .frame(height: height + Self.edge)
+            .overlay(alignment: .topLeading) { if let bar = total.bars.first(where: { $0.first == touched }) { reading(bar) } }
+            .sensoryFeedback(.selection, trigger: touched) { _, now in now != nil }
             .frame(maxWidth: .infinity)
             // The wave waits for the book: never both at once. Another range on the way there starts this anew.
             .task(id: [opening.number, turn.number]) {
@@ -89,6 +94,24 @@ struct StatsBookView: View {
 
     private func book(of total: RangeTotal) -> StatsBook {
         StatsBook(width: place.width, crease: place.crease, name: name, count: total.bars.count, hasTimes: total.hasTimes, hasMonths: total.range == .year)
+    }
+
+    /// What the held finger is on: over the book, where the finger doesn't cover it, and never past its sides.
+    private func reading(_ bar: RangeTotal.Bar) -> some View {
+        let slot = book(of: total).slot(total.bars.firstIndex(of: bar) ?? 0), middle = (slot.lowerBound + slot.upperBound) / 2, width = place.width
+        return VStack(spacing: 1) {
+            Text(bar.fullName(total)).foregroundStyle(.secondary)
+            Text(bar.seconds > 0 ? DurationText.length(bar.seconds) : "No listening").font(.subheadline.bold())
+        }
+        .fixedSize()
+        .padding(.horizontal, 12)
+        .padding(.vertical, 6)
+        .background(Color.card, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+        .shadow(color: .black.opacity(0.25), radius: 6, y: 2)
+        .alignmentGuide(.leading) { -min(max(middle - $0.width / 2, 0), max(width - $0.width, 0)) }
+        .alignmentGuide(.top) { $0.height - 4 }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
     }
 
     /// Closed, the book lies in the middle with its cover up. The cover turns over the crease, and its back
@@ -148,6 +171,7 @@ struct StatsBookView: View {
             let time = isStill ? SoundWave.length : turn.time(at: moment.date)
             Canvas { context, _ in
                 if isRight { context.translateBy(x: -book.crease, y: 0) }
+                let times = times(of: total, on: book, in: context)
                 if let before {
                     for index in isRight ? before.book.left..<before.book.count : 0..<before.book.left where before.heights[index] > 0 {
                         guard let bar = SoundWave.leaving(before.heights[index], at: time) else { break }
@@ -157,7 +181,7 @@ struct StatsBookView: View {
                     }
                 }
                 for (index, day) in own {
-                    draw(day, of: total, wave.bar(index, at: time), at: index, on: book, in: context)
+                    draw(day, of: total, wave.bar(index, at: time), at: index, on: book, times, in: context)
                 }
             }
         }
@@ -175,13 +199,41 @@ struct StatsBookView: View {
         .onTapGesture { finger in
             if let index = book.bar(at: finger.x + (isRight ? book.crease : 0)), !total.bars[index].isAhead { tap(total.bars[index]) }
         }
+        .onHeldFinger { finger in
+            // A day still to come has nothing to say: the last one before it does.
+            let index = finger.flatMap { book.bar(at: $0.x + (isRight ? book.crease : 0)) }
+            touched = index.flatMap { total.bars[...$0].last { !$0.isAhead } ?? total.bars.first }?.first
+        }
+    }
+
+    /// The times over the bars, all of them the same size and the same way, or none.
+    private struct Times {
+        var isTight = false
+        var scale = 1.0
+    }
+
+    private func times(of total: RangeTotal, on book: StatsBook, in context: GraphicsContext) -> Times? {
+        guard total.hasTimes, let slot = total.bars.isEmpty ? nil : book.slot(book.count - 1) else { return nil }
+        let room = min(slot.upperBound - slot.lowerBound, book.slot(0).upperBound - book.slot(0).lowerBound) - 2
+        func scale(isTight: Bool) -> Double {
+            let widest = total.bars.filter { $0.seconds > 0 }.map { width(of: Text($0.time(total, isTight: isTight)), in: context) }.max() ?? 0
+            return widest > room ? room / widest : 1
+        }
+        if scale(isTight: false) == 1 { return Times() }
+        let tight = scale(isTight: true)
+        return tight < 0.6 ? nil : Times(isTight: true, scale: tight)
+    }
+
+    private func width(of words: Text, in context: GraphicsContext) -> Double {
+        context.resolve(words).measure(in: CGSize(width: 400, height: 100)).width
     }
 
     /// A bar with its words. One without listening is one of the wave until it is as low as it gets.
-    private func draw(_ day: RangeTotal.Bar, of total: RangeTotal, _ bar: SoundWave.Bar, at index: Int, on book: StatsBook, in context: GraphicsContext) {
+    private func draw(_ day: RangeTotal.Bar, of total: RangeTotal, _ bar: SoundWave.Bar, at index: Int, on book: StatsBook, _ times: Times?, in context: GraphicsContext) {
         let slot = book.slot(index), middle = (slot.lowerBound + slot.upperBound) / 2
         var context = context
-        if let selected, day.first != selected { context.opacity = 0.4 }
+        let lit = touched ?? selected
+        if let lit, day.first != lit { context.opacity = 0.4 }
         if day.seconds > 0 || bar.wave > 0.02 {
             var own = context
             if day.seconds == 0 { own.opacity *= bar.wave }
@@ -192,21 +244,28 @@ struct StatsBookView: View {
             dash.opacity *= (day.isAhead ? 0.5 : 1) * (1 - bar.wave)
             dash.fill(book.shape(from: 0, to: 0, at: index), with: .style(.tertiary))
         }
-        func write(_ words: Text, at y: Double, _ context: GraphicsContext) {
-            let words = context.resolve(words), size = words.measure(in: CGSize(width: 400, height: 100)), room = book.count > 20 ? 40 : slot.upperBound - slot.lowerBound - 1
+        func write(_ words: Text, scale: Double, at y: Double, _ context: GraphicsContext) {
             var own = context
             own.translateBy(x: middle, y: y)
-            let scale = min(1, room / size.width)
             own.scaleBy(x: scale, y: scale)
             own.draw(words, at: .zero, anchor: .center)
         }
-        if let words = day.label(total) {
-            write(Text(words).fontWeight(day.isNow || day.first == selected ? .bold : .regular).foregroundStyle(day.isNow ? .primary : .secondary), at: book.base + 4 + name / 2, context)
+        if let label = day.label(total) {
+            let words = Text(label).fontWeight(day.isNow || day.first == lit ? .bold : .regular).foregroundStyle(day.isNow ? .primary : .secondary)
+            let room = book.count > 20 ? 40 : slot.upperBound - slot.lowerBound - 1
+            write(words, scale: min(1, room / width(of: words, in: context)), at: book.base + 4 + name / 2, context)
         }
-        if total.hasTimes, day.seconds > 0, bar.wave < 0.25 {
-            var settled = context
-            settled.opacity *= 1 - bar.wave * 4
-            write(Text(day.time(total)).foregroundStyle(.secondary), at: book.base - bar.top * (book.base - book.top) - name / 2, settled)
+        guard day.seconds > 0, bar.wave < 0.25 else { return }
+        var settled = context
+        settled.opacity *= 1 - bar.wave * 4
+        func y(over height: Double) -> Double { book.base - height * (book.base - book.top) - name / 2 }
+        if let times {
+            write(Text(day.time(total, isTight: times.isTight)).foregroundStyle(.secondary), scale: times.scale, at: y(over: bar.top), settled)
+        } else if day.first == selected, touched == nil {
+            // Too thin for all of them, so only the picked one has its time, over the bars beside it too.
+            let words = Text(day.time(total)).fontWeight(.semibold), half = width(of: words, in: context) / 2 + 2, heights = total.heights
+            let beside = (0..<book.count).filter { book.slot($0).upperBound > middle - half && book.slot($0).lowerBound < middle + half }
+            write(words, scale: 1, at: y(over: beside.map { heights[$0] }.max() ?? bar.top), settled)
         }
     }
 

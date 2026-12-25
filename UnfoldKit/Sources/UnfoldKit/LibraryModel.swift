@@ -167,6 +167,11 @@ public final class LibraryModel {
         if books.isEmpty { for id in downloadedIDs where progress[id] == nil { recall(id) } }
     }
 
+    /// False only for a book that is known to be gone: its library is the one loaded, and it is not in it.
+    public func mayHave(_ book: DayBook) -> Bool {
+        books.isEmpty || book.libraryID.map { $0 != current?.id } ?? false || books.contains { $0.id == book.id }
+    }
+
     public func choose(_ library: Library) async {
         if library != current {
             books = []

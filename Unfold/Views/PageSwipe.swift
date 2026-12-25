@@ -1,6 +1,6 @@
-#if os(iOS)
 import SwiftUI
 
+#if os(iOS)
 /// A finger that goes sideways over the book. One that goes up or down is the page's own scrolling, and one
 /// towards a page that isn't there is let through too.
 struct PageSwipe: UIGestureRecognizerRepresentable {
@@ -43,4 +43,35 @@ struct PageSwipe: UIGestureRecognizerRepresentable {
         }
     }
 }
+
+/// A finger that rests on the bars and then goes from one to the next. Held first, it is neither a swipe nor the
+/// page's scrolling, and it is no tap when it lifts.
+private struct HeldFinger: UIGestureRecognizerRepresentable {
+    /// Where it is, and nil once it has lifted.
+    let moved: (CGPoint?) -> Void
+
+    func makeUIGestureRecognizer(context: Context) -> UILongPressGestureRecognizer {
+        let hold = UILongPressGestureRecognizer()
+        hold.minimumPressDuration = 0.3
+        return hold
+    }
+
+    func handleUIGestureRecognizerAction(_ recognizer: UILongPressGestureRecognizer, context: Context) {
+        switch recognizer.state {
+        case .began, .changed: moved(context.converter.localLocation)
+        default: moved(nil)
+        }
+    }
+}
 #endif
+
+extension View {
+    /// On the Mac the pointer has no need of it: nothing covers the bar.
+    func onHeldFinger(_ moved: @escaping (CGPoint?) -> Void) -> some View {
+        #if os(iOS)
+        gesture(HeldFinger(moved: moved))
+        #else
+        self
+        #endif
+    }
+}

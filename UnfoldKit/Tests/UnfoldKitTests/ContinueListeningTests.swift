@@ -25,6 +25,17 @@ struct ContinueListeningTests {
         await library.load()
     }
 
+    /// For a row that opens a book's page: one of another library may well be there.
+    @Test func onlyABookKnownToBeGoneIsGone() {
+        func book(_ id: String, in place: String?) -> DayBook { DayBook(id: id, title: "", isPodcast: false, seconds: 1, libraryID: place) }
+        let here = library.current?.id
+        #expect(here != nil && library.mayHave(book("book", in: here)) && library.mayHave(book("book", in: nil)))
+        #expect(!library.mayHave(book("gone", in: here)) && !library.mayHave(book("gone", in: nil)))
+        #expect(library.mayHave(book("other", in: "another library")))
+        let unread = LibraryModel(api: Shelf(server: server), defaults: UserDefaults(suiteName: "unfold-row-\(UUID().uuidString)")!)
+        #expect(unread.mayHave(book("gone", in: here)))
+    }
+
     @Test func aBookGoesAndKeepsItsPlace() async {
         #expect(row == ["book"])
         #expect(await library.remove("book", player: phone.player, api: api) == nil)
