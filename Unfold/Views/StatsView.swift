@@ -47,6 +47,9 @@ struct StatsView: View {
                         pieces(summary, reader: reader)
                     }
                 }
+                // As wide as the page offers, and never as wide as what is in it: the book has the width measured
+                // here, and a page that got narrower would stay as wide as its old book.
+                .frame(minWidth: 0, maxWidth: .infinity)
                 .onGeometryChange(for: CGRect.self) { CGRect(x: $0.frame(in: .global).minX, y: 0, width: $0.size.width, height: 0) } action: { place = BookPlace($0) }
                 .padding(.horizontal)
                 .padding(.bottom, 24)
