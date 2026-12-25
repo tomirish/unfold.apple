@@ -19,17 +19,18 @@ private struct OneBookServer: HTTPTransport {
 @MainActor @Observable private final class OpenPanel {
     var panel: PlayerPanel?
     var isOpening = true
+    @ObservationIgnored var hasAppeared = false
     /// Each list the page was drawn with.
     @ObservationIgnored var drawn: [PlayerPanel?] = []
 }
 
 private struct WidePage: View {
     @Bindable var open: OpenPanel
-    var has = true
 
     var body: some View {
         let _ = open.drawn.append(open.panel)
-        Text(open.panel?.title ?? "None").modifier(KeptList(panel: $open.panel, isOpening: $open.isOpening) { _ in has })
+        Text(open.panel?.title ?? "None").modifier(KeptList(panel: $open.panel, isOpening: $open.isOpening) { _ in true })
+            .onAppear { open.hasAppeared = true }
     }
 }
 
@@ -107,7 +108,8 @@ struct KeptListTests {
         open.isOpening = false
         let (window, _) = try window(WidePage(open: open), size: Self.wide)
         defer { window.isHidden = true }
-        // Something to wait for: this comes after the page's first look at what is kept.
+        #expect(try await becomes { open.hasAppeared })
+        // Something to wait for: this comes after what the page made of its first look.
         open.panel = .sleep
         #expect(try await becomes { open.drawn.contains(.sleep) })
         #expect(!open.drawn.contains(.chapters) && kept == "chapters")
