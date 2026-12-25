@@ -29,6 +29,7 @@ final class RoughUITests: XCTestCase {
         signInIfAsked()
         XCTAssert(app.buttons["Library"].firstMatch.waitForExistence(timeout: 30), "the library never came")
         library()
+        menus()
         var lap = 1
         // Another lap takes a minute and a half, and the quiet part at the end two and a half.
         while lap <= 2 || end.timeIntervalSinceNow > 240 {
@@ -74,6 +75,33 @@ final class RoughUITests: XCTestCase {
         guard list.waitForExistence(timeout: 10) else { return _ = miss("library") }
         for _ in 0..<6 { list.swipeUp(velocity: .fast) }
         for _ in 0..<7 { list.swipeDown(velocity: .fast) }
+    }
+
+    /// The lists beside a page, put away and brought back while the phone folds and turns. Open and upright
+    /// again, the button has to be there and do both.
+    private func menus() {
+        mark("menus")
+        for tab in ["Profile", "Library"] {
+            press(tab)
+            sleep(1)
+            for i in 0..<6 {
+                press(i % 2 == 0 ? "Hide List" : "Show List")
+                if i == 2 {
+                    fold(0)
+                    // Opened in the same instant, the simulator stays folded.
+                    sleep(2)
+                    fold(180)
+                }
+                if i == 3 { turn(.landscapeLeft) }
+                if i == 4 { turn(.portrait) }
+            }
+            sleep(2)
+            press("Show List")
+            for (label, other) in [("Hide List", "Show List"), ("Show List", "Hide List")] {
+                press(label)
+                if !app.buttons[other].firstMatch.waitForExistence(timeout: 5) { _ = miss("menu-\(tab)") }
+            }
+        }
     }
 
     private func manyFiles(_ title: String) {
