@@ -247,6 +247,22 @@ struct StatsPageTests {
         #expect(try line(.month, ["2026-12-31": 60], now: "2027-01-01") == nil)
     }
 
+    /// Turned, folded and opened with the page on screen, it looks as if it had been opened that way.
+    @Test(arguments: StatsRange.allCases) func thePageFollowsItsWindowsWidth(range: StatsRange) async throws {
+        let turned = try await open(ListeningServer(days: 340, books: 7), width: 900, range: range)
+        defer { turned.isHidden = true }
+        _ = try await settled(turned)
+        for width in [640.0, 900, 390] {
+            turned.frame.size.width = width
+            let fresh = try await open(ListeningServer(days: 340, books: 7), width: width, range: range)
+            defer { fresh.isHidden = true }
+            let new = try pixels(try await settled(fresh)), old = try pixels(try await settled(turned))
+            try #require(new.bytes.count == old.bytes.count)
+            let other = zip(new.bytes, old.bytes).count { abs(Int($0) - Int($1)) > 24 }
+            #expect(other < new.bytes.count / 1000, "\(range) at \(width): \(other)")
+        }
+    }
+
     /// The page is laid out for the width it measures, and that adds up to a last digit more.
     @Test func aRoundingErrorIsNoOtherPlace() {
         let place = BookPlace(CGRect(x: 16, y: 0, width: 835, height: 0))

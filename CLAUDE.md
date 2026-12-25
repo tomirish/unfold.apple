@@ -113,3 +113,6 @@ CarPlay Audio on.
   page's scrolling. Going back in time turns a page and plays no wave.
 - **`BookPlace` is measured in hundredths of a point.** Unrounded, the page is laid out for its own width plus a
   rounding error, measures that, and never comes to rest: the app froze on an open Duo.
+- **A width that is measured and then drawn with is measured on something its content can't widen**
+  (`minWidth: 0`), or a page that gets narrower stays as wide as it was. A page has a test that turns it, not
+  only one for each shape.
