@@ -7,7 +7,8 @@ import UnfoldKit
 /// pane with the player squeezed to the left. One that stands up, large or small, has a large cover
 /// above the controls, and the panels open as sheets. On a large one a list takes the cover's place
 /// instead, and the buttons stay in reach. A phone on its side has the cover beside the controls too.
-/// Turning, folding or unfolding keeps the open panel: a pane becomes a sheet and back. The background
+/// Turning, folding or unfolding keeps the open panel: a pane becomes a sheet and back. The pane is there
+/// again when the player is opened the next time (`KeptList`). The background
 /// takes the cover's colour, so everything on it is drawn as in dark mode; the sheets lie on the
 /// system's own background and keep the system's look. A book heard to its end offers Listen Again.
 struct NowPlayingView: View {
@@ -23,7 +24,9 @@ struct NowPlayingView: View {
     @Environment(\.colorScheme) private var systemLook
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accent) private var accent
+    @Environment(AppModel.self) private var app
     @State private var panel: PlayerPanel?
+    @State private var isOpening = true
     @State private var bookmarks: BookmarksModel?
     @State private var tint = CoverStore.unknownTint
     /// Whether the open list is in the cover's place, for the bar, which does not know the window's size.
@@ -60,6 +63,7 @@ struct NowPlayingView: View {
                             sideBySide(in: space.size)
                         }
                     }
+                    .modifier(KeptList(panel: $panel, isOpening: $isOpening, has: has))
                 } else {
                     let listInPlace = listInPlace(in: space.size)
                     Group {
@@ -70,6 +74,8 @@ struct NowPlayingView: View {
                                          largestCover: width == .regular ? 800 : 360, fold: fold, listInPlace: listInPlace)
                         }
                     }
+                    // Over the tabs the player is drawn once without a size before it gets its shape.
+                    .onChange(of: space.size != .zero, initial: true) { _, isLaidOut in if isLaidOut { isOpening = false } }
                     .sheet(item: Binding(get: { listInPlace == nil ? panel : nil }, set: { if !isListInPlace { panel = $0 } })) { shown in
                         NavigationStack {
                             PanelView(panel: shown, player: player, client: client, bookmarks: bookmarks) { self.panel = nil }
@@ -104,7 +110,7 @@ struct NowPlayingView: View {
             // With no color picked the buttons take the window's, and that is the one for the system's look.
             .tint(accent)
             .environment(\.closePlayer) { dismiss() }
-            .onChange(of: player.finished != nil) { panel = nil }
+            .onChange(of: player.finished != nil) { _, isFinished in if isFinished { panel = nil } }
             .task(id: player.session?.libraryItemId) {
                 guard let id = player.session?.libraryItemId else { return }
                 let model = BookmarksModel(bookID: id, api: client)
@@ -143,6 +149,20 @@ struct NowPlayingView: View {
     private func listInPlace(in space: CGSize) -> PlayerPanel? {
         guard let panel, width == .regular, panel.fitsCoversPlace(in: space, textSize: textSize) else { return nil }
         return panel
+    }
+
+    /// Whether there is anything in this list for the book playing. Bookmarks has its button to add one, and Up
+    /// Next its settings.
+    private func has(_ list: PlayerPanel) -> Bool {
+        switch list {
+        case .chapters: return !player.chapters.isEmpty
+        case .history:
+            guard let history = player.history, let id = player.session?.libraryItemId else { return false }
+            history.open(id)
+            return !history.lines.isEmpty
+        case .upNext: return app.upNext != nil && app.ahead != nil
+        default: return true
+        }
     }
 
     /// Whether the night timer's notice fits between the buttons of the bar, on the smallest phone.
