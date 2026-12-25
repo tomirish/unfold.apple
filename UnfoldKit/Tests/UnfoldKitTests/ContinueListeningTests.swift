@@ -33,7 +33,7 @@ struct ContinueListeningTests {
         #expect(!library.mayHave(book("gone", in: here)) && !library.mayHave(book("gone", in: nil)))
         #expect(library.mayHave(book("other", in: "another library")))
         let unread = LibraryModel(api: Shelf(server: server), defaults: UserDefaults(suiteName: "unfold-row-\(UUID().uuidString)")!)
-        #expect(unread.mayHave(book("gone", in: here)))
+        #expect(unread.mayHave(book("gone", in: nil)))
     }
 
     @Test func aBookGoesAndKeepsItsPlace() async {
