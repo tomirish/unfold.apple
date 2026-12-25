@@ -502,7 +502,8 @@ private struct HeardMost: View {
 
     private func row(_ item: ListenedItem, share: Double) -> some View {
         let isLarge = type.isAccessibilitySize
-        let bar = Capsule().fill(.tint).frame(width: max(6, 130 * share), height: 7)
+        // In half a page there is less room beside the time.
+        let bar = Capsule().fill(.tint).frame(width: max(6, (columns == 1 ? 130 : 90) * share), height: 7)
         let time = Text(DurationText.length(item.seconds)).font(.subheadline).foregroundStyle(.secondary)
         return HStack(spacing: 14) {
             CoverView(bookID: item.id, client: client, size: 56)
