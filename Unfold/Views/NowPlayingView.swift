@@ -74,7 +74,8 @@ struct NowPlayingView: View {
                                          largestCover: width == .regular ? 800 : 360, fold: fold, listInPlace: listInPlace)
                         }
                     }
-                    .onAppear { isOpening = false }
+                    // Over the tabs the player is drawn once without a size before it gets its shape.
+                    .onChange(of: space.size != .zero, initial: true) { _, isLaidOut in if isLaidOut { isOpening = false } }
                     .sheet(item: Binding(get: { listInPlace == nil ? panel : nil }, set: { if !isListInPlace { panel = $0 } })) { shown in
                         NavigationStack {
                             PanelView(panel: shown, player: player, client: client, bookmarks: bookmarks) { self.panel = nil }

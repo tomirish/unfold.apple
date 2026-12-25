@@ -39,7 +39,7 @@ private struct WidePage: View {
 struct KeptListTests {
     private let defaults = UserDefaults(suiteName: "unfold-kept-list-\(UUID().uuidString)")!
     private var kept: String? { defaults.string(forKey: KeptList.key) }
-    private static let wide = CGSize(width: 951, height: 669), upright = CGSize(width: 669, height: 951), folded = CGSize(width: 466, height: 678)
+    private nonisolated static let wide = CGSize(width: 951, height: 669), upright = CGSize(width: 669, height: 951), folded = CGSize(width: 466, height: 678)
 
     @Test func whichListsAreKept() {
         #expect(PlayerPanel.allCases.filter(\.isKept) == [.chapters, .bookmarks, .history, .upNext])
@@ -125,11 +125,17 @@ struct KeptListTests {
     }
 
     /// Lantern is the chapter that does not play: only the list has its name.
-    @Test func theWidePlayerHasItsListAtOnce() async throws {
+    /// Over the tabs the player is drawn without a size first.
+    @Test(arguments: [false, true]) func theWidePlayerHasItsListAtOnce(startsWithoutSize: Bool) async throws {
         defaults.set("chapters", forKey: KeptList.key)
         let (app, player, client) = try await playing()
-        let (window, _) = try window(NowPlayingView(player: player, client: client).environment(app), size: Self.wide)
+        let (window, host) = try window(NowPlayingView(player: player, client: client).environment(app), size: startsWithoutSize ? .zero : Self.wide)
         defer { window.isHidden = true }
+        if startsWithoutSize {
+            host.view.layoutIfNeeded()
+            try await Task.sleep(for: .milliseconds(100))
+            window.frame.size = Self.wide
+        }
         // The very first picture has it, and not on its way in.
         let screen = try Screen(window)
         #expect(screen.says("Lantern") && screen.says("Three Parts"), "\(screen.text)")
