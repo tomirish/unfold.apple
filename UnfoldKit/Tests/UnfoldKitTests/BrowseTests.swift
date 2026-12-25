@@ -30,6 +30,18 @@ struct LibraryNamesTests {
     }
 
     @Test(arguments: [
+        ("", nil),
+        ("Zoë Reader", "Read by Zoë Reader"),
+        ("Zoë Reader, Al Voice", "Read by Zoë Reader, Al Voice"),
+        ("Cy Reader, Jr., Al Voice", "Read by Cy Reader, Jr., Al Voice"),
+        ("Zoë Reader, Al Voice, Bo Voice", "Read by Zoë Reader and 2 others"),
+        ("Cy Reader, Jr., Al Voice, Bo Voice, Di Voice", "Read by Cy Reader, Jr. and 3 others"),
+    ])
+    func manyNarratorsAreShortened(line: String, shown: String?) {
+        #expect(LibraryNames.readBy(line, known: ["Cy Reader, Jr."]) == shown)
+    }
+
+    @Test(arguments: [
         ("Lanterns #1", ["Lanterns|1"]),
         ("Lanterns", ["Lanterns|"]),
         ("Lanterns #1.5, The Far Shore #2", ["Lanterns|1.5", "The Far Shore|2"]),
@@ -266,7 +278,7 @@ private final class FakeBrowseAPI: BrowseAPI, @unchecked Sendable {
 
     func names(in libraryID: String) async throws -> LibraryNames {
         try note("names \(libraryID)")
-        return LibraryNames(authors: ["Ursula K. Le Guin"])
+        return LibraryNames(authors: ["Ursula K. Le Guin"], narrators: ["Cy Reader, Jr."])
     }
     func authors(in libraryID: String) async throws -> [Author] {
         try note("authors \(libraryID)")
@@ -330,6 +342,19 @@ struct BrowseModelTests {
         await browse.load()
         await browse.settled()
         #expect(browse.shelf("author Frank Herbert")?.photoID == "f1")
+    }
+
+    /// The server's names tell where one ends, but only those of the library on the screen.
+    @Test func aRowSaysWhoReadsTheBook() async {
+        let (library, browse) = models()
+        await library.load()
+        let two = book("1", "Wick", read: "Cy Reader, Jr., Al Voice")
+        #expect(browse.readBy(two) == "Read by Cy Reader and 2 others")
+        await browse.load()
+        #expect(browse.readBy(two) == "Read by Cy Reader, Jr., Al Voice")
+        #expect(browse.readBy(book("2", "Oil")) == nil)
+        await library.choose(library.libraries[1])
+        #expect(browse.readBy(two) == "Read by Cy Reader and 2 others")
     }
 
     @Test func mostBooksComeFirstUntilAToZIsChosen() async {
@@ -534,6 +559,21 @@ struct BooksPageTests {
         #expect(model.arranged(books).map(\.id) == ["2", "1"])
         model.filter = .inProgress
         #expect(model.arranged(books).isEmpty)
+    }
+}
+
+@MainActor
+struct LengthSortTests {
+    @Test func theShortestBookIsFirstAndAnUnknownLengthLast() {
+        let defaults = UserDefaults(suiteName: "unfold-tests-\(UUID().uuidString)")!
+        let model = LibraryModel(api: FakeLibraryAPI(), defaults: defaults)
+        let books = [("1", "Long", 9000.0), ("2", "Unknown", 0), ("3", "Wick", 60), ("4", "Oil", 60), ("5", "Middle", 600)].map {
+            BookSummary(id: $0.0, title: $0.1, author: "", duration: $0.2)
+        }
+        model.sort = .length
+        #expect(model.arranged(books).map(\.id) == ["4", "3", "5", "1", "2"])
+        #expect(LibraryModel(api: FakeLibraryAPI(), defaults: defaults).sort == .length)
+        #expect(BookSort.allCases.map(\.title) == ["Title", "Author", "Recently Added", "Length"])
     }
 }
 

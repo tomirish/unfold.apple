@@ -9,7 +9,7 @@ public struct DownloadedBook: Codable, Sendable, Equatable, Identifiable {
     }
 
     public let id: String
-    public let title: String
+    @BookTitle public var title: String
     public let author: String
     public let duration: Double
     public let chapters: [Chapter]
@@ -166,7 +166,7 @@ public struct DownloadStore: Sendable {
 public struct LocalSession: Codable, Sendable, Equatable {
     public let id: String
     public let libraryItemId: String
-    public let displayTitle: String
+    @BookTitle public var displayTitle: String
     public let displayAuthor: String
     public let duration: Double
     public var currentTime: Double
@@ -184,7 +184,7 @@ public struct LocalSession: Codable, Sendable, Equatable {
         self.id = "play_local_\(UUID().uuidString.lowercased())"
         self.deviceInfo = device
         self.libraryItemId = libraryItemId
-        self.displayTitle = displayTitle
+        _displayTitle = BookTitle(wrappedValue: displayTitle)
         self.displayAuthor = displayAuthor
         self.duration = duration
         self.currentTime = startTime

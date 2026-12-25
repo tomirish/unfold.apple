@@ -27,13 +27,14 @@ public enum ProgressFilter: String, CaseIterable, Sendable {
 }
 
 public enum BookSort: String, CaseIterable, Sendable {
-    case title, author, recentlyAdded
+    case title, author, recentlyAdded, length
 
     public var title: String {
         switch self {
         case .title: "Title"
         case .author: "Author"
         case .recentlyAdded: "Recently Added"
+        case .length: "Length"
         }
     }
 }
@@ -99,6 +100,10 @@ public final class LibraryModel {
         case .title: return kept
         case .author: return kept.sorted { ($0.author, $0.title) < ($1.author, $1.title) }
         case .recentlyAdded: return kept.sorted { $0.addedAt > $1.addedAt }
+        case .length:
+            // The shortest first, and those whose length nobody knows last.
+            func length(_ book: BookSummary) -> Double { book.duration > 0 ? book.duration : .infinity }
+            return kept.sorted { (length($0), $0.title) < (length($1), $1.title) }
         }
     }
 

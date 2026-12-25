@@ -28,12 +28,12 @@ public struct ListenedSession: Decodable, Sendable, Equatable {
     public init(from decoder: any Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         let details = try? c.decode(MediaDetails.self, forKey: .mediaMetadata)
-        let shown = try? c.decode(String.self, forKey: .displayTitle)
+        let shown = try? c.decode(BookTitle.self, forKey: .displayTitle)
         id = try c.decode(String.self, forKey: .id)
         day = (try? c.decode(String.self, forKey: .date)).flatMap(CalendarDay.init(key:))
         itemID = try? c.decode(String.self, forKey: .libraryItemId)
         isPodcast = (try? c.decode(String.self, forKey: .mediaType)) == "podcast"
-        title = (isPodcast ? details?.title ?? shown : shown ?? details?.title) ?? "Untitled"
+        title = (isPodcast ? details?.title ?? shown : shown ?? details?.title)?.wrappedValue ?? "Untitled"
         seconds = (try? c.decode(Double.self, forKey: .timeListening)) ?? 0
         updatedAt = (try? c.decode(Double.self, forKey: .updatedAt)).map { Date(timeIntervalSince1970: $0 / 1000) }
     }

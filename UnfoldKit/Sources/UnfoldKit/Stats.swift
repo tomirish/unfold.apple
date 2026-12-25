@@ -5,9 +5,12 @@ import Foundation
 public struct ListeningStats: Decodable, Sendable, Equatable {
     public struct Recent: Decodable, Sendable, Equatable, Identifiable {
         public let id: String
-        public let displayTitle: String?
+        public var displayTitle: String? { title?.wrappedValue }
         public let timeListening: Double
         public let date: String?
+        private let title: BookTitle?
+
+        enum CodingKeys: String, CodingKey { case id, timeListening, date, title = "displayTitle" }
     }
 
     public let totalTime: Double?
@@ -44,7 +47,7 @@ public struct ListeningStats: Decodable, Sendable, Equatable {
         let timeListening: Double
 
         var item: ListenedItem {
-            ListenedItem(id: id, title: mediaMetadata?.title ?? "Untitled", author: mediaMetadata?.byline ?? "",
+            ListenedItem(id: id, title: mediaMetadata?.title?.wrappedValue ?? "Untitled", author: mediaMetadata?.byline ?? "",
                          isPodcast: mediaMetadata?.isPodcast ?? false, seconds: timeListening)
         }
     }
@@ -54,7 +57,7 @@ public struct ListeningStats: Decodable, Sendable, Equatable {
 /// and a feed; a book has a list of `authors`.
 struct MediaDetails: Decodable {
     struct Author: Decodable { let name: String? }
-    let title: String?
+    let title: BookTitle?
     let author: String?
     let authors: [Author]?
     let feedUrl: String?

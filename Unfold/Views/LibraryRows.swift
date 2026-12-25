@@ -13,11 +13,18 @@ struct LibraryTools {
 
 /// A book with where the listener is in it. A tap opens it; its button plays it, and the list stays.
 struct LibraryRow: View {
+    /// Where the narrator stands: on a line of their own, so that neither name cuts the other, or after
+    /// "Book 3" where the page has said who the author is.
+    enum NarratorPlace {
+        case ownLine, afterNumber, nowhere
+    }
+
     let book: BookSummary
     /// Before the author: "Book 3".
     var number: String?
     /// Not where the whole page is of one author.
     var showsAuthor = true
+    var narrator = NarratorPlace.ownLine
     /// The list it is played from, which goes on after it.
     var list: [String]?
     var isChosen = false
@@ -35,8 +42,10 @@ struct LibraryRow: View {
                     CoverView(bookID: book.id, client: tools.client, size: cover)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(book.title).font(.headline).lineLimit(lines(2))
-                        let line = [number, showsAuthor ? book.author : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
+                        let reader = narrator == .nowhere ? nil : tools.browse.readBy(book)
+                        let line = [number, showsAuthor ? book.author : nil, narrator == .afterNumber ? reader : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
                         if !line.isEmpty { Text(line).font(.subheadline).foregroundStyle(.secondary).lineLimit(lines(1)) }
+                        if narrator == .ownLine, let reader { Text(reader).font(.footnote).foregroundStyle(.secondary).lineLimit(lines(1)) }
                         PlaceLine(book: book, library: tools.library)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)

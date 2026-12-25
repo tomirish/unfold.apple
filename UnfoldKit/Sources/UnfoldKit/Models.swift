@@ -121,7 +121,7 @@ public struct BookSummary: Sendable, Identifiable, Hashable {
 struct RawItem: Decodable {
     struct Media: Decodable {
         struct Metadata: Decodable {
-            let title: String?
+            let title: BookTitle?
             let authorName: String?
             let narratorName: String?
             let description: String?
@@ -143,7 +143,7 @@ struct RawItem: Decodable {
     let isInvalid: Bool?
 
     var summary: BookSummary {
-        BookSummary(id: id, title: media.metadata.title ?? "Untitled",
+        BookSummary(id: id, title: media.metadata.title?.wrappedValue ?? "Untitled",
                     author: media.metadata.authorName ?? "", duration: media.duration ?? 0, addedAt: addedAt ?? 0,
                     seriesName: media.metadata.seriesName ?? "", narrator: media.metadata.narratorName ?? "",
                     hasCover: media.coverPath != nil,
@@ -257,7 +257,7 @@ public struct Book: Sendable, Identifiable, Equatable {
 
 extension RawItem {
     var book: Book {
-        Book(id: id, title: media.metadata.title ?? "Untitled", author: media.metadata.authorName ?? "",
+        Book(id: id, title: media.metadata.title?.wrappedValue ?? "Untitled", author: media.metadata.authorName ?? "",
              narrator: media.metadata.narratorName ?? "", summary: PlainText.from(html: media.metadata.description ?? ""),
              duration: media.duration ?? 0, progress: userMediaProgress?.value, chapters: media.chapters ?? [], tracks: media.tracks ?? [],
              size: media.size ?? 0,
@@ -359,7 +359,7 @@ public struct PlaybackSession: Decodable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(String.self, forKey: .id)
         libraryItemId = try c.decode(String.self, forKey: .libraryItemId)
-        displayTitle = try c.decodeIfPresent(String.self, forKey: .displayTitle)
+        displayTitle = try c.decodeIfPresent(BookTitle.self, forKey: .displayTitle)?.wrappedValue
         displayAuthor = try c.decodeIfPresent(String.self, forKey: .displayAuthor)
         currentTime = try c.decodeIfPresent(Double.self, forKey: .currentTime) ?? 0
         duration = try c.decodeIfPresent(Double.self, forKey: .duration) ?? 0

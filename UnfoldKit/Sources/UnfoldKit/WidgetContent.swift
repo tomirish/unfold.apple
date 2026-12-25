@@ -17,12 +17,12 @@ public enum WidgetContent: Codable, Equatable, Sendable {
 /// A book that plays after the one on top, on the large widget.
 public struct WidgetNext: Codable, Equatable, Sendable, Identifiable {
     public let id: String
-    public let title: String
+    @BookTitle public var title: String
     public let author: String
 
     public init(id: String, title: String, author: String) {
         self.id = id
-        self.title = title
+        _title = BookTitle(wrappedValue: title)
         self.author = author
     }
 
@@ -33,7 +33,7 @@ public struct WidgetNext: Codable, Equatable, Sendable, Identifiable {
 /// The book the widgets are about: the one loaded, or else the one heard last.
 public struct WidgetBook: Codable, Equatable, Sendable {
     public let id: String
-    public let title: String
+    @BookTitle public var title: String
     public let author: String
     public var place: Double
     public let duration: Double
@@ -48,7 +48,7 @@ public struct WidgetBook: Codable, Equatable, Sendable {
     public init(id: String, title: String, author: String, place: Double, duration: Double, speed: Double,
                 isPlaying: Bool, written: Date, failure: String? = nil, next: [WidgetNext]? = nil) {
         self.id = id
-        self.title = title
+        _title = BookTitle(wrappedValue: title)
         self.author = author
         self.place = place
         self.duration = duration

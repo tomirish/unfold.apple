@@ -81,7 +81,8 @@ private struct ShelfPage: View {
                 ForEach(shelf.groups) { group in
                     if shelf.kind != .series { heading(group) }
                     ForEach(group.entries) { entry in
-                        LibraryRow(book: entry.book, number: number(entry, in: group), showsAuthor: !isOfOne, tools: tools)
+                        LibraryRow(book: entry.book, number: number(entry, in: group), showsAuthor: !isOfOne,
+                                   narrator: shelf.kind == .narrator ? .nowhere : isOfOne && group.series != nil ? .afterNumber : .ownLine, tools: tools)
                         Divider()
                     }
                 }

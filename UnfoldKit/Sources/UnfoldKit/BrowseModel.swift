@@ -160,6 +160,11 @@ public final class BrowseModel {
     /// The series a book is in, with its number in each. None for a book outside this library.
     public func series(of bookID: String) -> [Shelf.Entry] { now?.byName.places[bookID] ?? [] }
 
+    /// "Read by Zoë Reader", for a row of the book. Nil when the server names nobody.
+    public func readBy(_ book: BookSummary) -> String? {
+        LibraryNames.readBy(book.narrator, known: names.flatMap { $0.library == library.current?.id ? $0.names.narrators : nil } ?? [])
+    }
+
     /// The playlists, then the collections. Up Next is not among them: it has a screen of its own.
     /// Nil until they were loaded.
     public var lists: [BookList]? {

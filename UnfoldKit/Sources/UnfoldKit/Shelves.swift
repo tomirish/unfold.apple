@@ -37,6 +37,14 @@ struct LibraryNames: Decodable, Sendable, Equatable {
         return names
     }
 
+    /// Who reads a book, for its row in a list: two by name, and of more the first, who reads the most of
+    /// it as a rule. Nil when the server names nobody.
+    static func readBy(_ line: String, known: Set<String>) -> String? {
+        let names = split(line, known: known)
+        guard let first = names.first else { return nil }
+        return "Read by " + (names.count > 2 ? "\(first) and \(names.count - 1) others" : names.joined(separator: ", "))
+    }
+
     /// The series in one line, "Dune #1, Tales of Dune", each with the book's number in it. A number is
     /// any text the owner typed: "1.5", "1-3", "1, 2".
     static func splitSeries(_ line: String, known: Set<String>) -> [(name: String, number: String?)] {

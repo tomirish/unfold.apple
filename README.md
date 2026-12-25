@@ -31,7 +31,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   replaced. It does not start with CarPlay; a car with only Bluetooth looks like a speaker, and there it
   does. On iPhone and iPad.
 - Bookmarks: add at the current place, rename, delete, jump.
-- Library filter (in progress, not started, finished) and sort (title, author, recently added).
+- Library filter (in progress, not started, finished) and sort (title, author, recently added, length).
 - The Library by book, series, author, narrator and list, each as a list or as covers; one search over all of it.
 - Unfolded: Now Playing fills the screen, cover on the left; Details, Chapters and Bookmarks open
   on the right with the player beside them; or the player moves to a left sidebar with the library
