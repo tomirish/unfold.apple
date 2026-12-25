@@ -9,10 +9,11 @@ struct BookPlace: Equatable {
 
     init() {}
 
-    /// From the book's own place in the window.
+    /// From the book's own place in the window. In hundredths of a point: a page laid out for this width comes
+    /// out wider by the last digit of a sum, and measured to that digit it would be laid out anew for ever.
     @MainActor init(_ frame: CGRect) {
-        width = frame.width
-        crease = YearBook.crease(left: frame.minX, width: frame.width, screen: Self.screenWidth ?? frame.width)
+        width = (frame.width * 100 + 0.001).rounded(.down) / 100
+        crease = YearBook.crease(left: (frame.minX * 100).rounded() / 100, width: width, screen: Self.screenWidth ?? width)
     }
 
     /// The fold is the screen's, not the window's. The Mac has none.

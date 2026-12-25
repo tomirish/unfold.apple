@@ -197,6 +197,14 @@ struct StatsPageTests {
         #expect(try accent(after) == accent(straight))
     }
 
+    /// The page is laid out for the width it measures, and that adds up to a last digit more.
+    @Test func aRoundingErrorIsNoOtherPlace() {
+        let place = BookPlace(CGRect(x: 16, y: 0, width: 835, height: 0))
+        #expect(BookPlace(CGRect(x: 15.99999999999983, y: 0, width: 835.0000000000003, height: 0)) == place)
+        #expect(BookPlace(CGRect(x: 16.00000000000017, y: 0, width: 834.9999999999997, height: 0)) == place)
+        #expect(BookPlace(CGRect(x: 16, y: 0, width: 834.6666666666667, height: 0)).width <= 834.6666666666667)
+    }
+
     @Test func theStripAsksForTheCoversInSightAndNoMore() async throws {
         #expect(try await page(days: 340, books: 7, width: 390).covers == 7)
         #expect((5...20).contains(try await page(days: 340, books: 90, width: 390).covers))
