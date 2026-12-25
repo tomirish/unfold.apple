@@ -47,7 +47,7 @@ A wait that begins once Unfold is leaving the screen is no fault either, and is 
 own ("leaving the screen, not counted"). It is the system laying the app out again for the app switcher:
 measured on 2026-12-24, a bare page with tabs and a list waits 352 ms folded and 396 ms open, Unfold's
 Home 365 and 394, and Unfold with the player open 492 and 855. In the run itself, with 600 books, it was
-0.7 to 1.2 seconds. Much more than that is worth a look. Unfold says when it is leaving, gone and back. A
+0.7 to 1.6 seconds. Much more than that is worth a look. Unfold says when it is leaving, gone and back. A
 wait that began before it was leaving stays a fault, however far it runs on, and so does one while
 something only covers Unfold for a moment.
 
