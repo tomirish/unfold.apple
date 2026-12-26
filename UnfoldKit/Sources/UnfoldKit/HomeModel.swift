@@ -238,11 +238,13 @@ struct HomeShelves: Sendable, Equatable {
         func heardAt(_ id: String) -> Double { places[id]?.lastUpdate ?? .infinity }
         func isNew(_ id: String) -> Bool { places[id].map { !$0.isFinished && !$0.isBegun } ?? true }
 
+        // A few seconds of a book that was put away again don't make a series one in progress.
+        let heard = places.filter { !$0.value.isPutAway }
         var next: [(entry: Shelf.Entry, count: Int, at: Double)] = []
         for shelf in shelves.series {
-            let done = shelf.entries.filter { places[$0.id]?.isFinished == true }
-            guard !done.isEmpty, !shelf.entries.contains(where: { places[$0.id]?.isBegun == true }),
-                  case .carryOn(let book)? = shelf.next(in: places), !upNext.contains(book.id),
+            let done = shelf.entries.filter { heard[$0.id]?.isFinished == true }
+            guard !done.isEmpty, !shelf.entries.contains(where: { heard[$0.id]?.isBegun == true }),
+                  case .carryOn(let book)? = shelf.next(in: heard), !upNext.contains(book.id),
                   let entry = shelf.entries.first(where: { $0.id == book.id }) else { continue }
             next.append((entry, shelf.count, done.map { heardAt($0.id) }.max() ?? 0))
         }

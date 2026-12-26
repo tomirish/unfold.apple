@@ -81,6 +81,18 @@ struct HomeShelvesTests {
         #expect(rows(three, ["n1": begun]).continueSeries.isEmpty)
     }
 
+    /// Book 3 was tapped by accident and book 2 is the next one all the same.
+    @Test func aFewSecondsOfABookPutAwayDoNotHideTheSeries() {
+        func heard(_ time: Double, isHidden: Bool?) -> MediaProgress {
+            MediaProgress(libraryItemId: nil, currentTime: time, duration: 100, isFinished: false, lastUpdate: 9, isHidden: isHidden)
+        }
+        #expect(rows(three, ["n1": done(at: 1), "n2": heard(7, isHidden: true)]).continueSeries.map(\.id) == ["n2"])
+        #expect(rows(three, ["n1": done(at: 1), "n3": heard(20, isHidden: true)]).continueSeries.map(\.id) == ["n2"])
+        // Still in Continue Listening, or really begun.
+        #expect(rows(three, ["n1": done(at: 1), "n2": heard(7, isHidden: nil)]).continueSeries.isEmpty)
+        #expect(rows(three, ["n1": done(at: 1), "n2": heard(60, isHidden: true)]).continueSeries.isEmpty)
+    }
+
     @Test func aBookInUpNextIsInNoOtherRow() {
         let home = rows(three, ["n1": done(at: 1), "s1": done(at: 2)], upNext: ["n2", "e1"])
         #expect(home.continueSeries.map(\.id) == ["s2"])
@@ -207,6 +219,18 @@ struct HomeModelTests {
         #expect(all.library.turns == turns)
         all.library.note(place("n1", 100, finished: true))
         #expect(all.library.turns == turns + 1)
+    }
+
+    /// Played after all, it is in Continue Listening and nowhere else.
+    @Test func aBookPutAwayAndPlayedLeavesContinueSeries() async {
+        let all = await open()
+        all.library.note(place("n1", 100, finished: true))
+        all.library.recall("n2", told: MediaProgress(libraryItemId: "n2", currentTime: 7, duration: 100, isFinished: false, lastUpdate: 2, isHidden: true))
+        await all.home.settled()
+        #expect(all.home.continueSeries.map(\.id) == ["n2"])
+        all.library.note(place("n2", 8, at: 3))
+        await all.home.settled()
+        #expect(all.home.continueSeries.isEmpty && all.library.continueListening.map(\.id) == ["n2"])
     }
 
     @Test func whatIsUpNextIsNotInContinueSeries() async {
