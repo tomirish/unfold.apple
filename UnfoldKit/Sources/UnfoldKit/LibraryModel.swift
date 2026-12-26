@@ -72,6 +72,8 @@ public final class LibraryModel {
 
     private let api: any LibraryAPI
     private let defaults: UserDefaults
+    private let keptSpeeds: BookSpeeds
+    private var speeds: [String: Double]
     private var loads = 0
     private var loadedAt: Date?
     /// The books heard on this device that the server's answers don't have yet, the last one last.
@@ -85,6 +87,8 @@ public final class LibraryModel {
     public init(api: any LibraryAPI, defaults: UserDefaults = .standard) {
         self.api = api
         self.defaults = defaults
+        keptSpeeds = BookSpeeds(defaults: defaults)
+        speeds = keptSpeeds.all
         self.filter = ProgressFilter(rawValue: defaults.string(forKey: Self.filterKey) ?? "") ?? .all
         self.sort = BookSort(rawValue: defaults.string(forKey: Self.sortKey) ?? "") ?? .title
     }
@@ -133,8 +137,14 @@ public final class LibraryModel {
     }
 
     public func leftText(for book: BookSummary) -> String {
-        DurationText.left(duration: book.duration, progress: progress[book.id])
+        DurationText.left(duration: book.duration, progress: progress[book.id], speed: speed(of: book.id))
     }
+
+    /// The speed a book is heard at on this device.
+    public func speed(of id: String) -> Double { speeds[id] ?? 1 }
+
+    /// The player set a speed.
+    func readSpeeds() { speeds = keptSpeeds.all }
 
     public func load() async {
         await counted {

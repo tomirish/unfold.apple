@@ -81,7 +81,7 @@ struct BookView: View {
             Text(title).font(.title2.bold()).multilineTextAlignment(.center)
             SeriesLine(bookID: bookID).multilineTextAlignment(.center)
             Text(byline).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Text(lengthLine(length, progress)).font(.subheadline).foregroundStyle(.secondary)
+            Text(DurationText.lengthAndLeft(duration: length, progress: progress, speed: app.library?.speed(of: bookID) ?? 1)).font(.subheadline).foregroundStyle(.secondary)
             Button {
                 Task {
                     await player.play(bookID)
@@ -110,10 +110,6 @@ struct BookView: View {
 
     private func byline(_ book: Book) -> String {
         book.narrator.isEmpty ? book.author : "\(book.author) · Read by \(book.narrator)"
-    }
-
-    private func lengthLine(_ length: Double, _ progress: MediaProgress?) -> String {
-        "\(DurationText.length(length)) · \(DurationText.left(duration: length, progress: progress))"
     }
 
     private func actionTitle(_ progress: MediaProgress?) -> String {

@@ -30,9 +30,9 @@ struct CarListingTests {
 
     @Test func continueListeningShowsTimeLeft() {
         let progress = ["2": MediaProgress(libraryItemId: "2", currentTime: 75000 - 600, duration: 75000, isFinished: false)]
-        let sections = CarListing.continueListening([books[2]], progress: progress, limit: 10)
-        #expect(sections.first?.rows.first?.detail == DurationText.left(duration: 75000, progress: progress["2"]))
-        #expect(CarListing.continueListening([], progress: [:], limit: 10).isEmpty)
+        let sections = CarListing.continueListening([books[2]], progress: progress, speed: { $0 == "2" ? 2 : 1 }, limit: 10)
+        #expect(sections.first?.rows.first?.detail == "5 min left")
+        #expect(CarListing.continueListening([], progress: [:], speed: { _ in 1 }, limit: 10).isEmpty)
     }
 
     @Test func listsDownloads() {
@@ -48,7 +48,7 @@ struct CarListingTests {
     private let series = ["s4", "s2"].map { UpNextBook(id: $0, title: "Part \($0)", author: "Ben Example", duration: 7200) }
 
     private func upNext(picked: [UpNextBook], limit: Int = 10, needsDownload: Bool = false, on device: Set<String> = []) -> [CarSection] {
-        CarListing.upNext(picked: picked, fromSeries: series, seriesName: "Lanterns", progress: [:], limit: limit, downloaded: device,
+        CarListing.upNext(picked: picked, fromSeries: series, seriesName: "Lanterns", progress: [:], speed: { _ in 1 }, limit: limit, downloaded: device,
                           isOffline: needsDownload)
     }
 
@@ -60,9 +60,9 @@ struct CarListingTests {
         #expect(sections[0].rows[0].detail == "Ana Example · 1 h 0 min")
         // One kind alone needs no heading, but the series says which it is.
         #expect(upNext(picked: []).map(\.header) == ["Lanterns"])
-        #expect(CarListing.upNext(picked: picks, fromSeries: [], seriesName: nil, progress: [:], limit: 10, downloaded: [], isOffline: false)
+        #expect(CarListing.upNext(picked: picks, fromSeries: [], seriesName: nil, progress: [:], speed: { _ in 1 }, limit: 10, downloaded: [], isOffline: false)
             .map(\.header) == [nil])
-        #expect(CarListing.upNext(picked: [], fromSeries: [], seriesName: nil, progress: [:], limit: 10, downloaded: [], isOffline: true).isEmpty)
+        #expect(CarListing.upNext(picked: [], fromSeries: [], seriesName: nil, progress: [:], speed: { _ in 1 }, limit: 10, downloaded: [], isOffline: true).isEmpty)
     }
 
     @Test func theCarCutsUpNextAtItsEnd() {

@@ -36,10 +36,18 @@ public enum DurationText {
         return h == 0 ? minutes : m == 0 ? hours : "\(hours), \(minutes)"
     }
 
-    public static func left(duration: Double, progress: MediaProgress?) -> String {
-        guard let progress else { return length(duration) }
+    /// How long the listener still takes to the end, at the speed the book is heard at. A book not begun has
+    /// its length, which no speed changes.
+    public static func left(duration: Double, progress: MediaProgress?, speed: Double) -> String {
+        guard let progress, progress.isFinished || progress.isBegun else { return length(duration) }
         if progress.isFinished { return "Finished" }
-        return length(max(0, duration - progress.currentTime)) + " left"
+        return length(max(0, duration - progress.currentTime) / speed) + " left"
+    }
+
+    /// For a book's own page: "16 h 10 min · 3 h 12 min left", and the length once for a book not begun.
+    public static func lengthAndLeft(duration: Double, progress: MediaProgress?, speed: Double) -> String {
+        let length = length(duration), left = left(duration: duration, progress: progress, speed: speed)
+        return left == length ? length : "\(length) · \(left)"
     }
 
     /// A clock reading for the scrubber: "12:58:03", or "4:05" under an hour.

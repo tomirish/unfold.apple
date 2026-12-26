@@ -57,6 +57,9 @@ public struct BookSpeeds: @unchecked Sendable {
     /// Nil for a book whose speed was never set.
     func remembered(for bookID: String) -> Double? { defaults.dictionary(forKey: key)?[bookID] as? Double }
 
+    /// Every speed that was set, by book.
+    var all: [String: Double] { (defaults.dictionary(forKey: key) ?? [:]).compactMapValues { $0 as? Double } }
+
     public func set(_ speed: Double, for bookID: String) {
         var all = defaults.dictionary(forKey: key) ?? [:]
         all[bookID] = speed
@@ -104,6 +107,8 @@ public final class Player {
     public private(set) var finished: PlaybackSession?
     /// Told each place once it is written down, so the library is up to date with no call to the server.
     @ObservationIgnored public var onPlace: ((MediaProgress) -> Void)?
+    /// Told when the listener set a book's speed.
+    @ObservationIgnored public var onSpeed: (() -> Void)?
     /// Told each time listening got through to the server.
     @ObservationIgnored public var onSent: (() -> Void)?
     /// Told each book once it is loaded.
@@ -499,6 +504,7 @@ public final class Player {
 
     /// Sets this book's speed and remembers it for next time.
     public func setSpeed(_ value: Double) {
+        defer { onSpeed?() }
         let clamped = min(max(value, 0.5), 3)
         speed = clamped
         engine.setRate(clamped)

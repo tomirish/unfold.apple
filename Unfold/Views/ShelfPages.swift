@@ -168,7 +168,7 @@ private struct SeriesProgress: View {
     @Environment(\.accent) private var accent
 
     var body: some View {
-        let sum = shelf.figures(in: library.progress), pieces = shelf.pieces(in: library.progress)
+        let sum = shelf.figures(in: library.progress, speed: library.speed), pieces = shelf.pieces(in: library.progress)
         let next = shelf.nextIndex(in: library.progress), open = min(place.open ?? next, shelf.count - 1)
         VStack(alignment: .leading, spacing: 3) {
             Canvas { context, size in
@@ -322,7 +322,7 @@ private struct SeriesButton: View {
         let places = tools.library.progress
         if let next = shelf.next(in: places) {
             let isPlaying = tools.player.session?.libraryItemId == next.book.id && tools.player.isPlaying
-            let line = NextLine(next, place: places[next.book.id], isPlaying: isPlaying)
+            let line = NextLine(next, place: places[next.book.id], speed: tools.library.speed(of: next.book.id), isPlaying: isPlaying)
             Button {
                 switch line.tap {
                 case .play: play(next.book)

@@ -232,11 +232,11 @@ public struct NextLine: Sendable, Equatable {
     public let spoken: String
     public let tap: Tap
 
-    public init(_ next: Shelf.Next, place: MediaProgress?, isPlaying: Bool) {
+    public init(_ next: Shelf.Next, place: MediaProgress?, speed: Double, isPlaying: Bool) {
         let book = next.book, isFinished = place?.isFinished == true, isBegun = !isFinished && (place?.currentTime ?? 0) > 0
         title = book.title
-        time = isFinished ? "From the beginning" : book.duration > 0 ? DurationText.left(duration: book.duration, progress: isBegun ? place : nil) : nil
-        let left = isFinished || book.duration <= 0 ? "" : ", \(DurationText.spoken(book.duration - (place?.currentTime ?? 0))) left"
+        time = isFinished ? "From the beginning" : book.duration > 0 ? DurationText.left(duration: book.duration, progress: place, speed: speed) : nil
+        let left = isFinished || book.duration <= 0 ? "" : ", \(DurationText.spoken((book.duration - (place?.currentTime ?? 0)) / (isBegun ? speed : 1))) left"
         if isPlaying {
             (word, spoken, tap) = ("Now Playing", "Pause \(book.title)\(left)", .pause)
             return
@@ -262,10 +262,11 @@ extension UpNextBook {
 extension Shelf {
     public struct Figures: Sendable, Equatable {
         public var finished = 0
-        /// In seconds. A finished book was listened to from end to end, and what is left is the rest.
+        /// In seconds. A finished book was listened to from end to end.
         public var length = 0.0
         public var listened = 0.0
-        public var left: Double { length - listened }
+        /// What the listener still takes for the rest, each book at its own speed.
+        public var left = 0.0
         /// The books whose length nobody knows. They are not in the times.
         public var withoutLength = 0
 
@@ -276,12 +277,13 @@ extension Shelf {
         }
     }
 
-    /// Who wrote the series, its books and hours: "Several authors · 6 books, 2 finished · 78 h".
+    /// Who wrote the series, its books and hours, whole ones: "Several authors · 6 books, 2 finished · 78 h".
     public func facts(in places: [String: MediaProgress]) -> String {
         let sum = figures(in: places)
         let books = count == 1 ? "1 book" : "\(count) books"
         let finished = sum.finished == 0 ? "" : count == 1 ? ", finished" : sum.finished == count ? ", all finished" : ", \(sum.finished) finished"
-        return [authorLine, books + finished, sum.length > 0 ? DurationText.short(sum.length) : ""].filter { !$0.isEmpty }.joined(separator: " · ")
+        let hours = sum.length < 3600 ? DurationText.short(sum.length) : "\(Int((sum.length / 3600).rounded())) h"
+        return [authorLine, books + finished, sum.length > 0 ? hours : ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     /// The authors as the book list writes them, so a book by two is of another author line.
@@ -291,7 +293,8 @@ extension Shelf {
 
     private var authorLine: String { authorLines.count > 2 ? "Several authors" : authorLines.filter { !$0.isEmpty }.joined(separator: ", ") }
 
-    public func figures(in places: [String: MediaProgress]) -> Figures {
+    /// `speed` tells how fast a book is heard, for the time that is left.
+    public func figures(in places: [String: MediaProgress], speed: (String) -> Double = { _ in 1 }) -> Figures {
         entries.reduce(into: Figures()) { sum, entry in
             let place = places[entry.id], length = entry.book.duration
             if place?.isFinished == true { sum.finished += 1 }
@@ -300,7 +303,9 @@ extension Shelf {
                 return
             }
             sum.length += length
-            sum.listened += place.map { $0.isFinished ? length : min(max(0, $0.currentTime), length) } ?? 0
+            let listened = place.map { $0.isFinished ? length : min(max(0, $0.currentTime), length) } ?? 0
+            sum.listened += listened
+            sum.left += (length - listened) / speed(entry.id)
         }
     }
 

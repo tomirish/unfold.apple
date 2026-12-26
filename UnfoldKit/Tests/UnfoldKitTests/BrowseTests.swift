@@ -176,8 +176,8 @@ struct NextInSeriesTests {
 /// The words of the line that plays the next book of a series, and what a tap on it does.
 struct NextLineTests {
     private let one = shelves([book("1", "One", in: "Lanterns #1")]).series[0].entries[0].book
-    private func line(_ next: UnfoldKit.Shelf.Next, _ place: MediaProgress? = nil, isPlaying: Bool = false) -> [String] {
-        let line = NextLine(next, place: place, isPlaying: isPlaying)
+    private func line(_ next: UnfoldKit.Shelf.Next, _ place: MediaProgress? = nil, speed: Double = 1, isPlaying: Bool = false) -> [String] {
+        let line = NextLine(next, place: place, speed: speed, isPlaying: isPlaying)
         return ["\(line.word): \(line.title)", line.time ?? "", line.spoken, "\(line.tap)"]
     }
 
@@ -188,6 +188,8 @@ struct NextLineTests {
         let left = one.duration - 600
         #expect(line(.carryOn(one), place(600)) == ["Carry On: One", "\(DurationText.length(left)) left",
                                                     "Carry on with One, \(DurationText.spoken(left)) left", "play"])
+        #expect(line(.carryOn(one), place(600), speed: 2)[1...2] == ["\(DurationText.length(left / 2)) left",
+                                                                     "Carry on with One, \(DurationText.spoken(left / 2)) left"])
         #expect(line(.again(one), place(0, finished: true)) == ["Listen Again: One", "From the beginning",
                                                                "Listen to the series again, from the beginning of One", "askFirst"])
     }

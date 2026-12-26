@@ -25,6 +25,12 @@ struct SeriesFiguresTests {
         #expect(sum.length == 24 * 3600 && sum.listened == 12.5 * 3600 && sum.left == 11.5 * 3600)
     }
 
+    /// Each book's rest at its own speed; what was listened to, and the length, are the books' own.
+    @Test func whatIsLeftIsAtTheSpeedOfEachBook() {
+        let sum = series(10, 8, 6).figures(in: ["1": place(hours: 4), "2": place(hours: 2)]) { ["1": 1.5, "2": 2][$0] ?? 1 }
+        #expect(sum.length == 24 * 3600 && sum.listened == 6 * 3600 && sum.left == (4 + 3 + 6) * 3600)
+    }
+
     @Test func nothingHeardAndEverythingHeard() {
         let shelf = series(10, 8)
         let none = shelf.figures(in: [:])
@@ -79,7 +85,8 @@ struct SeriesFiguresTests {
         }
         #expect(facts(series(10, 8, 6)) == "Ada Example · 3 books · 24 h")
         #expect(facts(series(10, 8, 6), "1", "2") == "Ada Example · 3 books, 2 finished · 24 h")
-        #expect(facts(series(10, 8.5), "1", "2") == "Ada Example · 2 books, all finished · 18 h 30 m")
+        #expect(facts(series(10, 8.5), "1", "2") == "Ada Example · 2 books, all finished · 19 h")
+        #expect(facts(series(0.75)) == "Ada Example · 1 book · 45 min")
         #expect(facts(series(1)) == "Ada Example · 1 book · 1 h" && facts(series(0), "1") == "Ada Example · 1 book, finished")
         func by(_ authors: String...) -> String {
             let books = authors.enumerated().map { BookSummary(id: "\($0)", title: "", author: $1, duration: 7200, seriesName: "Lanterns #\($0)", isPlayable: true, size: 0) }

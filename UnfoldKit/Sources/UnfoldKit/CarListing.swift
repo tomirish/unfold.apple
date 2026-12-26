@@ -16,9 +16,9 @@ public struct CarSection: Equatable, Sendable {
 public enum CarListing {
     /// Continue Listening: the books started, most recent first, with the time left.
     public static func continueListening(_ books: [BookSummary], progress: [String: MediaProgress],
-                                         limit: Int) -> [CarSection] {
+                                         speed: (String) -> Double, limit: Int) -> [CarSection] {
         let rows = books.prefix(limit).map {
-            CarRow(id: $0.id, title: $0.title, detail: DurationText.left(duration: $0.duration, progress: progress[$0.id]))
+            CarRow(id: $0.id, title: $0.title, detail: DurationText.left(duration: $0.duration, progress: progress[$0.id], speed: speed($0.id)))
         }
         return rows.isEmpty ? [] : [CarSection(header: nil, rows: rows)]
     }
@@ -48,10 +48,10 @@ public enum CarListing {
     /// Up Next in the order it plays: the listener's picks, then the rest of the series. With no
     /// connection a book that is not on the phone says so and keeps its place.
     public static func upNext(picked: [UpNextBook], fromSeries: [UpNextBook], seriesName: String?, progress: [String: MediaProgress],
-                              limit: Int, downloaded: Set<String>, isOffline: Bool) -> [CarSection] {
+                              speed: (String) -> Double, limit: Int, downloaded: Set<String>, isOffline: Bool) -> [CarSection] {
         func rows(_ books: some Sequence<UpNextBook>) -> [CarRow] {
             books.map { book in
-                let left = DurationText.left(duration: book.duration, progress: progress[book.id])
+                let left = DurationText.left(duration: book.duration, progress: progress[book.id], speed: speed(book.id))
                 let detail = [book.author, left].filter { !$0.isEmpty }.joined(separator: " · ")
                 return CarRow(id: book.id, title: book.title, detail: isOffline && !downloaded.contains(book.id) ? "Needs a connection" : detail)
             }

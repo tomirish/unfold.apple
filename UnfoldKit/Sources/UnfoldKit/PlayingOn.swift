@@ -5,7 +5,12 @@ extension Player {
     /// decides what comes to the device and what leaves it. Call it once, as the account opens. What
     /// was told of a changed list before is still told.
     public func playOn(with upNext: UpNextModel, downloads: AheadDownloads, library: LibraryModel) {
-        onOpen = { upNext.opened($0) }
+        onOpen = {
+            upNext.opened($0)
+            // It may have taken the speed of the series.
+            library.readSpeeds()
+        }
+        onSpeed = { library.readSpeeds() }
         bookBefore = { upNext.bookBefore($0) }
         nextBook = { upNext.next(whenSleepIs: $0) }
         onPlace = {

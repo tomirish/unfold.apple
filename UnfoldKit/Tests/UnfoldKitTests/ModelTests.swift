@@ -44,10 +44,27 @@ struct DurationTextTests {
 
     @Test func timeLeft() {
         let started = MediaProgress(libraryItemId: "b", currentTime: 3600, duration: 4 * 3600 + 12 * 60, isFinished: false)
-        #expect(DurationText.left(duration: 4 * 3600 + 12 * 60, progress: started) == "3 h 12 min left")
+        #expect(DurationText.left(duration: 4 * 3600 + 12 * 60, progress: started, speed: 1) == "3 h 12 min left")
         let done = MediaProgress(libraryItemId: "b", currentTime: 100, duration: 100, isFinished: true)
-        #expect(DurationText.left(duration: 100, progress: done) == "Finished")
-        #expect(DurationText.left(duration: 45 * 60, progress: nil) == "45 min")
+        #expect(DurationText.left(duration: 100, progress: done, speed: 1) == "Finished")
+        #expect(DurationText.left(duration: 45 * 60, progress: nil, speed: 1) == "45 min")
+    }
+
+    /// The same book said 10 h 33 min in one place and 7 h 2 min in another.
+    @Test func timeLeftIsAtTheBooksSpeed() {
+        let started = MediaProgress(libraryItemId: "b", currentTime: 3600, duration: 4 * 3600, isFinished: false)
+        #expect(DurationText.left(duration: 4 * 3600, progress: started, speed: 1.5) == "2 h 0 min left")
+        // A length stays a length.
+        #expect(DurationText.left(duration: 4 * 3600, progress: nil, speed: 1.5) == "4 h 0 min")
+    }
+
+    @Test func aPageSaysTheLengthOfABookNotBegunOnce() {
+        func line(_ progress: MediaProgress?) -> String { DurationText.lengthAndLeft(duration: 13 * 3600, progress: progress, speed: 2) }
+        func at(_ time: Double, finished: Bool = false) -> MediaProgress {
+            MediaProgress(libraryItemId: "b", currentTime: time, duration: 13 * 3600, isFinished: finished)
+        }
+        #expect(line(nil) == "13 h 0 min" && line(at(0)) == "13 h 0 min")
+        #expect(line(at(3600)) == "13 h 0 min · 6 h 0 min left" && line(at(0, finished: true)) == "13 h 0 min · Finished")
     }
 
     @Test func clock() {
@@ -136,6 +153,20 @@ struct LibraryModelTests {
         #expect(model.continueListening.map(\.id) == ["2"])
         #expect(model.leftText(for: model.books[1]) == "10 min left")
         #expect(model.leftText(for: model.books[0]) == "6 h 57 min")
+    }
+
+    /// A speed set in the player counts at once, and one kept from before from the start.
+    @Test func timeLeftFollowsTheSpeedKeptForTheBook() async {
+        let kept = defaults()
+        BookSpeeds(defaults: kept).set(2, for: "2")
+        let model = LibraryModel(api: FakeLibraryAPI(), defaults: kept)
+        await model.load()
+        #expect(model.leftText(for: model.books[1]) == "5 min left")
+        let player = PlayerRig(defaults: kept).player()
+        player.onSpeed = { model.readSpeeds() }
+        await player.play("2")
+        player.setSpeed(1.25)
+        #expect(model.leftText(for: model.books[1]) == "8 min left" && model.speed(of: "1") == 1)
     }
 
     private func place(_ time: Double, in id: String, at lastUpdate: Double, finished: Bool = false) -> MediaProgress {
