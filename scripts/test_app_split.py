@@ -124,6 +124,8 @@ def main(first, count, wanted):
                 f"platform=iOS Simulator,arch=arm64,id={udids[0]}",
                 "CODE_SIGN_IDENTITY=-",
                 "CODE_SIGNING_REQUIRED=NO",
+                # Nobody reads the index, and scan_secrets.sh takes a line of it for a key.
+                "COMPILER_INDEX_STORE_ENABLE=NO",
                 "-quiet",
             ],
             cwd=ROOT,
