@@ -19,15 +19,12 @@ struct NowPlayingView: View {
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.downloadStore) private var store
-    @Environment(\.displayScale) private var scale
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accent) private var accent
     @Environment(AppModel.self) private var app
     @State private var panel: PlayerPanel?
     @State private var isOpening = true
     @State private var bookmarks: BookmarksModel?
-    @State private var tint = CoverStore.unknownTint
     /// Whether the open list is in the cover's place, for the bar, which does not know the window's size.
     @State private var isListInPlace = false
     @Namespace private var fold
@@ -108,10 +105,7 @@ struct NowPlayingView: View {
             .ignoresSafeArea(.keyboard)
             .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.18), value: width)
             .animation(reduceMotion ? nil : .smooth, value: panel)
-            .background {
-                LinearGradient(colors: [tint, tint.mix(with: .black, by: 0.55)], startPoint: .top, endPoint: .bottom)
-                    .ignoresSafeArea()
-            }
+            .background { CoverFade(bookID: player.session?.libraryItemId, client: client) }
             .overlay(alignment: .topLeading) { if !hasRoomInBar { NightNotice(player: player, isInBar: false) } }
             .environment(\.colorScheme, .dark)
             // With no color picked the buttons take the window's, and that is the one for the system's look.
@@ -122,10 +116,6 @@ struct NowPlayingView: View {
                 guard let id = player.session?.libraryItemId else { return }
                 let model = BookmarksModel(bookID: id, api: client)
                 bookmarks = model
-                if await CoverStore.shared.image(for: id, pixels: Int(360 * scale), client: client, saved: store) != nil {
-                    let found = CoverStore.shared.tint(for: id)
-                    if reduceMotion { tint = found } else { withAnimation(.easeInOut(duration: 0.6)) { tint = found } }
-                }
                 await model.load()
             }
             .toolbar {
@@ -192,6 +182,27 @@ struct NowPlayingView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .frame(maxWidth: .infinity)
+    }
+}
+
+/// The color of the book's cover, darker toward the bottom: what the player lies on. With no book it keeps
+/// the last one's.
+struct CoverFade: View {
+    let bookID: String?
+    let client: ABSClient
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.downloadStore) private var store
+    @Environment(\.displayScale) private var scale
+    @State private var tint = CoverStore.unknownTint
+
+    var body: some View {
+        LinearGradient(colors: [tint, tint.mix(with: .black, by: 0.55)], startPoint: .top, endPoint: .bottom)
+            .ignoresSafeArea()
+            .task(id: bookID) {
+                guard let bookID, await CoverStore.shared.image(for: bookID, pixels: Int(360 * scale), client: client, saved: store) != nil else { return }
+                let found = CoverStore.shared.tint(for: bookID)
+                if reduceMotion { tint = found } else { withAnimation(.easeInOut(duration: 0.6)) { tint = found } }
+            }
     }
 }
 

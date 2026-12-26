@@ -180,7 +180,8 @@ struct LibraryEmpty: View {
     }
 }
 
-/// The Spotify-style sidebar player: the player in the left half, the library in the right.
+/// The Spotify-style sidebar player: the player in the left half, the library in the right. It lies on the
+/// cover's color and is dark, as when it has the whole window.
 struct PlayerSidebar: View {
     let player: Player
     let client: ABSClient
@@ -189,6 +190,7 @@ struct PlayerSidebar: View {
     @State private var bookmarks: BookmarksModel?
     @State private var panel: PlayerPanel?
     @Environment(\.tabBarPlacement) private var menu
+    @Environment(\.accent) private var accent
 
     var body: some View {
         Group {
@@ -227,7 +229,10 @@ struct PlayerSidebar: View {
             if let id = player.session?.libraryItemId { CoverView(bookID: id, client: client, size: 180) }
             PlayerControls(player: player, client: client, bookmarks: bookmarks, panel: $panel, compact: true)
         }
-        .background(.bar)
+        .background { CoverFade(bookID: player.session?.libraryItemId, client: client) }
+        .environment(\.colorScheme, .dark)
+        // With no color picked the buttons take the window's, and that is the one for the system's look.
+        .tint(accent)
     }
 }
 
