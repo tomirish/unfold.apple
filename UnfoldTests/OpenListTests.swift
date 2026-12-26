@@ -153,6 +153,35 @@ struct OpenListTests {
         await player.stop()
     }
 
+    /// From the player beside a page: the list came up twice, in the player and as a sheet over it.
+    @Test(arguments: [PlayerPanel.chapters, .bookmarks, .sleep]) func fromTheSideThereIsOneList(panel: PlayerPanel) async throws {
+        let (app, player, client) = try await playing()
+        let library = try #require(app.library)
+        let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-lists-\(UUID().uuidString)")!)
+        navigation.isPlayerBeside = true
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.traitOverrides.horizontalSizeClass = .regular
+        window.traitOverrides.verticalSizeClass = .regular
+        window.frame = CGRect(x: 0, y: 0, width: 940, height: 660)
+        let host = UIHostingController(rootView: MainView(library: library, player: player, client: client, tappedBook: .constant(nil), navigation: navigation)
+            .environment(app))
+        window.rootViewController = host
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await Task.sleep(for: .milliseconds(500))
+        navigation.nowPlaying = NowPlayingRequest(panel: panel)
+        #expect(try await becomes(true) { host.presentedViewController != nil })
+        let end = ContinuousClock.now + .seconds(2)
+        while ContinuousClock.now < end {
+            try #require(host.presentedViewController?.presentedViewController == nil, "a sheet over the list")
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        let size = try #require(host.presentedViewController).view.bounds.size
+        #expect(size.width > size.height, "\(size)")
+        await player.stop()
+    }
+
     /// Beside the player: its rows went on behind the bar and its button, and its margin was on one side only.
     /// Where the bar's buttons are at the right edge, on an open Duo, the list has the whole height.
     @Test func besideThePlayerTheListLiesBelowTheBar() async throws {

@@ -83,9 +83,10 @@ struct NowPlayingView: View {
                                          largestCover: width == .regular ? 800 : 360, fold: fold, listInPlace: listInPlace)
                         }
                     }
-                    // Over the tabs the player is drawn once without a size before it gets its shape.
+                    // Over the tabs the player is drawn once without a size before it gets its shape: a list
+                    // put up as a sheet then would stay, over the one in its place.
                     .onChange(of: space.size != .zero, initial: true) { _, isLaidOut in if isLaidOut { isOpening = false } }
-                    .sheet(item: Binding(get: { listInPlace == nil ? panel : nil }, set: { if !isListInPlace { panel = $0 } })) { shown in
+                    .sheet(item: Binding(get: { listInPlace == nil && space.size != .zero ? panel : nil }, set: { if !isListInPlace { panel = $0 } })) { shown in
                         NavigationStack {
                             PanelView(panel: shown, player: player, client: client, bookmarks: bookmarks) { self.panel = nil }
                                 .navigationTitle(shown.title)
