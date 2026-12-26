@@ -157,7 +157,7 @@ struct CoverPlace: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
             HStack(spacing: 4) {
-                if place?.isFinished == true { badge("checkmark", "Finished") }
+                if place?.isFinished == true { finished }
                 if saysDownloaded, library.downloadedIDs.contains(book.id) { badge("arrow.down", "Downloaded") }
             }
             if let place, !place.isFinished, place.currentTime > 0 {
@@ -172,11 +172,22 @@ struct CoverPlace: View {
         .padding(6)
     }
 
-    private func badge(_ symbol: String, _ label: String) -> some View {
-        Image(systemName: symbol)
+    /// The ring has the check's color, which reads on every accent: on a cover where the one is lost, the other shows.
+    private var finished: some View {
+        symbol("checkmark", "Finished")
+            .overlay { Circle().strokeBorder(lineWidth: 1.5) }
+            .onAccent()
+            .background(.tint, in: .circle)
+    }
+
+    private func badge(_ name: String, _ label: String) -> some View {
+        symbol(name, label).background(.regularMaterial, in: .circle)
+    }
+
+    private func symbol(_ name: String, _ label: String) -> some View {
+        Image(systemName: name)
             .font(.caption2.bold())
             .frame(width: 22, height: 22)
-            .background(.regularMaterial, in: .circle)
             .accessibilityLabel(label)
     }
 }
