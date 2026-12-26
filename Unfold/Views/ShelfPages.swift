@@ -8,6 +8,7 @@ struct LibraryStopPage: View {
     /// What it stands on.
     @Binding var path: [LibraryStop]
     let openPlayer: () -> Void
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         switch stop {
@@ -23,7 +24,7 @@ struct LibraryStopPage: View {
                 Gone(isWorking: tools.browse.isWorking)
             }
         case .list(let id):
-            if let list = tools.browse.lists?.first(where: { $0.id == id }) {
+            if let list = tools.browse.lists?.first(where: { $0.id == id }) ?? app.home?.list(id) {
                 ListPage(list: list, tools: tools, openPlayer: openPlayer)
             } else {
                 Gone(isWorking: tools.browse.isWorking)

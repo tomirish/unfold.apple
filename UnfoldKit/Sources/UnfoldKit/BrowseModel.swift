@@ -42,7 +42,7 @@ public enum ShelfOrder: String, CaseIterable, Sendable {
 
 /// A playlist of the listener's own, or a collection, which everyone with the library has.
 public struct BookList: Sendable, Equatable, Identifiable {
-    public enum Kind: String, Sendable {
+    public enum Kind: String, Codable, Sendable {
         case playlist, collection
     }
 
@@ -86,6 +86,9 @@ public final class BrowseModel {
     public private(set) var finds = LibraryFinds()
     /// The finds are still those of what was typed before.
     public private(set) var isLooking = false
+
+    /// Told the lists of a library each time they were loaded.
+    @ObservationIgnored var onLists: (([Playlist], _ libraryID: String) -> Void)?
 
     private let library: LibraryModel
     private let api: any BrowseAPI
@@ -275,6 +278,7 @@ public final class BrowseModel {
             guard id == library.current?.id else { return }
             listed = (id, playlists.filter { !$0.isUpNext }.map { (.playlist, $0) } + collections.map { (.collection, $0) })
             listsError = nil
+            onLists?(playlists + collections, id)
         } catch is CancellationError {
         } catch {
             if id == library.current?.id { listsError = error as? ABSError ?? .server(0) }

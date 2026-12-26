@@ -3,15 +3,22 @@ import Foundation
 /// A row on Home.
 public enum HomeRow: Hashable, Sendable {
     case continueListening, upNext, continueSeries, recentlyAdded, discover, listenAgain, downloaded, thisWeek
+    /// A collection or playlist the listener chose.
+    case list(BookList.ID)
 
-    /// Every row there is, in the order Home has them at first.
+    /// Every row there is but the lists, in the order Home has them at first.
     static let all: [HomeRow] = [.continueListening, .upNext, .continueSeries, .recentlyAdded, .discover, .listenAgain, .downloaded, .thisWeek]
     var isOnAtFirst: Bool { ![.listenAgain, .downloaded, .thisWeek].contains(self) }
 
     /// What it is kept under.
-    var key: String { "\(self)" }
+    var key: String { if case .list(let id) = self { Self.listKey + id } else { "\(self)" } }
+    private static let listKey = "list "
 
     init?(key: String) {
+        if key.hasPrefix(Self.listKey) {
+            self = .list(String(key.dropFirst(Self.listKey.count)))
+            return
+        }
         guard let row = Self.all.first(where: { $0.key == key }) else { return nil }
         self = row
     }
@@ -44,6 +51,17 @@ public struct HomeLayout: Equatable, Sendable {
     public subscript(row: HomeRow) -> Bool {
         get { row == .continueListening || !off.contains(row) }
         set { if newValue { off.remove(row) } else if row != .continueListening { off.insert(row) } }
+    }
+
+    /// A list just chosen comes after the last row that is on.
+    mutating func add(_ row: HomeRow) {
+        guard !rows.contains(row) else { return }
+        rows.insert(row, at: (rows.lastIndex { self[$0] } ?? 0) + 1)
+    }
+
+    mutating func remove(_ row: HomeRow) {
+        rows.removeAll { $0 == row }
+        off.remove(row)
     }
 
     /// Moves rows as a list's drag to reorder gives them.

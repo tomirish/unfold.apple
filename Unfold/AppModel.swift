@@ -139,6 +139,7 @@ final class AppModel {
         if let client { await downloads.resume(with: client, includingFailed: false) }
         await library?.catchUp()
         await keepUp()
+        await home?.refreshLists()
         if home?.layout[.thisWeek] == true { await stats?.open() }
     }
 
@@ -263,6 +264,7 @@ final class AppModel {
         library.onLoad = { [weak self, weak browse] in
             Task { await self?.keepUp() }
             Task { await browse?.load() }
+            Task { await self?.home?.refreshLists() }
         }
         player.onSent = { [weak self, weak library] in
             if library?.error != nil { Task { await self?.serverMayBeBack() } }
@@ -277,7 +279,7 @@ final class AppModel {
         self.ahead = ahead
         self.browse = browse
         #if os(iOS)
-        home = HomeModel(library: library, browse: browse, upNext: upNext)
+        home = HomeModel(client: client, library: library, browse: browse, upNext: upNext, store: downloadStore)
         #endif
         self.stats = StatsModel(api: client)
         let photo = ProfilePhoto(account: saved.account, store: downloadStore)

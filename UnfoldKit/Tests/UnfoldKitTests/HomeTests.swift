@@ -127,6 +127,24 @@ struct HomeShelvesTests {
     }
 }
 
+/// A server with one collection and one playlist, which counts what it is asked.
+private final class FakeLists: HomeAPI, @unchecked Sendable {
+    private let lock = NSLock()
+    private var log: [String] = []
+    private var answer: Result<[String], ABSError> = .success(["s3", "elsewhere", "n1"])
+    var calls: [String] { lock.withLock { log } }
+    func say(_ new: Result<[String], ABSError>) { lock.withLock { answer = new } }
+
+    private func give(_ id: String, _ call: String) throws -> Playlist {
+        try lock.withLock {
+            log.append(call)
+            return Playlist(id: id, name: "New Name", description: nil, createdAt: 0, bookIDs: try answer.get(), books: [])
+        }
+    }
+    func collection(_ id: String) async throws -> Playlist { try give(id, "collection \(id)") }
+    func playlist(_ id: String) async throws -> Playlist { try give(id, "playlist \(id)") }
+}
+
 /// The rows follow the library.
 @MainActor
 struct HomeModelTests {
@@ -137,6 +155,13 @@ struct HomeModelTests {
         let upNext: UpNextModel
         let home: HomeModel
         let defaults: UserDefaults
+        let lists: FakeLists
+        let store: DownloadStore
+        let clock: TestClock
+
+        @MainActor func again() -> HomeModel {
+            HomeModel(api: lists, library: library, browse: browse, upNext: upNext, store: store, defaults: defaults, now: { [clock] in clock.date })
+        }
     }
 
     private func open() async -> Home {
@@ -147,10 +172,12 @@ struct HomeModelTests {
         let library = LibraryModel(api: shelves, defaults: defaults), browse = BrowseModel(library: library, api: FakeBrowseAPI(), defaults: defaults)
         let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "unfold-tests-\(UUID().uuidString)"))
         let upNext = UpNextModel(api: shelves, library: library, store: store, defaults: defaults)
-        let home = HomeModel(library: library, browse: browse, upNext: upNext, defaults: defaults)
+        let lists = FakeLists(), clock = TestClock()
+        store.claim(for: "u1")
+        let home = HomeModel(api: lists, library: library, browse: browse, upNext: upNext, store: store, defaults: defaults, now: { clock.date })
         await library.load()
         await home.settled()
-        return Home(shelves: shelves, library: library, browse: browse, upNext: upNext, home: home, defaults: defaults)
+        return Home(shelves: shelves, library: library, browse: browse, upNext: upNext, home: home, defaults: defaults, lists: lists, store: store, clock: clock)
     }
 
     private func place(_ id: String, _ time: Double, finished: Bool = false, at: Double = 1) -> MediaProgress {
@@ -197,8 +224,111 @@ struct HomeModelTests {
         let all = await open()
         all.home.layout[.listenAgain] = true
         all.home.layout.move(from: [5], to: 0)
-        let again = HomeModel(library: all.library, browse: all.browse, upNext: all.upNext, defaults: all.defaults)
+        let again = all.again()
         #expect(again.layout == all.home.layout && again.rows.first == .listenAgain)
+    }
+
+    private let classics = BookList(kind: .collection, id: "c1", name: "Classics", books: [book("n2"), book("s1")])
+    private let row = HomeRow.list("c1")
+
+    /// Another hour of the listener's, as when Unfold comes to the front again.
+    private func ask(_ all: Home, after time: TimeInterval) async {
+        all.clock.advance(time)
+        await all.home.refreshLists()
+        await all.home.settled()
+    }
+
+    @Test func aChosenListIsARowWithNoRequest() async {
+        let all = await open()
+        all.home.choose(classics)
+        await all.home.settled()
+        // After the last row that is on.
+        #expect(all.home.rows.last == row && all.home.layout.rows.last == .thisWeek)
+        #expect(all.home.list("c1")?.books.map(\.id) == ["n2", "s1"])
+        #expect(all.lists.calls.isEmpty)
+        all.home.choose(classics)
+        #expect(all.home.lists.isEmpty && all.home.layout == HomeLayout())
+    }
+
+    @Test func aListIsAskedForOnceAnHourAndOnlyWhenOn() async {
+        let all = await open()
+        await ask(all, after: 9000)
+        all.home.choose(classics)
+        await ask(all, after: 3000)
+        #expect(all.lists.calls.isEmpty)
+        await ask(all, after: 700)
+        await ask(all, after: 60)
+        #expect(all.lists.calls == ["collection c1"])
+        #expect(all.home.list("c1")?.name == "New Name" && all.home.list("c1")?.books.map(\.id) == ["s3", "n1"])
+        all.home.layout[row] = false
+        await ask(all, after: 9000)
+        #expect(all.lists.calls.count == 1)
+        // A failure counts too, and the kept list stays.
+        all.lists.say(.failure(.offline))
+        all.home.layout[row] = true
+        // Switched on, it is asked for by itself.
+        for _ in 0..<500 where all.lists.calls.count < 2 { try? await Task.sleep(for: .milliseconds(10)) }
+        await ask(all, after: 60)
+        #expect(all.lists.calls.count == 2 && all.home.list("c1")?.books.count == 2)
+    }
+
+    @Test func aPlaylistIsAskedForAsOne() async {
+        let all = await open()
+        all.home.choose(BookList(kind: .playlist, id: "p1", name: "Mine", books: []))
+        await ask(all, after: 4000)
+        #expect(all.lists.calls == ["playlist p1"])
+    }
+
+    @Test func aDeletedListLeavesHomeAndStaysAmongTheRows() async {
+        let all = await open()
+        all.home.choose(classics)
+        all.lists.say(.failure(.server(404)))
+        await ask(all, after: 4000)
+        #expect(all.home.list("c1") == nil && all.home.lists.first?.isGone == true && all.home.layout.rows.contains(row))
+        // The server was put back from a backup.
+        all.lists.say(.success(["n1"]))
+        await ask(all, after: 4000)
+        #expect(all.home.list("c1")?.books.map(\.id) == ["n1"])
+    }
+
+    @Test func aListIsKeptOnTheDeviceForItsListener() async {
+        let all = await open()
+        all.home.choose(classics)
+        let again = all.again()
+        await again.settled()
+        #expect(again.rows.last == row && again.list("c1")?.books.count == 2)
+        all.store.claim(for: "u2")
+        let other = all.again()
+        #expect(other.lists.isEmpty && !other.layout.rows.contains(row))
+    }
+
+    @Test func theLibrarysOwnListsAreTakenOver() async {
+        let all = await open()
+        all.home.choose(classics)
+        all.home.choose(BookList(kind: .playlist, id: "old", name: "Old", books: []))
+        await all.home.settled()
+        all.clock.advance(4000)
+        await all.browse.loadLists()
+        #expect(all.home.lists.map(\.isGone) == [false, true])
+        #expect(all.home.lists.first?.bookIDs == ["2"])
+        await ask(all, after: 60)
+        #expect(all.lists.calls.isEmpty)
+    }
+
+    @Test func aListOfAnotherLibraryWaitsForIt() async {
+        let all = await open()
+        all.home.choose(classics)
+        await all.library.choose(Library(id: "b", name: "b", mediaType: "book"))
+        await ask(all, after: 4000)
+        #expect(all.home.list("c1") == nil && all.home.lists.first?.isGone == false && all.lists.calls.isEmpty)
+    }
+
+    @Test func resetTakesTheListsOffToo() async {
+        let all = await open()
+        all.home.choose(classics)
+        all.home.layout[.discover] = false
+        all.home.reset()
+        #expect(all.home.layout == HomeLayout() && all.home.lists.isEmpty && all.again().lists.isEmpty)
     }
 
     @Test func anotherLibraryNeverShowsTheRowsOfTheFirst() async {

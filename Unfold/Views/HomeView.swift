@@ -58,7 +58,9 @@ struct HomeView: View {
             .task(id: app.home?.layout[.thisWeek]) {
                 if app.home?.layout[.thisWeek] == true { await app.stats?.open() }
             }
-            .sheet(isPresented: $isCustomizing) { if let home = app.home { CustomizeHome(home: home) } }
+            .sheet(isPresented: $isCustomizing) {
+                if let home = app.home, let browse = app.browse { CustomizeHome(home: home, library: library, browse: browse, client: client) }
+            }
             .sheet(isPresented: $showsUpNext) {
                 NavigationStack {
                     PanelView(panel: .upNext, player: player, client: client, bookmarks: nil) { showsUpNext = false }
@@ -77,7 +79,16 @@ struct HomeView: View {
         if row == .thisWeek {
             if let seconds = week { ThisWeekCard(seconds: seconds) { openStats() } }
         } else {
-            shelf(row, books(in: row, of: home), size: row == .continueListening ? large : small, all: row == .upNext ? { showsUpNext = true } : nil)
+            shelf(row, books(in: row, of: home), size: row == .continueListening ? large : small, all: all(of: row))
+        }
+    }
+
+    /// Opens everything there is of a row.
+    private func all(of row: HomeRow) -> (() -> Void)? {
+        switch row {
+        case .upNext: { showsUpNext = true }
+        case .list(let id): { path.append(.list(id)) }
+        default: nil
         }
     }
 
@@ -92,6 +103,7 @@ struct HomeView: View {
         // While there are no books the page says why, and nothing lies under that.
         case .downloaded: library.books.isEmpty ? [] : app.downloads.downloaded.prefix(Self.most).map(\.summary)
         case .thisWeek: []
+        case .list(let id): home.list(id).map { Array($0.books.prefix(Self.most)) } ?? []
         }
     }
 
@@ -118,20 +130,21 @@ struct HomeView: View {
     /// With nothing in it the row stays away.
     @ViewBuilder private func shelf(_ row: HomeRow, _ books: [BookSummary], size: CGFloat, all: (() -> Void)? = nil) -> some View {
         if !books.isEmpty {
+            let title = row.title(in: app.home)
             VStack(alignment: .leading, spacing: 4) {
                 Group {
                     if let all {
                         Button(action: all) {
                             HStack(spacing: 6) {
-                                Text(row.title).font(.title2.bold())
+                                Text(title).font(.title2.bold())
                                 Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary)
                             }
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(row.title)
+                        .accessibilityLabel(title)
                         .accessibilityHint("Shows the whole list")
                     } else {
-                        Text(row.title).font(.title2.bold())
+                        Text(title).font(.title2.bold())
                     }
                 }
                 .padding(.horizontal)
