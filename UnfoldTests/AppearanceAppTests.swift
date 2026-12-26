@@ -97,6 +97,21 @@ struct AppearanceAppTests {
         }
     }
 
+    @Test(arguments: [UIUserInterfaceStyle.dark, .light]) func aFinishedCoversCheckIsOnThePick(style: UIUserInterfaceStyle) async throws {
+        settings.color = .green
+        let library = LibraryModel(api: PreviewData.client())
+        await library.load()
+        let book = try #require(library.books.first { library.progress[$0.id]?.isFinished == true })
+        let window = try await window(CoverPlace(book: book, library: library).frame(width: 120).accent(settings.picked), height: 600)
+        defer { window.isHidden = true }
+        window.overrideUserInterfaceStyle = style
+        try await Task.sleep(for: .milliseconds(700))
+        // Above the check, inside the ring.
+        let page = window.safeAreaLayoutGuide.layoutFrame, seen = try seen(window, at: CGPoint(x: page.midX + 43, y: page.midY - 7.5))
+        let expected = try #require(style == .dark ? settings.shades.dark : settings.shades.light)
+        #expect(isNear(seen, expected), "\(seen.hex) for \(expected.hex)")
+    }
+
     @Test func signingOutLeavesIt() async {
         let app = await model()
         settings.pick(RGB(0x336699))
