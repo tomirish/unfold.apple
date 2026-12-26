@@ -121,6 +121,7 @@ private struct HomeRowSwitch: View {
     let row: HomeRow
     let library: Library?
     @Binding var isOn: Bool
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         if row == .continueListening {
@@ -130,14 +131,19 @@ private struct HomeRowSwitch: View {
         }
     }
 
-    private var label: some View {
-        Label {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(row.title(in: home))
-                Text(row.explanation(in: home, library: library)).font(.footnote).foregroundStyle(.secondary)
-            }
-        } icon: {
-            Image(systemName: row.symbol).foregroundStyle(.tint)
+    /// The largest text needs the symbol's room.
+    @ViewBuilder private var label: some View {
+        if type.isAccessibilitySize {
+            name
+        } else {
+            Label { name } icon: { Image(systemName: row.symbol).foregroundStyle(.tint) }
+        }
+    }
+
+    private var name: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(row.title(in: home))
+            Text(row.explanation(in: home, library: library)).font(.footnote).foregroundStyle(.secondary)
         }
         .accessibilityElement(children: .combine)
     }

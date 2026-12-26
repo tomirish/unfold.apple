@@ -243,6 +243,7 @@ struct BookCard<Detail: View>: View {
     let open: () -> Void
     let play: (() -> Void)?
     @ViewBuilder let detail: () -> Detail
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -258,8 +259,8 @@ struct BookCard<Detail: View>: View {
             .bookMenu(book.id)
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(book.title).font(.subheadline.weight(.semibold)).lineLimit(2)
-                    detail().font(.footnote).foregroundStyle(.secondary).lineLimit(1)
+                    Text(book.title).font(.subheadline.weight(.semibold)).lineLimit(type.isAccessibilitySize ? 4 : 2)
+                    detail().font(.footnote).foregroundStyle(.secondary).lineLimit(type.isAccessibilitySize ? 3 : 1)
                 }
                 .accessibilityElement(children: .combine)
                 if let play {
