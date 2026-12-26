@@ -9,8 +9,8 @@ import UnfoldKit
 /// instead, and the buttons stay in reach. A phone on its side has the cover beside the controls too.
 /// Turning, folding or unfolding keeps the open panel: a pane becomes a sheet and back. The pane is there
 /// again when the player is opened the next time (`KeptList`). The background
-/// takes the cover's colour, so everything on it is drawn as in dark mode; the sheets lie on the
-/// system's own background and keep the system's look. A book heard to its end offers Listen Again.
+/// takes the cover's colour, so everything on it is drawn as in dark mode, and so is what opens from it:
+/// lists, menus and questions. A book heard to its end offers Listen Again.
 struct NowPlayingView: View {
     let player: Player
     let client: ABSClient
@@ -21,7 +21,6 @@ struct NowPlayingView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.downloadStore) private var store
     @Environment(\.displayScale) private var scale
-    @Environment(\.colorScheme) private var systemLook
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accent) private var accent
     @Environment(AppModel.self) private var app
@@ -96,10 +95,9 @@ struct NowPlayingView: View {
                                 .barStays()
                         }
                         .presentationDetents([.medium, .large])
-                        // Not the system's glass: it takes the player's colours, and in light
-                        // mode the titles can't be read on them.
+                        // Not the system's glass: it takes the player's colours.
                         .presentationBackground(Color(.systemGroupedBackground))
-                        .environment(\.colorScheme, systemLook)
+                        .preferredColorScheme(.dark)
                     }
                 }
             }
@@ -152,6 +150,8 @@ struct NowPlayingView: View {
             // The bar would come up for a large title at times, and then it leaves out what is in its middle: the notice.
             .navigationBarTitleDisplayMode(.inline)
         }
+        // Reaches the questions and menus too, which are the system's.
+        .preferredColorScheme(.dark)
     }
 
     /// The open panel, if it takes the cover's place and is no sheet.
