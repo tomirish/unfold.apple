@@ -124,8 +124,13 @@ struct HomePageTests {
         let shown = try await show()
         defer { shown.close() }
         shown.window.rootViewController = UIHostingController(rootView: CustomizeHome(home: shown.home, library: try #require(shown.app.library),
-                                                                                      browse: try #require(shown.app.browse), client: try #require(shown.app.client)))
-        try await expect(shown.window, says: ["Customize Home", "Continue Listening", "Always shown", "Up Next", "Continue Series"])
+                                                                                      browse: try #require(shown.app.browse), client: try #require(shown.app.client)) {
+            $0 == .continueSeries || $0 == .listenAgain
+        })
+        try await expect(shown.window, says: ["Customize Home", "Continue Listening", "Always shown", "Up Next", "Continue Series", "Nothing to show right now"])
+        // Not of a row that is off.
+        shown.home.layout[.continueSeries] = false
+        try await expect(shown.window, says: ["Continue Series"], not: ["Nothing to show right now"])
         // The switches of a list with handles can still be used.
         func switches(in view: UIView) -> [UISwitch] { view.subviews.flatMap { (($0 as? UISwitch).map { [$0] } ?? []) + switches(in: $0) } }
         let first = try #require(switches(in: shown.window).min { $0.convert(CGPoint.zero, to: nil).y < $1.convert(CGPoint.zero, to: nil).y })

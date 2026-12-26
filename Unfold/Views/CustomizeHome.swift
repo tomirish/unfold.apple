@@ -62,6 +62,8 @@ struct CustomizeHome: View {
     let library: LibraryModel
     let browse: BrowseModel
     let client: ABSClient
+    /// Whether a row has nothing to show now, and is not on Home for that.
+    let isEmpty: (HomeRow) -> Bool
     @Environment(\.dismiss) private var dismiss
     @State private var asksToReset = false
     @State private var showsLists = false
@@ -70,7 +72,9 @@ struct CustomizeHome: View {
         NavigationStack {
             List {
                 Section {
-                    ForEach(home.layout.rows, id: \.self) { HomeRowSwitch(home: home, row: $0, library: library.current, isOn: $home.layout[$0]) }
+                    ForEach(home.layout.rows, id: \.self) { row in
+                        HomeRowSwitch(home: home, row: row, library: library.current, isEmpty: !library.books.isEmpty && isEmpty(row), isOn: $home.layout[row])
+                    }
                         .onMove { home.layout.move(from: $0, to: $1) }
                 } footer: {
                     Text("A row with nothing in it stays away.")
@@ -117,6 +121,7 @@ private struct HomeRowSwitch: View {
     let home: HomeModel
     let row: HomeRow
     let library: Library?
+    let isEmpty: Bool
     @Binding var isOn: Bool
     @Environment(\.dynamicTypeSize) private var type
 
@@ -141,6 +146,7 @@ private struct HomeRowSwitch: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(row.title(in: home))
             Text(row.explanation(in: home, library: library)).font(.footnote).foregroundStyle(.secondary)
+            if isOn, isEmpty { Text("Nothing to show right now").font(.footnote).foregroundStyle(.tint) }
         }
         .accessibilityElement(children: .combine)
     }
