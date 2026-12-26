@@ -54,8 +54,10 @@ struct ListeningRecord: Codable, Sendable, Equatable, Identifiable {
         guard let base else { return !server.isFinished }
         // A finished book being played again, when its place could not be read as it opened.
         if server.isFinished, base.updatedAt == 0, base.time == 0 { return false }
-        // The very number this device sent last may be another one's by now: the time tells.
-        if let sent = base.sent, abs(server.currentTime - sent.place) <= 0.01, !sent.isWhat(server) { return true }
+        // The very number this device sent last may be another one's by now: the time tells. Unless the book was
+        // taken off Continue Listening since: that gives the row a new time, and no other place.
+        let isOnlyHidden = server.hideFromContinueListening == true && !server.isFinished
+        if let sent = base.sent, abs(server.currentTime - sent.place) <= 0.01, !sent.isWhat(server), !isOnlyHidden { return true }
         // The server gives back the very place it was sent, so any other place is another device's.
         return server.lastUpdate != base.updatedAt && abs(server.currentTime - base.time) > 0.01
     }
@@ -83,6 +85,8 @@ struct KnownPlace: Codable, Sendable, Equatable {
     var isFinished: Bool
     /// Set for a place this device sent, and the server took.
     var sent: SentPlace?
+    /// The server has the book off Continue Listening.
+    var isHidden: Bool?
 
     /// Where to start: here, or at the beginning when the book was finished or all but finished.
     func start(in duration: Double) -> Double { isAtEnd(of: duration) ? 0 : time }
@@ -260,7 +264,8 @@ struct ListeningStore: Sendable {
 
 extension KnownPlace {
     init(_ progress: MediaProgress) {
-        self.init(time: progress.currentTime, updatedAt: progress.lastUpdate ?? 0, isFinished: progress.isFinished)
+        self.init(time: progress.currentTime, updatedAt: progress.lastUpdate ?? 0, isFinished: progress.isFinished,
+                  isHidden: progress.hideFromContinueListening)
     }
 }
 
@@ -297,6 +302,7 @@ extension DownloadStore {
 
 extension MediaProgress {
     init(_ place: KnownPlace) {
-        self.init(libraryItemId: nil, currentTime: place.time, duration: nil, isFinished: place.isFinished, lastUpdate: place.updatedAt)
+        self.init(libraryItemId: nil, currentTime: place.time, duration: nil, isFinished: place.isFinished, lastUpdate: place.updatedAt,
+                  isHidden: place.isHidden)
     }
 }
