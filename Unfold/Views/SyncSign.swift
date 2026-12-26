@@ -32,15 +32,14 @@ struct SyncSign: View {
 }
 
 /// A button on top of Home, a shape of its own. A folded Duo would put a round one at its side, and one with
-/// words at the bottom. The last one is pinned: a bar shows one pinned item and drops any other.
+/// words at the bottom.
 struct HomeBarItem<Content: View>: ToolbarContent {
-    var isLast = false
     @ViewBuilder let content: Content
 
     var body: some ToolbarContent {
         #if compiler(>=6.4)
         if #available(iOS 27.1, *) {
-            ToolbarItem(placement: isLast ? .topBarPinnedTrailing : .topBarTrailing) { content }.axisBehavior(.horizontalOnly)
+            ToolbarItem(placement: .topBarTrailing) { content }.axisBehavior(.horizontalOnly)
         } else {
             ToolbarItem(placement: .topBarTrailing) { content }
         }

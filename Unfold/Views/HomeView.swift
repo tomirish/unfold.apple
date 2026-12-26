@@ -60,7 +60,7 @@ struct HomeView: View {
             .toolbar {
                 HomeBarItem { SyncSign(library: library, client: client, hasWords: !type.isAccessibilitySize) }
                 ToolbarSpacer(.fixed, placement: .topBarTrailing)
-                HomeBarItem(isLast: true) { Button("Customize Home", systemImage: "slider.horizontal.3") { isCustomizing = true } }
+                HomeBarItem { Button("Customize Home", systemImage: "slider.horizontal.3") { isCustomizing = true } }
             }
             .navigationDestination(for: LibraryStop.self) { stop in
                 if let browse = app.browse {
