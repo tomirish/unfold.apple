@@ -83,7 +83,8 @@ struct VoiceBoostTests {
         let apart = try boosted([left, right], format(channels: 2))
         #expect(zip(apart[0], apart[1]).allSatisfy { abs($0 / 2 - $1) < 1e-4 })
         let together = try boosted([zip(left, right).flatMap { [$0, $1] }], format(channels: 2, sideBySide: true))[0]
-        #expect(stride(from: 0, to: together.count, by: 2).allSatisfy { together[$0] == apart[0][$0 / 2] && together[$0 + 1] == apart[1][$0 / 2] })
+        let woven: [Float] = zip(apart[0], apart[1]).flatMap { [$0, $1] }
+        #expect(together == woven)
     }
 
     @Test func theSizeOfThePiecesChangesNothing() throws {

@@ -24,7 +24,13 @@ struct StatsRangeTests {
 
     /// Three years up to this day, whole minutes, with days off and no two weeks alike.
     private func history(upTo key: String) -> [String: Double] {
-        Dictionary(uniqueKeysWithValues: (0..<1000).filter { $0 * 7 % 5 != 3 }.map { (day(key).adding(-$0).key, Double(60 * ($0 * 37 % 113 + 1))) })
+        // Step by step: in one expression it is too much for the compiler on GitHub's runners.
+        var days: [String: Double] = [:]
+        for ago in 0..<1000 where ago * 7 % 5 != 3 {
+            let minutes = ago * 37 % 113 + 1
+            days[day(key).adding(-ago).key] = Double(60 * minutes)
+        }
+        return days
     }
 
     // MARK: The numbers add up

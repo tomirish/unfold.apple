@@ -1,7 +1,7 @@
 #!/bin/bash
 # Runs the tests that the changes since the last commit that passed need, and says which it leaves out and why.
 # The upload wants this to pass (scripts/testflight.sh). Which tests a file needs is in scripts/tests_for.txt;
-# scripts/test_all.sh runs every test, and GitHub does at night (test.yml).
+# scripts/test_all.sh runs every test.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 if [[ -n "$(git status --porcelain)" ]]; then
