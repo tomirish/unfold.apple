@@ -30,7 +30,7 @@ CarPlay Audio on.
 - `scripts/test_changed.sh`: what an upload runs: the tests that the changes since the last commit that passed need
   (`~/.local/share/unfold/tested-commit`). `scripts/tests_for.txt` says which test files a source file needs. A new
   file gets a row there (`BuildScriptTests`), and `all` when many pages share it. `scripts/pick_tests.py pick BASE`
-  only shows what would run. GitHub runs every test at night.
+  only shows what would run. `scripts/test_all.sh` runs every test.
 - `scripts/testflight.sh`: the TestFlight upload, from main's newest commit only. Needs
   `ASC_KEY_ITEM` in `scripts/local.env`.
 - `scripts/check_profiles.sh`: whether the App Store profiles for the app and its widgets are on this
@@ -97,7 +97,7 @@ CarPlay Audio on.
 
 - **GitHub app CI.** The standard says a family app's test gate is `scripts/testflight.sh` on the
   Mac with no GitHub app CI. Unfold is public, so GitHub's Mac runners cost nothing: `test.yml`
-  runs on every PR, at night when main has changed, and by hand (`gh workflow run test.yml`), not on a push to
+  runs on every PR and by hand (`gh workflow run test.yml`), not on a push to
   main: GitHub is short of Macs, and the tests on the Mac decide (2026-12-23). `secrets.yml` runs gitleaks on every push to main and every PR. `scripts/testflight.sh`
   uploads nothing that has not passed the tests its changes need (`scripts/test_changed.sh`).
 - **Minimum iOS 26.0, not 27.1, for now.** GitHub's newest runner image has Xcode 26.6 (2026-12).
