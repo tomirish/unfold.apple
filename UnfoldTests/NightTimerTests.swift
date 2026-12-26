@@ -26,8 +26,9 @@ struct NightTimerTests {
         view.subviews.flatMap { (($0 as? T).map { [$0] } ?? []) + subviews(type, in: $0) }
     }
 
-    /// A book that plays at night, whatever the time of day: From and Until are the same.
-    private func playing(minutes: Int = 30) async -> (Player, ABSClient) {
+    /// A book that plays at night, whatever the time of day: From and Until are the same. `ago` is how many
+    /// seconds it has been playing.
+    private func playing(minutes: Int = 30, ago: Double = 0) async -> (Player, ABSClient) {
         settings.isNightOn = true
         settings.night = NightHours(from: 1320, until: 1320)
         settings.nightMinutes = minutes
@@ -35,7 +36,8 @@ struct NightTimerTests {
         let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)"))
         let client = ABSClient(server: person().server, keeper: TokenKeeper(store: InMemorySecretStore(person()), transport: net), transport: net)
         let player = Player(api: OfflinePlayback(remote: client, local: client, store: store), engine: SilentEngine(),
-                            device: DeviceInfo(deviceId: "test", clientVersion: "0", model: "iPhone"), sleepSettings: settings)
+                            device: DeviceInfo(deviceId: "test", clientVersion: "0", model: "iPhone"), sleepSettings: settings,
+                            now: { Date(timeIntervalSinceNow: -ago) })
         await player.play("b1")
         return (player, client)
     }
@@ -184,8 +186,7 @@ struct NightTimerTests {
 
     /// Started from the Lock Screen a while ago, it is no news.
     @Test func openedLaterThePlayerSaysNothing() async throws {
-        let (player, client) = await playing()
-        try await Task.sleep(for: .seconds(8))
+        let (player, client) = await playing(ago: 8)
         let window = try await show(nowPlaying(player, client))
         defer { window.isHidden = true }
         try await expect(window, says: ["Three Parts"], not: ["Turn Off"])

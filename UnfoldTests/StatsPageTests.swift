@@ -43,24 +43,33 @@ struct StatsPageTests {
         }
     }
 
-    /// Keeps a movement at its start until it is let go: no test has to be quick enough to see one.
+    /// Keeps a movement at its start until it is let go: no test has to be quick enough to see one. Or skips it,
+    /// for a test of the page as it is after that.
     @MainActor private final class Hold {
-        private var isOn = false
+        private(set) var isOn = false
+        private var isSkipped = false
         func on() { isOn = true }
         func letGo() { isOn = false }
+        func skip() { isSkipped = true }
         /// Starts in the far future while held, and so has not begun at any moment there is.
         func now() -> Date { isOn ? .distantFuture : Date() }
         func wait(_ seconds: TimeInterval) async throws {
+            if isSkipped { return }
             guard isOn else { return try await Task.sleep(for: .seconds(seconds)) }
             while isOn { try await Task.sleep(for: .milliseconds(10)) }
         }
+    }
+
+    /// Knows whether its book and bars have come to rest: they stand still for a moment before they move too.
+    private final class PageWindow: UIWindow {
+        var opening: BookOpening?, turn: SoundWaveTurn?
     }
 
     private let book = Hold(), wave = Hold()
 
     private let defaults = UserDefaults(suiteName: "unfold-stats-page-\(UUID().uuidString)")!
 
-    private func open(_ server: ListeningServer, width: CGFloat, height: CGFloat = 3800, range: StatsRange = .year) async throws -> UIWindow {
+    private func open(_ server: ListeningServer, width: CGFloat, height: CGFloat = 3800, range: StatsRange = .year) async throws -> PageWindow {
         let folder = FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)")
         let app = AppModel(store: InMemorySecretStore(person()), transport: server, downloadStore: DownloadStore(root: folder)) { SilentEngine() }
         CoverStore.shared.empty()
@@ -69,11 +78,12 @@ struct StatsPageTests {
         let model = StatsModel(api: client, defaults: defaults)
         model.pick(range)
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
+        let window = PageWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: width, height: height)
         window.overrideUserInterfaceStyle = .light
-        let host = UIHostingController(rootView: StatsView(client: client, library: library, model: model, opening: BookOpening(now: book.now, wait: book.wait),
-                                                              turn: SoundWaveTurn(now: wave.now, wait: wave.wait)).environment(app))
+        let opening = BookOpening(now: book.now, wait: book.wait), turn = SoundWaveTurn(now: wave.now, wait: wave.wait)
+        (window.opening, window.turn) = (opening, turn)
+        let host = UIHostingController(rootView: StatsView(client: client, library: library, model: model, opening: opening, turn: turn).environment(app))
         host.traitOverrides.preferredContentSizeCategory = .large
         window.rootViewController = host
         window.isHidden = false
@@ -98,20 +108,23 @@ struct StatsPageTests {
     }
 
     /// The page's picture once the book lies open and nothing on it moves.
-    private func settled(_ window: UIWindow) async throws -> UIImage {
-        var last: Data?, same = 0
+    private func settled(_ window: PageWindow) async throws -> UIImage {
+        var last = picture(window), bytes = try pixels(last).bytes, same = 0
         let isStill = try await wait {
-            let now = picture(window), data = now.pngData()
-            same = try data == last && longestGap(now) != nil ? same + 1 : 0
-            last = data
+            let isAtRest = book.isOn || window.opening?.isOpen == true && (wave.isOn || window.turn?.isStill == true)
+            let now = picture(window), new = try pixels(now).bytes
+            same = try isAtRest && new.count == bytes.count && isSame(new, bytes, count: new.count) && longestGap(now) != nil ? same + 1 : 0
+            (last, bytes) = (now, new)
             return same == 4
         }
         try #require(isStill, "the page never stood still")
-        return picture(window)
+        return last
     }
 
     /// The page's picture, and the finished books' covers it asked for.
     private func page(days: Int, books: Int, width: CGFloat, range: StatsRange = .year) async throws -> (picture: UIImage, covers: Int) {
+        book.skip()
+        wave.skip()
         let server = ListeningServer(days: days, books: books)
         let window = try await open(server, width: width, range: range)
         defer { window.isHidden = true }
@@ -131,12 +144,17 @@ struct StatsPageTests {
         control.sendActions(for: .valueChanged)
     }
 
-    /// Four bytes for each pixel: red, green, blue and alpha.
+    /// Compared as memory: a debug build takes a second to go through a page point by point.
+    private func isSame(_ one: [UInt8], from: Int = 0, _ other: [UInt8], from start: Int = 0, count: Int) -> Bool {
+        one.withUnsafeBytes { one in other.withUnsafeBytes { memcmp(one.baseAddress! + from, $0.baseAddress! + start, count) == 0 } }
+    }
+
+    /// Four bytes for each pixel: red, green, blue and one that is always the same.
     private func pixels(_ picture: UIImage) throws -> (bytes: [UInt8], width: Int, height: Int) {
         let image = try #require(picture.cgImage), width = image.width, height = image.height
         var bytes = [UInt8](repeating: 0, count: width * height * 4)
         let context = try #require(CGContext(data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
         context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return (bytes, width, height)
     }
@@ -151,9 +169,9 @@ struct StatsPageTests {
     /// points. Nil while there is no page yet. The calendar of a month may go on below what stands beside it.
     private func longestGap(_ picture: UIImage, butTheEnd: Bool = false) throws -> Int? {
         let (pixels, width, height) = try self.pixels(picture)
-        func isPage(_ x: Int, _ y: Int) -> Bool { (0..<3).allSatisfy { pixels[(y * width + x) * 4 + $0] == pixels[$0] } }
+        let empty = Array(repeating: pixels.prefix(4), count: width).flatMap(\.self)
         let halves = [40..<(width / 2 - 40), (width / 2 + 40)..<(width - 40)].map { half in
-            (0..<height).map { y in half.contains { !isPage($0, y) } }
+            (0..<height).map { y in !isSame(pixels, from: (y * width + half.lowerBound) * 4, empty, count: half.count * 4) }
         }
         let rows = (0..<height).filter { halves[0][$0] || halves[1][$0] }
         guard let top = rows.first, let bottom = rows.last, bottom - top > 300 else { return nil }
@@ -249,6 +267,8 @@ struct StatsPageTests {
 
     /// Turned, folded and opened with the page on screen, it looks as if it had been opened that way.
     @Test(arguments: StatsRange.allCases) func thePageFollowsItsWindowsWidth(range: StatsRange) async throws {
+        book.skip()
+        wave.skip()
         let turned = try await open(ListeningServer(days: 340, books: 7), width: 900, range: range)
         defer { turned.isHidden = true }
         _ = try await settled(turned)
@@ -258,7 +278,9 @@ struct StatsPageTests {
             defer { fresh.isHidden = true }
             let new = try pixels(try await settled(fresh)), old = try pixels(try await settled(turned))
             try #require(new.bytes.count == old.bytes.count)
-            let other = zip(new.bytes, old.bytes).count { abs(Int($0) - Int($1)) > 24 }
+            let line = new.width * 4
+            let other = (0..<new.height).map { $0 * line }.filter { !isSame(new.bytes, from: $0, old.bytes, from: $0, count: line) }
+                .reduce(0) { sum, y in sum + zip(new.bytes[y..<(y + line)], old.bytes[y..<(y + line)]).count { abs(Int($0) - Int($1)) > 24 } }
             #expect(other < new.bytes.count / 1000, "\(range) at \(width): \(other)")
         }
     }
