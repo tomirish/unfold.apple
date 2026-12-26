@@ -1,12 +1,21 @@
 #!/bin/bash
 # run_tests.sh APP PACKAGE: these suites of the app and of the package side by side, each a list or "all".
 # For test_all.sh and test_changed.sh. SIMULATORS is how many the app's tests are split over.
-set -uo pipefail
+# -m gives each background job its own process group, so that ending this ends them too. Only the tests that
+# swift test had started go on to their end, in minutes.
+set -muo pipefail
 cd "$(dirname "$0")/.." || exit 1
 app="$1" package="$2"
 logs=$(mktemp -d)
-# shellcheck disable=SC2046
-trap 'kill $(jobs -p) 2>/dev/null; rm -rf "$logs"' EXIT
+jobs=()
+# shellcheck disable=SC2329
+end() {
+  for job in ${jobs[@]+"${jobs[@]}"}; do kill -- "-$job" 2>/dev/null; done
+  wait
+  rm -rf "$logs"
+}
+trap end EXIT
+trap 'exit 143' TERM INT
 
 # Without the lock, for two at once out of one build that is done.
 # Xcode writes its whole environment into its build folder: no 1Password token for it.
@@ -20,20 +29,29 @@ package_tests() {
     scripts/pick_tests.py ran "$logs/picked" $package
     return
   fi
-  # The random listening is two thirds of the time, one test after another. All that is not in it is the rest.
-  part --filter 'UnfoldKitTests\.RandomListeningTests/' > "$logs/random" 2>&1 &
-  local random=$! failed=0
+  # The random listening is two thirds of the time, one story after another: two processes share it. All that
+  # is not in it is the rest.
+  local random=() failed=0 half
+  for half in 1 2; do
+    UNFOLD_PART=$half/2 part --filter 'UnfoldKitTests\.RandomListeningTests/' > "$logs/random$half" 2>&1 &
+    random+=($!)
+  done
   part --skip 'UnfoldKitTests\.RandomListeningTests/' || failed=1
-  wait "$random" || failed=1
-  cat "$logs/random"
+  for half in 1 2; do
+    wait "${random[half - 1]}" || failed=1
+    cat "$logs/random$half"
+  done
   return "$failed"
 }
 package_tests > "$logs/package" 2>&1 &
-kit=$!
+jobs+=($!)
 only=()
 if [[ "$app" != all ]]; then for suite in $app; do only+=("-only-testing:UnfoldTests/$suite"); done; fi
+SIMULATORS="${SIMULATORS:-3}" scripts/test_app.sh ${only[@]+"${only[@]}"} &
+jobs+=($!)
 failed=0
-SIMULATORS="${SIMULATORS:-3}" scripts/test_app.sh ${only[@]+"${only[@]}"} || failed=1
-wait "$kit" || failed=1
+wait "${jobs[1]}" || failed=1
+wait "${jobs[0]}" || failed=1
+jobs=()
 cat "$logs/package"
 exit "$failed"

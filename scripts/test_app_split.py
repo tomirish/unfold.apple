@@ -204,6 +204,13 @@ def main(first, count, wanted):
     return 1 if failed else 0
 
 
+def stop(*_):
+    signal.signal(
+        signal.SIGTERM, signal.SIG_IGN
+    )  # The simulators are shut down in peace.
+    sys.exit(143)
+
+
 if __name__ == "__main__":
-    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
+    signal.signal(signal.SIGTERM, stop)
     sys.exit(main(sys.argv[1], int(sys.argv[2]), sys.argv[3:]))
