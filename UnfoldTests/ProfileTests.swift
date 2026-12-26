@@ -229,6 +229,24 @@ struct ProfileTests {
         #expect(abs(words.place.minX - below.place.minX) < 5, "\(words.place), \(below.place)")
     }
 
+    @Test func signingOutAsksFirst() async throws {
+        let app = await start()
+        let shown = try await show(app, page: .account)
+        defer { shown.window.isHidden = true }
+        try await expect(shown.window, says: ["Sign Out"])
+        let list = try #require(subviews(UICollectionView.self, in: shown.window).last { $0.numberOfItems(inSection: 0) == 3 })
+        list.delegate?.collectionView?(list, performPrimaryActionForItemAt: IndexPath(item: 2, section: 0))
+        func question() -> UIAlertController? {
+            var top = shown.window.rootViewController
+            while let next = top?.presentedViewController { top = next }
+            return top as? UIAlertController
+        }
+        #expect(try await becomes { question() != nil })
+        #expect(app.client != nil && !app.isSigningOut)
+        let words = question()?.message ?? ""
+        #expect(words.contains("downloads stay on this device until someone else signs in") && words.contains("sent when you sign in again"), "\(words)")
+    }
+
     @Test func theOtherPagesHaveWhatSettingsHad() async throws {
         let app = await start(isAdmin: true)
         let expected: [(ProfilePage, [String])] = [
