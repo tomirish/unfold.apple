@@ -253,6 +253,15 @@ final class AppModel {
 
     func forgetPlayProblem() { seenFailure = player?.failed }
 
+    /// What a mark needs to know of a book shown anywhere.
+    func book(toMark id: String) -> MarkedBook {
+        if let book = library?.books.first(where: { $0.id == id }) ?? downloads.downloaded.first(where: { $0.id == id })?.summary {
+            return MarkedBook(id: id, title: book.title, author: book.author, duration: book.duration)
+        }
+        let next = upNext?.books.first { $0.id == id }
+        return MarkedBook(id: id, title: next?.title ?? "", author: next?.author ?? "", duration: next?.duration ?? 0)
+    }
+
     private func title(of bookID: String) -> String? {
         library?.books.first { $0.id == bookID }?.title ?? downloads.downloaded.first { $0.id == bookID }?.title
             ?? upNext?.books.first { $0.id == bookID }?.title
@@ -311,7 +320,9 @@ final class AppModel {
         self.credentials = saved
         self.library = library
         self.player = player
-        self.finish = FinishModel(player: player, playback: offline)
+        let finish = FinishModel(player: player, playback: offline)
+        ahead.undoable = { [weak finish] in finish?.marked?.bookID }
+        self.finish = finish
         self.upNext = upNext
         self.ahead = ahead
         self.browse = browse

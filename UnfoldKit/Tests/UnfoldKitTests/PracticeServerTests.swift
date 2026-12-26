@@ -231,6 +231,76 @@ struct PracticeServerTests {
         #expect(phone.store.listening.records().isEmpty)
     }
 
+    private func total(_ phone: RealPhone) async throws -> Double? { try await phone.client.listeningStats().totalTime }
+
+    /// From a book's page, with nothing playing: the marks alone, and no listening.
+    @Test func aBookThatIsNotPlayingIsMarkedAndUndone() async throws {
+        let phone = try await RealPhone()
+        let heard = try await total(phone)
+        let id = try phone.id("The Long Night Almanac"), book = MarkedBook(id: id, title: "The Long Night Almanac", author: "", duration: 144_000)
+        // Half way.
+        try await phone.put("The Long Night Almanac", at: 5000.25)
+        await phone.finish.markFinished(book)
+        await phone.finish.settled()
+        #expect(try await phone.truth("The Long Night Almanac")?.isFinished == true)
+        await phone.library.load()
+        #expect(phone.library.finished.contains(id) && !phone.library.continueListening.contains { $0.id == id })
+        await phone.finish.undo()
+        await phone.finish.settled()
+        var there = try #require(try await phone.truth("The Long Night Almanac"))
+        #expect(!there.isFinished && there.currentTime == 5000.25)
+        await phone.library.load()
+        #expect(phone.library.continueListening.contains { $0.id == id })
+        // With no connection, and sent later.
+        phone.wire.isCut = true
+        await phone.finish.markFinished(book)
+        await phone.finish.settled()
+        #expect(phone.library.finished.contains(id))
+        phone.wire.isCut = false
+        await phone.offline.sendPending()
+        there = try #require(try await phone.truth("The Long Night Almanac"))
+        #expect(there.isFinished && there.currentTime == 5000.25)
+        // Not finished, which is the beginning, and that undone: finished on the day it was.
+        let date = try #require(there.finishedAt)
+        await phone.library.load()
+        try await Task.sleep(for: .seconds(1))
+        await phone.finish.markNotFinished(book)
+        await phone.finish.settled()
+        there = try #require(try await phone.truth("The Long Night Almanac"))
+        #expect(!there.isFinished && there.currentTime == 0)
+        await phone.finish.undo()
+        await phone.finish.settled()
+        there = try #require(try await phone.truth("The Long Night Almanac"))
+        #expect(there.isFinished && there.finishedAt == date)
+        #expect(phone.store.listening.records().isEmpty && phone.playing == nil)
+        #expect(!phone.wire.sent.contains { $0.hasSuffix("/play") || $0.hasSuffix("/sync") })
+        #expect(try await total(phone) == heard)
+    }
+
+    /// A book the server has no row for: marking makes one, and undoing leaves it not started.
+    @Test func aBookNeverBegunIsMarkedFromItsPageAndUndone() async throws {
+        let phone = try await RealPhone()
+        let id = try phone.id("Bare Walls")
+        struct Row: Decodable { let id: String, libraryItemId: String }
+        struct Me: Decodable { let mediaProgress: [Row] }
+        for row in try JSONDecoder().decode(Me.self, from: try await phone.client.get("api/me")).mediaProgress where row.libraryItemId == id {
+            _ = try await phone.client.send("DELETE", "api/me/progress/\(row.id)")
+        }
+        await phone.library.load()
+        #expect(try await phone.truth("Bare Walls") == nil)
+        await phone.finish.markFinished(MarkedBook(id: id, title: "Bare Walls", author: "", duration: 120))
+        await phone.finish.settled()
+        #expect(try await phone.truth("Bare Walls")?.isFinished == true)
+        await phone.finish.undo()
+        await phone.finish.settled()
+        let there = try #require(try await phone.truth("Bare Walls"))
+        #expect(!there.isFinished && there.currentTime == 0)
+        await phone.library.load()
+        #expect(!phone.library.continueListening.contains { $0.id == id } && phone.library.progress[id]?.isBegun != true)
+        #expect(!phone.wire.sent.contains { $0.contains("/session") || $0.hasSuffix("/play") })
+        #expect(phone.store.listening.records().isEmpty)
+    }
+
     @Test func removedFromContinueListeningAndBackWhenPlayed() async throws {
         let phone = try await RealPhone()
         try await phone.put("Twelve Chapters", at: 200)

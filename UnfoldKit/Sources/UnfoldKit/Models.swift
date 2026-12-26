@@ -176,10 +176,13 @@ public struct MediaProgress: Decodable, Sendable, Equatable {
     public let lastUpdate: Double?
     /// Taken off Continue Listening. The server forgets it once the place changes.
     let hideFromContinueListening: Bool?
+    /// When the book was finished, in milliseconds since 1970.
+    let finishedAt: Double?
 
     public init(libraryItemId: String?, currentTime: Double, duration: Double?, isFinished: Bool, lastUpdate: Double? = nil,
-                isHidden: Bool? = nil) {
+                isHidden: Bool? = nil, finishedAt: Double? = nil) {
         hideFromContinueListening = isHidden
+        self.finishedAt = finishedAt
         self.libraryItemId = libraryItemId
         self.currentTime = currentTime
         self.duration = duration
@@ -386,6 +389,11 @@ public struct Bookmark: Codable, Sendable, Equatable, Identifiable {
         self.title = title
         self.createdAt = createdAt
     }
+}
+
+struct FinishBody: Encodable {
+    let isFinished: Bool
+    let finishedAt: Double?
 }
 
 struct SyncBody: Encodable {

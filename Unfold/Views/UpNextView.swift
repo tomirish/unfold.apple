@@ -220,6 +220,7 @@ private struct BookMenu: ViewModifier {
     let bookID: String
     let isPlayable: Bool
     @Environment(AppModel.self) private var app
+    @State private var asksToFinish = false
 
     func body(content: Content) -> some View {
         content.contextMenu {
@@ -232,7 +233,9 @@ private struct BookMenu: ViewModifier {
                 }
             }
             Button("Play Now", systemImage: "play") { Task { await app.play(bookID) } }.disabled(!isPlayable)
+            FinishButton(bookID: bookID, asksToFinish: $asksToFinish)
         }
+        .finishQuestion(isPresented: $asksToFinish) { await app.finish?.markFinished() }
     }
 }
 

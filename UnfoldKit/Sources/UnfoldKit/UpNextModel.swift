@@ -129,6 +129,9 @@ public final class UpNextModel {
         Task { await refresh() }
     }
 
+    /// A book was begun, finished or no longer is, which changes what is left of its series.
+    func placesTurned() { settle() }
+
     // MARK: The listener's changes
 
     /// Not the book playing, nor one that is a pick already.

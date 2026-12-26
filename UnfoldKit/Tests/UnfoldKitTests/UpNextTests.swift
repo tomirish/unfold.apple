@@ -172,13 +172,16 @@ final class FakeShelves: UpNextAPI, LibraryAPI, @unchecked Sendable {
             }
         }
     }
-    func itemsInProgress() async throws -> [BookSummary] { [] }
+    func itemsInProgress() async throws -> [BookSummary] {
+        try await allBooks(in: "a", pageSize: 200).filter { server.row($0.id).map { !$0.isFinished && $0.time > 0 } ?? false }
+    }
     func progress() async throws -> [String: MediaProgress] {
         lock.withLock {
             var all: [String: MediaProgress] = [:]
             for id in catalogue.map(\.book.id) {
                 if let row = server.row(id) {
-                    all[id] = MediaProgress(libraryItemId: id, currentTime: row.time, duration: nil, isFinished: row.isFinished, lastUpdate: row.updatedAt)
+                    all[id] = MediaProgress(libraryItemId: id, currentTime: row.time, duration: nil, isFinished: row.isFinished, lastUpdate: row.updatedAt,
+                                            finishedAt: row.finishedAt)
                 }
             }
             return all

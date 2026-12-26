@@ -39,6 +39,7 @@ struct BookView: View {
     let openPlayer: () -> Void
     @Environment(AppModel.self) private var app
     @State private var page = BookPage()
+    @State private var asksToFinish = false
 
     /// The library hears of every place as it is reached, so the page keeps up while a book plays.
     private var place: MediaProgress? { app.library?.progress[bookID] }
@@ -46,12 +47,12 @@ struct BookView: View {
     var body: some View {
         ScrollView {
             if let book = page.book {
-                details(title: book.title, byline: byline(book), length: book.duration, progress: place,
+                details(title: book.title, author: book.author, byline: byline(book), length: book.duration, progress: place,
                         summary: book.summary) {
                     DownloadControl(book: book, downloads: app.downloads, client: client)
                 }
             } else if page.failure != nil, let saved = app.downloads.downloaded.first(where: { $0.id == bookID }) {
-                details(title: saved.title, byline: saved.author, length: saved.duration, progress: place, summary: "") {
+                details(title: saved.title, author: saved.author, byline: saved.author, length: saved.duration, progress: place, summary: "") {
                     Label("Downloaded", systemImage: "arrow.down.circle.fill").font(.footnote).foregroundStyle(.secondary)
                 }
             } else if let failure = page.failure {
@@ -72,7 +73,7 @@ struct BookView: View {
 
     private func load() async { await page.load(bookID, from: client, library: app.library) }
 
-    private func details(title: String, byline: String, length: Double, progress: MediaProgress?, summary: String,
+    private func details(title: String, author: String, byline: String, length: Double, progress: MediaProgress?, summary: String,
                          @ViewBuilder download: () -> some View) -> some View {
         VStack(spacing: 10) {
             CoverView(bookID: bookID, client: client, size: 260)
@@ -96,6 +97,10 @@ struct BookView: View {
             Text(startsAt(progress)).font(.footnote).foregroundStyle(.secondary)
             download()
             if let upNext = app.upNext { UpNextButton(bookID: bookID, upNext: upNext) }
+            FinishButton(bookID: bookID, asksToFinish: $asksToFinish,
+                         book: MarkedBook(id: bookID, title: title, author: author, duration: length))
+                .font(.subheadline)
+                .finishQuestion(isPresented: $asksToFinish) { await app.finish?.markFinished() }
             if let failure = player.failure(of: bookID) {
                 Text(failure).font(.footnote).foregroundStyle(.red)
             }
@@ -115,7 +120,7 @@ struct BookView: View {
     private func actionTitle(_ progress: MediaProgress?) -> String {
         if player.session?.libraryItemId == bookID, player.isPlaying { return "Now Playing" }
         guard let progress else { return "Play" }
-        return progress.isFinished ? "Listen Again" : "Resume"
+        return progress.isFinished ? "Listen Again" : progress.currentTime > 0 ? "Resume" : "Play"
     }
 
     private func startsAt(_ progress: MediaProgress?) -> String {

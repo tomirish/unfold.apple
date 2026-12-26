@@ -35,6 +35,8 @@ struct MainView: View {
                                 Button("Close", systemImage: "xmark") { navigation.bookPage = nil }
                             }
                         }
+                        // The one over the tabs is under this page.
+                        .safeAreaInset(edge: .bottom, spacing: 0) { PlayerNotice() }
                 }
             }
             .environment(\.openSeries) { navigation.openSeries($0) }
@@ -121,7 +123,7 @@ struct MainView: View {
                 }
                 // Always here, so opening the player beside it loses nobody's place in a list.
                 page().safeAreaInset(edge: .bottom, spacing: 0) {
-                    if navigation.tab == tab { PlayerNotice() }
+                    if navigation.tab == tab, navigation.bookPage == nil { PlayerNotice() }
                 }
             }
         }

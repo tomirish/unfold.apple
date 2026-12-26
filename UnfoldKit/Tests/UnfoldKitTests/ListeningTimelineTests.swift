@@ -20,6 +20,7 @@ final class FakeServer: @unchecked Sendable {
         var updatedAt: Double
         var isFinished = false
         var isHidden = false
+        var finishedAt: Double?
     }
 
     /// The calls that can be slow, one by one.
@@ -120,7 +121,7 @@ final class FakeServer: @unchecked Sendable {
 
     /// Another app, or another device, puts someone's place somewhere.
     func set(_ time: Double, in book: String, for user: String = "u1", finished: Bool = false) {
-        lock.withLock { rows["\(user)|\(book)"] = Row(time: time, updatedAt: stamp, isFinished: finished) }
+        lock.withLock { rows["\(user)|\(book)"] = Row(time: time, updatedAt: stamp, isFinished: finished, finishedAt: finished ? stamp : nil) }
     }
     func row(_ book: String, for user: String = "u1") -> Row? { lock.withLock { rows["\(user)|\(book)"] } }
     func time(in book: String, for user: String = "u1") -> Double? { row(book, for: user)?.time }
@@ -151,6 +152,8 @@ final class FakeServer: @unchecked Sendable {
     private var localError: ABSError?
     /// The books of the local sessions it would not take.
     var localsRefused: [String] { lock.withLock { refused } }
+    /// How many local sessions it holds.
+    var localsSent: Int { lock.withLock { localHeard.count } }
     var playsOpened: [String] { lock.withLock { plays } }
     var booksSynced: [String] { lock.withLock { synced } }
     var listened: Double {
@@ -224,16 +227,19 @@ final class FakeServer: @unchecked Sendable {
             if deleted.contains(book) { throw ABSError.server(404) }
             return rows["\(user)|\(book)"].map {
                 MediaProgress(libraryItemId: book, currentTime: $0.time, duration: duration(of: book), isFinished: $0.isFinished,
-                              lastUpdate: $0.updatedAt, isHidden: $0.isHidden)
+                              lastUpdate: $0.updatedAt, isHidden: $0.isHidden, finishedAt: $0.finishedAt)
             }
         }
     }
 
-    fileprivate func finish(_ book: String, _ user: String) throws {
+    fileprivate func finish(_ book: String, _ user: String, at date: Double?) throws {
         try lock.withLock {
             try check()
-            rows["\(user)|\(book)", default: Row(time: 0, updatedAt: stamp)].isFinished = true
-            rows["\(user)|\(book)"]?.updatedAt = stamp
+            var row = rows["\(user)|\(book)"] ?? Row(time: 0, updatedAt: stamp)
+            row.finishedAt = date ?? (row.isFinished ? row.finishedAt : stamp)
+            row.isFinished = true
+            row.updatedAt = stamp
+            rows["\(user)|\(book)"] = row
         }
     }
 
@@ -320,9 +326,9 @@ struct FakeConnection: PlaybackAPI, LocalSessionAPI, ContinueListeningAPI {
         await server.lag(.place)
         return try server.progress(bookID, user)
     }
-    func markFinished(_ bookID: String) async throws {
+    func markFinished(_ bookID: String, at date: Double?) async throws {
         await server.lag(.mark)
-        try server.finish(bookID, user)
+        try server.finish(bookID, user, at: date)
         try server.loseAnswer(.mark)
     }
     func hideFromContinueListening(_ bookID: String) async throws { try server.hide(bookID, user) }

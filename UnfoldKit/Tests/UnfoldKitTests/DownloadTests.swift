@@ -99,7 +99,7 @@ final class FakeLocalAPI: LocalSessionAPI, @unchecked Sendable {
     }
 
     func place(of bookID: String) async throws -> MediaProgress? { nil }
-    func markFinished(_ bookID: String) async throws {}
+    func markFinished(_ bookID: String, at date: Double?) async throws {}
     func markUnfinished(_ bookID: String) async throws {}
 }
 
@@ -153,7 +153,7 @@ struct ListeningRouteTests {
 
     @Test func markingFinishedSendsOnlyTheFlag() async throws {
         let net = FakeTransport { _ in HTTPResponse(status: 200, body: Data()) }
-        try await client(net).markFinished("b1")
+        try await client(net).markFinished("b1", at: nil)
         let sent = try #require(net.requests.first)
         #expect(sent.path == "/api/me/progress/b1" && sent.httpMethod == "PATCH")
         #expect(sent.bodyJSON.count == 1 && sent.bodyJSON["isFinished"] as? Bool == true)
@@ -161,6 +161,8 @@ struct ListeningRouteTests {
         let next = try #require(net.requests.last)
         #expect(next.path == "/api/me/progress/b1" && next.httpMethod == "PATCH")
         #expect(next.bodyJSON.count == 1 && next.bodyJSON["isFinished"] as? Bool == false)
+        try await client(net).markFinished("b1", at: 5000)
+        #expect(net.requests.last?.bodyJSON["finishedAt"] as? Double == 5000)
     }
 
     @Test func hidingSendsOnlyThatFlag() async throws {

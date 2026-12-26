@@ -16,7 +16,8 @@ public protocol LocalSessionAPI: Sendable {
     func sendLocal(_ session: LocalSession) async throws
     /// The server's place in a book, or nil when it has none.
     func place(of bookID: String) async throws -> MediaProgress?
-    func markFinished(_ bookID: String) async throws
+    /// `date` is when that was, in milliseconds since 1970. Without one it is now.
+    func markFinished(_ bookID: String, at date: Double?) async throws
     /// Takes the mark off again. The server then puts the book at its beginning.
     func markUnfinished(_ bookID: String) async throws
 }
@@ -58,8 +59,8 @@ extension ABSClient: LocalSessionAPI {
     }
 
     /// Only the flag: a place sent with it can turn the book back to unfinished.
-    public func markFinished(_ bookID: String) async throws {
-        _ = try await send("PATCH", "api/me/progress/\(bookID)", body: ["isFinished": true])
+    public func markFinished(_ bookID: String, at date: Double?) async throws {
+        _ = try await send("PATCH", "api/me/progress/\(bookID)", body: FinishBody(isFinished: true, finishedAt: date))
     }
 
     /// Only the flag here too: the server throws away a place that comes with it.
@@ -518,17 +519,31 @@ public actor OfflinePlayback {
 
     // MARK: Marked as finished, and not after all
 
-    /// The listener calls a book finished whose play has just ended at `place`.
-    func finish(_ session: PlaybackSession, at place: Double, device: DeviceInfo) {
-        hold(mark: true, session, at: place, device: device)
-        listening.noteTaken(place, isFinished: true, of: session.libraryItemId)
+    /// The newest place known here for a book, or nil when it was never begun.
+    nonisolated func lastPlace(of bookID: String) -> KnownPlace? { listening.lastPlace(of: bookID) }
+
+    /// Where a book was that is marked as finished here only: the server has it there still.
+    nonisolated func placeUnderMark(of bookID: String) -> Double? { listening.finishMark(of: bookID)?.session.currentTime }
+
+    /// The listener calls a book finished, whose play has just ended at `place` or which is not playing at
+    /// all. `date` is for one that was finished before: when that was.
+    func finish(_ book: MarkedBook, at place: Double, on date: Double? = nil, device: DeviceInfo) {
+        // Taken off a moment ago, and perhaps not on the server yet.
+        for record in listening.records() where record.bookID == book.id && record.mark == false {
+            change(record.id) {
+                $0.mark = nil
+                $0.isPlaceUnsent = false
+            }
+        }
+        hold(mark: true, book, at: place, on: date, device: device)
+        listening.noteTaken(place, isFinished: true, of: book.id)
     }
 
-    /// Not finished after all: the book is where it was. The server is told both, one after the other,
-    /// also when it never heard of the mark: its answer to that may have got lost.
-    func unfinish(_ session: PlaybackSession, at place: Double, device: DeviceInfo) {
-        dropFinishMark(of: session.libraryItemId)
-        hold(mark: false, session, at: place, device: device)
+    /// Not finished after all: the book is where it was, and with no `place` as if never begun. The server is
+    /// told both, one after the other, also when it never heard of the mark: its answer to that may have got lost.
+    func unfinish(_ book: MarkedBook, at place: Double?, device: DeviceInfo) {
+        dropFinishMark(of: book.id)
+        hold(mark: false, book, at: place, device: device)
     }
 
     /// Sends what is held of one book, once its last play is closed.
@@ -540,17 +555,18 @@ public actor OfflinePlayback {
         nothingGotThrough(for: bookID)
     }
 
-    private func hold(mark: Bool, _ session: PlaybackSession, at place: Double, device: DeviceInfo) {
-        let bookID = session.libraryItemId
+    private func hold(mark: Bool, _ book: MarkedBook, at place: Double?, on date: Double? = nil, device: DeviceInfo) {
+        let bookID = book.id
         var record = ListeningRecord(session: LocalSession(
-            libraryItemId: bookID, displayTitle: session.displayTitle ?? "", displayAuthor: session.displayAuthor ?? "",
-            duration: session.duration, startTime: place, now: now(), device: device))
+            libraryItemId: bookID, displayTitle: book.title, displayAuthor: book.author,
+            duration: book.duration, startTime: place ?? 0, now: now(), device: device))
         // After what was heard before it, also within the same moment: the oldest is sent first.
         let last = listening.records().filter { $0.bookID == bookID }.map(\.session.updatedAt).max() ?? 0
         record.session.updatedAt = max(record.session.updatedAt, last + 1)
         record.mark = mark
+        record.finishedAt = date
         record.isPlaceUnsent = !mark
-        record.base = KnownPlace(time: place, updatedAt: 0, isFinished: true)
+        record.base = place.map { KnownPlace(time: $0, updatedAt: 0, isFinished: true) }
         untried.insert(record.id)
         try? listening.save(record)
     }
@@ -564,18 +580,35 @@ public actor OfflinePlayback {
         if isFinished {
             // What was heard before it has gone already, the oldest first: a place after the mark
             // would take it off again.
-            try await local.markFinished(bookID)
+            try await local.markFinished(bookID, at: record.finishedAt)
             listening.noteSynced(now())
+            // The place read before may have been the one without the mark.
+            if listening.record(record.id)?.mark == true { listening.noteTaken(record.session.currentTime, isFinished: true, of: bookID) }
             change(record.id) { $0.mark = nil }
             return
         }
+        let wasBegun = record.base != nil
         var there = try await read(bookID)
-        if there?.isFinished == true {
+        if let marked = there, marked.isFinished {
+            // The mark left the place as it was, and another device may have got further than was known here.
+            // The beginning may be what an undo cut short has left there: that is no place to go to.
+            if marked.currentTime > 0, !wasBegun || record.session.currentTime > 0 {
+                change(record.id) { $0.session.currentTime = marked.currentTime }
+            }
             try await local.markUnfinished(bookID)
             there = try await read(bookID)
         }
+        guard let held = listening.record(record.id), held.mark == false else { return }
+        let place = there?.currentTime ?? 0
+        // It is where it belongs. A book meant to be at its beginning, and begun elsewhere by now, stays there.
+        let isThere = held.session.currentTime == 0 || abs(place - held.session.currentTime) <= 0.01
+        if isThere {
+            listening.noteTaken(place, isFinished: false, of: bookID)
+            listening.noteSynced(now())
+        }
         change(record.id) {
             $0.mark = nil
+            if isThere { $0.isPlaceUnsent = false }
             // The beginning is where the server puts a book that is no longer finished: nobody went there.
             if let there, there.currentTime == 0 { $0.base = KnownPlace(there) }
         }
@@ -653,7 +686,7 @@ public actor OfflinePlayback {
         guard let held = plays[id]?.record ?? listening.record(id), held.hasNews else { return false }
         if let mark = held.mark {
             try await sendMark(mark, held)
-            if mark { return true }
+            if mark || listening.record(id) == nil { return true }
         }
         // A play going on here has the server's stamp already, from the last time.
         let known = plays[id].flatMap {
@@ -726,7 +759,7 @@ public actor OfflinePlayback {
     /// The server never calls a book finished by itself when it had no place for it.
     private func finish(_ sent: ListeningRecord, _ progress: MediaProgress?) async throws {
         guard let progress, !progress.isFinished, sent.session.duration - progress.currentTime <= KnownPlace.nearEnd else { return }
-        try await local.markFinished(sent.bookID)
+        try await local.markFinished(sent.bookID, at: nil)
     }
 
     // MARK: What the server is missing, told

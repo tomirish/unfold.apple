@@ -14,8 +14,10 @@ extension Player {
         bookBefore = { upNext.bookBefore($0) }
         nextBook = { upNext.next(whenSleepIs: $0) }
         onPlace = {
+            let turns = library.turns
             library.note($0)
             downloads.heard($0)
+            if library.turns != turns { upNext.placesTurned() }
         }
         onEnded = { downloads.check() }
         upNext.loadedBook = { [weak self] in self?.session?.libraryItemId }

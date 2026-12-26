@@ -31,15 +31,9 @@ struct MoreMenu: View {
                 Button("Remove from Continue Listening", systemImage: "minus.circle") { Task { await remove(id) } }
             }
         }
-        .confirmationDialog("Mark as finished?", isPresented: $asksToFinish, titleVisibility: .visible) {
-            Button("Mark as Finished") {
-                Task {
-                    await app.finish?.markFinished()
-                    closePlayer()
-                }
-            }
-        } message: {
-            Text("The book stops. You can undo it for a few seconds.")
+        .finishQuestion(isPresented: $asksToFinish) {
+            await app.finish?.markFinished()
+            closePlayer()
         }
         .alert("Couldn't Do That", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK") {}
@@ -91,15 +85,50 @@ struct MoreMenu: View {
     }
 }
 
-/// What came of something done from the player's menu, over the tabs for a few seconds: a book marked
-/// as finished, with Undo, or why a book is still in Continue Listening. And which book did not play, and why.
+extension View {
+    /// Asked before the book that is playing is marked as finished.
+    func finishQuestion(isPresented: Binding<Bool>, finish: @escaping @MainActor () async -> Void) -> some View {
+        confirmationDialog("Mark as finished?", isPresented: isPresented, titleVisibility: .visible) {
+            Button("Mark as Finished") { Task { await finish() } }
+        } message: {
+            Text("The book stops. You can undo it for a few seconds.")
+        }
+    }
+}
+
+/// Mark as Finished, or Mark as Not Finished, for a book anywhere: on its page and in the menu of its cover. Only
+/// the book in the player is asked about first, and that one can always be marked as finished.
+struct FinishButton: View {
+    let bookID: String
+    @Binding var asksToFinish: Bool
+    /// Known on a page, also for a book of another library.
+    var book: MarkedBook?
+    @Environment(AppModel.self) private var app
+
+    private var isLoaded: Bool { app.player?.session?.libraryItemId == bookID }
+
+    var body: some View {
+        if !isLoaded, app.library?.finished.contains(bookID) == true {
+            Button("Mark as Not Finished", systemImage: "arrow.uturn.backward.circle") {
+                Task { await app.finish?.markNotFinished(book ?? app.book(toMark: bookID)) }
+            }
+        } else {
+            Button("Mark as Finished", systemImage: "checkmark.circle") {
+                if isLoaded { asksToFinish = true } else { Task { await app.finish?.markFinished(book ?? app.book(toMark: bookID)) } }
+            }
+        }
+    }
+}
+
+/// What came of something done to a book, over the tabs for a few seconds: one marked as finished or
+/// as not finished, with Undo, or why a book is still in Continue Listening. And which book did not play, and why.
 struct PlayerNotice: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
         if let marked = app.finish?.marked {
             box {
-                Text("“\(marked.title)” is marked as finished").lineLimit(2)
+                Text("“\(marked.title)” is marked as \(marked.isFinished ? "finished" : "not finished")").lineLimit(2)
                 Spacer()
                 Button("Undo") { Task { await app.finish?.undo() } }.bold()
             }

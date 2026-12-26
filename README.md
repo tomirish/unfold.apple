@@ -187,6 +187,8 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Playback History: each jump in this book, each sleep, and each time another device's place was taken,
   for 30 days and on this device alone. Tap a line to go back there.
 - Mark as Finished asks first and stops the book. Undo shows for a few seconds and brings the place back.
+  Any other book is marked on its page, or by holding its cover, with no question. Mark as Not Finished is in
+  the same places, and puts the book at its beginning.
 - Remove from Continue Listening keeps the place. The book returns when it is played again.
 - Book Details, and Download.
 

@@ -84,6 +84,8 @@ public final class AheadDownloads {
     private let room: @MainActor () -> Int64?
     private let owner: String?
     private let file: URL
+    /// The book marked as finished that can still be undone, set by the app. Its download stays until then.
+    @ObservationIgnored public var undoable: (() -> String?)?
     @ObservationIgnored private var saved: Saved
     @ObservationIgnored private var running: Task<Void, Never>?
     @ObservationIgnored private var again = false
@@ -298,14 +300,14 @@ public final class AheadDownloads {
     // MARK: What goes
 
     /// Takes off what was finished here, once the server has that too, so nothing heard depends on this
-    /// device. Not the book in the player, nor one that is up next.
+    /// device. Not the book in the player, nor one that is up next or can still be undone.
     private func removeFinished() {
         let done = downloads.downloaded.map(\.id).filter(saved.finishedHere.contains)
         guard !done.isEmpty else { return }
         let places = store.listening.serverPlaces()
         let unsent = Set(store.listening.records().filter(\.hasNews).map(\.bookID))
         let listed = Set(upNext.books.map(\.id))
-        for id in done where places[id]?.isFinished == true && !unsent.contains(id) && !listed.contains(id) && id != upNext.loaded {
+        for id in done where places[id]?.isFinished == true && !unsent.contains(id) && !listed.contains(id) && id != upNext.loaded && id != undoable?() {
             saved.mine.remove(id)
             saved.finishedHere.remove(id)
             downloads.takeOff(id)
