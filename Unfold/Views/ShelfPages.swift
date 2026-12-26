@@ -13,6 +13,7 @@ struct LibraryStopPage: View {
     var body: some View {
         switch stop {
         case .downloads: DownloadsView()
+        case .row(let row): HomeRowPage(row: row, tools: tools)
         case .book(let id):
             BookView(bookID: id, player: tools.player, client: tools.client, openPlayer: openPlayer).id(id)
                 .environment(\.openSeries) { Navigation.goToSeries($0, in: &path) }

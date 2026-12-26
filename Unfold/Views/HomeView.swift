@@ -30,7 +30,7 @@ struct HomeView: View {
                         NoticeBox(notice: notice).padding(.horizontal)
                     }
                     if library.standsIn(for: app.downloads.downloaded) {
-                        shelf(.downloaded, app.downloads.downloaded.map(\.summary), size: large)
+                        shelf(.downloaded, app.downloads.downloaded.map(\.summary), size: large) { path.append(.downloads) }
                     } else if let home = app.home {
                         ForEach(home.rows, id: \.self) { row($0, of: home) }
                     }
@@ -79,16 +79,16 @@ struct HomeView: View {
         if row == .thisWeek {
             if let seconds = week { ThisWeekCard(seconds: seconds) { openStats() } }
         } else {
-            shelf(row, books(in: row, of: home), size: row == .continueListening ? large : small, all: all(of: row))
+            shelf(row, books(in: row, of: home), size: row == .continueListening ? large : small) { openAll(of: row) }
         }
     }
 
-    /// Opens everything there is of a row.
-    private func all(of row: HomeRow) -> (() -> Void)? {
+    private func openAll(of row: HomeRow) {
         switch row {
-        case .upNext: { showsUpNext = true }
-        case .list(let id): { path.append(.list(id)) }
-        default: nil
+        case .upNext: showsUpNext = true
+        case .list(let id): path.append(.list(id))
+        case .downloaded: path.append(.downloads)
+        default: path.append(.row(row))
         }
     }
 
@@ -127,32 +127,27 @@ struct HomeView: View {
         }
     }
 
-    /// With nothing in it the row stays away.
-    @ViewBuilder private func shelf(_ row: HomeRow, _ books: [BookSummary], size: CGFloat, all: (() -> Void)? = nil) -> some View {
+    /// The title opens everything there is of the row. With nothing in it the row stays away.
+    @ViewBuilder private func shelf(_ row: HomeRow, _ books: [BookSummary], size: CGFloat, all: @escaping () -> Void) -> some View {
         if !books.isEmpty {
             let title = row.title(in: app.home)
             VStack(alignment: .leading, spacing: 4) {
-                Group {
-                    if let all {
-                        Button(action: all) {
-                            HStack(spacing: 6) {
-                                Text(title).font(.title2.bold())
-                                Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary)
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(title)
-                        .accessibilityHint("Shows the whole list")
-                    } else {
-                        Text(title).font(.title2.bold())
+                Button(action: all) {
+                    HStack(spacing: 6) {
+                        Text(title).font(.title2.bold()).multilineTextAlignment(.leading)
+                        Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary)
                     }
+                    .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
+                .accessibilityLabel(title)
+                .accessibilityHint("Shows the whole list")
                 .padding(.horizontal)
                 .accessibilityAddTraits(.isHeader)
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 16) {
                         ForEach(books) { book in
-                            BookCard(book: book, size: size, client: client) { line(of: book, in: row) } open: { path.append(.book(book.id)) } play: {
+                            BookCard(book: book, size: size, library: library, client: client) { line(of: book, in: row) } open: { path.append(.book(book.id)) } play: {
                                 Task {
                                     await player.play(book.id)
                                     if player.session?.libraryItemId == book.id { openPlayer() }
@@ -209,10 +204,11 @@ struct LeftText: View {
     var body: some View { Text(library.leftText(for: book)) }
 }
 
-/// A cover with its title, a line about it and, on the larger ones, a play button.
+/// A cover with how far it was heard, its title, a line about it and, on the larger ones, a play button.
 struct BookCard<Detail: View>: View {
     let book: BookSummary
     let size: CGFloat
+    let library: LibraryModel
     let client: ABSClient
     @ViewBuilder let detail: () -> Detail
     let open: () -> Void
@@ -221,11 +217,14 @@ struct BookCard<Detail: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Button(action: open) {
-                CoverView(bookID: book.id, client: client, size: size).shadow(radius: 6, y: 3)
+                CoverView(bookID: book.id, client: client, size: size)
+                    .overlay(alignment: .bottom) { CoverPlace(book: book, library: library, saysDownloaded: false) }
+                    .shadow(radius: 6, y: 3)
             }
             .buttonStyle(.plain)
             .accessibilityLabel(book.title)
             .accessibilityHint("Shows the book")
+            .modifier(SpokenPlace(book: book, library: library))
             .bookMenu(book.id)
             HStack(alignment: .top) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -242,5 +241,55 @@ struct BookCard<Detail: View>: View {
             }
         }
         .frame(width: size, alignment: .leading)
+    }
+}
+
+/// For VoiceOver, what is drawn on the cover: finished, or what is left of a book that was begun. A modifier
+/// of its own: it follows the place.
+private struct SpokenPlace: ViewModifier {
+    let book: BookSummary
+    let library: LibraryModel
+
+    func body(content: Content) -> some View {
+        let place = library.progress[book.id]
+        content.accessibilityValue(place.map { $0.isFinished || $0.currentTime > 0 } == true ? library.leftText(for: book) : "")
+    }
+}
+
+/// Every book of a row on Home, each with where the listener is in it.
+struct HomeRowPage: View {
+    let row: HomeRow
+    let tools: LibraryTools
+    @Environment(AppModel.self) private var app
+
+    private var books: [BookSummary] {
+        switch row {
+        case .continueListening: tools.library.continueListening
+        case .continueSeries: app.home?.continueSeries ?? []
+        case .recentlyAdded: app.home?.recentlyAdded ?? []
+        case .discover: app.home?.discover ?? []
+        case .listenAgain: app.home?.listenAgain ?? []
+        // These have a page of their own.
+        case .upNext, .downloaded, .thisWeek, .list: []
+        }
+    }
+
+    var body: some View {
+        let books = books
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(books) { book in
+                    LibraryRow(book: book, number: row == .continueSeries ? app.home?.seriesLines[book.id] : nil, tools: tools)
+                    Divider()
+                }
+            }
+            .padding(.horizontal)
+            .padding(.bottom)
+            .frame(maxWidth: 700)
+            .frame(maxWidth: .infinity)
+        }
+        .overlay { if books.isEmpty { ContentUnavailableView("No Books Here Now", systemImage: row.symbol) } }
+        .navigationTitle(row.title(in: app.home))
+        .inlineTitle()
     }
 }
