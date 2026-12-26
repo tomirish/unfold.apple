@@ -64,7 +64,10 @@ struct FinishAppTests {
         #expect(try await becomes { window.rootViewController?.presentedViewController != nil })
         try await Task.sleep(for: .seconds(1))
         await app.finish?.markFinished(app.book(toMark: "n2"))
-        try await UnfoldTests.expect(window, says: ["is marked as finished", "Undo", "Mark as Not Finished"])
+        try await UnfoldTests.expect(window, says: ["is marked as finished", "Undo"])
+        // On a small screen the notice may lie over the button.
+        app.finish?.forget()
+        try await UnfoldTests.expect(window, says: ["Mark as Not Finished"], not: ["Undo"])
         navigation.closeEverything()
         try await Task.sleep(for: .seconds(1))
     }
