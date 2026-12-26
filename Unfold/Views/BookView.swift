@@ -52,7 +52,8 @@ struct BookView: View {
                 }
             } else if page.failure != nil, let saved = app.downloads.downloaded.first(where: { $0.id == bookID }) {
                 details(title: saved.title, byline: saved.author, length: saved.duration, progress: place, summary: "") {
-                    Label("Downloaded", systemImage: "arrow.down.circle.fill").font(.footnote).foregroundStyle(.secondary)
+                    Label("Downloaded", systemImage: "arrow.down.circle.fill").font(.subheadline).foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                 }
             } else if let failure = page.failure {
                 ContentUnavailableView {
@@ -94,8 +95,11 @@ struct BookView: View {
             .controlSize(.large)
             .padding(.top, 8)
             Text(startsAt(progress)).font(.footnote).foregroundStyle(.secondary)
-            download()
-            if let upNext = app.upNext { UpNextButton(bookID: bookID, upNext: upNext) }
+            BookButtons {
+                download()
+                if let upNext = app.upNext { UpNextButton(bookID: bookID, upNext: upNext) }
+            }
+            BookButtonsNote(bookID: bookID)
             if let failure = player.failure {
                 Text(failure).font(.footnote).foregroundStyle(.red)
             }
@@ -159,6 +163,50 @@ struct SeriesLine: View {
     }
 }
 
+/// The two buttons of a book's page: side by side, and one under the other when the text is large.
+private struct BookButtons<Content: View>: View {
+    @ViewBuilder let content: Content
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
+        layout { content }
+            // Both as high as the one with more lines.
+            .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 4)
+    }
+}
+
+/// What went wrong with the two buttons, under them. A view of its own: a download moves often.
+private struct BookButtonsNote: View {
+    let bookID: String
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Group {
+            if case .failed(let reason) = app.downloads.state(of: bookID) { Text(reason).foregroundStyle(.secondary) }
+            if let problem = app.upNext?.problem { Text(problem).foregroundStyle(.red) }
+        }
+        .font(.footnote)
+        .multilineTextAlignment(.center)
+    }
+}
+
+/// A button's words over all of its half, 44 points high with the border.
+struct HalfLabel: View {
+    let title: String
+    let symbol: String
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        Label(title, systemImage: symbol)
+            // "Remove Download" is a hair too wide for half of a folded Duo.
+            .lineLimit(type <= .large ? 1 : nil)
+            .minimumScaleFactor(0.9)
+            .frame(maxWidth: .infinity, minHeight: 30, maxHeight: .infinity)
+    }
+}
+
 /// Download, follow, cancel or remove one book.
 struct DownloadControl: View {
     let book: Book
@@ -170,33 +218,29 @@ struct DownloadControl: View {
         Group {
             switch downloads.state(of: book.id) {
             case .none:
-                Button("Download", systemImage: "arrow.down.circle") { Task { await downloads.download(book, client: client) } }
+                Button { Task { await downloads.download(book, client: client) } } label: { HalfLabel(title: "Download", symbol: "arrow.down.circle") }
             case .downloading(let fraction):
                 HStack {
                     ProgressView(value: fraction).accessibilityLabel("Downloading")
-                    Button("Cancel Download", systemImage: "xmark.circle") { Task { await downloads.cancel(book.id) } }
-                        .labelStyle(.iconOnly)
+                    cancelButton
                 }
             case .downloaded:
-                Button("Remove Download", systemImage: "arrow.down.circle.fill") { confirmRemove = true }
+                Button { confirmRemove = true } label: { HalfLabel(title: "Remove Download", symbol: "arrow.down.circle.fill") }
                     .confirmationDialog("Remove the download?", isPresented: $confirmRemove) {
                         Button("Remove Download", role: .destructive) { downloads.delete(book.id) }
                     } message: {
                         Text("The book stays in your library to stream or download again.")
                     }
-            case .failed(let reason):
-                VStack(spacing: 4) {
-                    Text(reason).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                    HStack(spacing: 20) {
-                        Button("Try Again", systemImage: "arrow.clockwise") { Task { await downloads.download(book, client: client) } }
-                        Button("Cancel Download", systemImage: "xmark.circle") { Task { await downloads.cancel(book.id) } }
-                            .labelStyle(.iconOnly)
-                    }
+            case .failed:
+                HStack {
+                    Button { Task { await downloads.download(book, client: client) } } label: { HalfLabel(title: "Try Again", symbol: "arrow.clockwise") }
+                    cancelButton
                 }
             }
         }
+        .buttonStyle(.bordered)
         .font(.subheadline)
-        .padding(.top, 4)
+        .frame(maxWidth: .infinity, minHeight: 44)
         .sensoryFeedback(trigger: downloads.state(of: book.id)) { _, now in
             switch now {
             case .downloaded: .success
@@ -204,6 +248,13 @@ struct DownloadControl: View {
             default: nil
             }
         }
+    }
+
+    private var cancelButton: some View {
+        Button("Cancel Download", systemImage: "xmark.circle") { Task { await downloads.cancel(book.id) } }
+            .labelStyle(.iconOnly)
+            .buttonStyle(.borderless)
+            .frame(minWidth: 44, minHeight: 44)
     }
 }
 

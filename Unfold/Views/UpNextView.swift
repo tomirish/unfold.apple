@@ -173,20 +173,20 @@ struct UpNextButton: View {
     private var isPicked: Bool { upNext.picked.contains { $0.id == bookID } }
 
     var body: some View {
-        VStack(spacing: 4) {
-            Button(isPicked ? "In Up Next" : "Add to Up Next", systemImage: isPicked ? "checkmark" : "text.badge.plus") {
-                isWorking = true
-                Task {
-                    if isPicked { await upNext.remove([bookID]) } else { await upNext.add([bookID]) }
-                    isWorking = false
-                }
+        Button {
+            isWorking = true
+            Task {
+                if isPicked { await upNext.remove([bookID]) } else { await upNext.add([bookID]) }
+                isWorking = false
             }
-            .disabled(isWorking || (!isPicked && !upNext.canAdd(bookID)))
-            .accessibilityHint(isPicked ? "Takes it off Up Next" : "")
-            .sensoryFeedback(.success, trigger: isPicked) { _, now in now }
-            if let problem = upNext.problem { Text(problem).font(.footnote).foregroundStyle(.red).multilineTextAlignment(.center) }
+        } label: {
+            HalfLabel(title: isPicked ? "In Up Next" : "Add to Up Next", symbol: isPicked ? "checkmark" : "text.badge.plus")
         }
+        .buttonStyle(.bordered)
         .font(.subheadline)
+        .disabled(isWorking || (!isPicked && !upNext.canAdd(bookID)))
+        .accessibilityHint(isPicked ? "Takes it off Up Next" : "")
+        .sensoryFeedback(.success, trigger: isPicked) { _, now in now }
     }
 }
 
