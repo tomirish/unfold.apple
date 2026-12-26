@@ -186,6 +186,9 @@ public struct MediaProgress: Decodable, Sendable, Equatable {
         self.isFinished = isFinished
         self.lastUpdate = lastUpdate
     }
+
+    /// Heard in part.
+    var isBegun: Bool { !isFinished && currentTime > 0 }
 }
 
 /// A value that is nil when it can't be read, so one odd row never costs the rest of an answer.

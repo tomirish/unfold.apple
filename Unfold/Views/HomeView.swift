@@ -30,7 +30,13 @@ struct HomeView: View {
                     } else {
                         shelf("Continue Listening", library.continueListening, size: large) { LeftText(library: library, book: $0) }
                         upNextShelf
+                        if let home = app.home {
+                            shelf("Continue Series", Array(home.continueSeries.prefix(12)), size: small) { Text(home.seriesLines[$0.id] ?? $0.author) }
+                        }
                         shelf("Recently Added", library.recentlyAdded, size: small) { Text($0.author) }
+                        if let home = app.home {
+                            shelf("Discover", Array(home.discover.prefix(12)), size: small) { Text($0.author) }
+                        }
                     }
                 }
                 .padding(.vertical)

@@ -260,7 +260,7 @@ struct LibrarySearchTests {
     }
 }
 
-private final class FakeBrowseAPI: BrowseAPI, @unchecked Sendable {
+final class FakeBrowseAPI: BrowseAPI, @unchecked Sendable {
     private let lock = NSLock()
     private var failing = false
     private var log: [String] = []

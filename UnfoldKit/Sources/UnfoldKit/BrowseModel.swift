@@ -95,7 +95,9 @@ public final class BrowseModel {
     private var authorList: (library: String, authors: [Author])?
     private var listed: (library: String, lists: [(kind: BookList.Kind, list: Playlist)])?
     private var marks: [Bookmark]?
-    private var worked: Worked?
+    private var worked: Worked? { didSet { rounds += 1 } }
+    /// Counts the times it was worked out.
+    private(set) var rounds = 0
     /// The newest state asked for, and the work on it. While that runs, newer ones wait for it.
     @ObservationIgnored private var asked: Source?
     @ObservationIgnored private var working: Task<Void, Never>?
@@ -186,6 +188,11 @@ public final class BrowseModel {
     /// The last that was worked out, unless it is of another library.
     private var now: Worked? {
         worked.flatMap { $0.source.library == library.current?.id && $0.source.isDownloads == showsDownloadsOnly ? $0 : nil }
+    }
+
+    /// The books of the library by name with their shelves, for Home. Nil while there are only downloads.
+    var forHome: (books: [String: BookSummary], shelves: Shelves)? {
+        now.flatMap { $0.source.isDownloads ? nil : ($0.books, $0.byName) }
     }
 
     // MARK: Working it out
