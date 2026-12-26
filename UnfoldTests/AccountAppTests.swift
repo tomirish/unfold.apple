@@ -70,6 +70,7 @@ final class SmallServer: HTTPTransport, @unchecked Sendable {
             return ok(#"{"mediaProgress":[{"libraryItemId":"b1","currentTime":\#(savedPlace),"duration":36000,"isFinished":false}],"bookmarks":[]}"#)
         }
         if path == "/api/items/b1" { return ok(item) }
+        if path == "/api/items/b2" { return ok(#"{"id":"b2","media":{"metadata":{"title":"Another Book"},"duration":36000}}"#) }
         return HTTPResponse(status: 404, body: Data())
     }
 }
