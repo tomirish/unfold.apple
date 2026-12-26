@@ -73,6 +73,7 @@ struct MovedNotice: View {
     }
 }
 
+/// How the book plays: its speed, and Voice Boost.
 struct SpeedMenu: View {
     let player: Player
     /// With a symbol, for the player's strip.
@@ -80,11 +81,13 @@ struct SpeedMenu: View {
 
     var body: some View {
         Menu {
+            Toggle("Voice Boost", systemImage: "waveform", isOn: Binding(get: { player.hasVoiceBoost }, set: { player.setVoiceBoost($0) }))
             Picker("Speed", selection: Binding(get: { player.speed }, set: { player.setSpeed($0) })) {
                 ForEach(BookSpeeds.choices, id: \.self) { value in
                     Text(Self.label(value)).tag(value)
                 }
             }
+            .pickerStyle(.inline)
         } label: {
             if isLarge {
                 Label(Self.label(player.speed), systemImage: "gauge.with.dots.needle.67percent").monospacedDigit()
@@ -93,7 +96,7 @@ struct SpeedMenu: View {
             }
         }
         .accessibilityLabel("Speed")
-        .accessibilityValue(Self.label(player.speed))
+        .accessibilityValue(Self.label(player.speed) + (player.hasVoiceBoost ? ", Voice Boost" : ""))
     }
 
     static func label(_ value: Double) -> String {

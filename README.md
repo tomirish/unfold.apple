@@ -22,6 +22,10 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 - Chapters: the one playing, previous and next, and a list that jumps.
 - Speed from 0.8x to 3x, kept per book on the phone. Time left is shown at that speed.
+- Voice Boost, in the speed menu: quiet narrators louder and clearer, loud parts held. Off until
+  turned on, and kept per book as the speed is; the next book of a series takes it over. Turned on or
+  off while a book plays, it is silent for up to half a second and goes on where it was. On iPhone, iPad
+  and Mac.
 - A sleep timer (5 to 60 minutes, or the end of the chapter) that counts only while playing. The last
   30 seconds get softer. A shake in the last two minutes, also with the phone locked, brings the sound
   back and adds five minutes. The next Play goes back 30 seconds. On iPhone and iPad it also takes a time of

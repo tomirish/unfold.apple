@@ -45,6 +45,7 @@ final class MadeUpEngine: AudioEngine {
     func pause() { wantsSound = false; isInterrupted = false }
     func seek(to position: TrackPosition) { begin(at: position) }
     func setRate(_ rate: Double) { self.rate = rate }
+    func setVoiceBoost(_ isOn: Bool) {}
     private(set) var volume = 1.0
     func setVolume(_ volume: Double, over seconds: Double) { self.volume = volume }
     var position: TrackPosition? { hasFailed || !hasLoaded ? nil : place }
@@ -247,7 +248,7 @@ final class App {
         offline = OfflinePlayback(remote: client, local: client, store: store, now: { time.date })
         engine = MadeUpEngine(server: server, seed: seed)
         player = Player(api: offline, engine: engine, device: DeviceInfo(deviceId: "phone", clientVersion: "0.1.0", model: "iPhone"),
-                        speeds: BookSpeeds(defaults: defaults), settings: PlaybackSettings(defaults: defaults),
+                        speeds: BookSpeeds(defaults: defaults), boosts: BookBoosts(defaults: defaults), settings: PlaybackSettings(defaults: defaults),
                         sleepSettings: SleepSettings(defaults: defaults), shake: shake, uptime: { time.seconds }, now: { time.date })
         feed = NowPlayingFeed(player: player, uptime: { time.seconds })
         player.history = PlaybackHistory(folder: store.historyFolder, now: { time.date })

@@ -16,9 +16,9 @@ enum StripPart: Int, CaseIterable {
     }
 
     /// Drawn in the accent: its panel is open, or it changes how the book plays now.
-    func isOn(speed: Double, sleep: SleepTimer, open: PlayerPanel?) -> Bool {
+    func isOn(speed: Double, boost: Bool, sleep: SleepTimer, open: PlayerPanel?) -> Bool {
         switch self {
-        case .speed: speed != 1
+        case .speed: speed != 1 || boost
         case .sleep: sleep != .off || open == .sleep
         default: open == panel
         }
@@ -60,7 +60,8 @@ struct PlayerStrip: View {
                 button(part)
                     .menuStyle(.button)
                     .buttonStyle(StripButtonStyle(index: part.rawValue, isRow: columns == 1, height: compact ? 56 : 76,
-                                                  isOn: part.isOn(speed: player.speed, sleep: player.sleep, open: panel)))
+                                                  isOn: part.isOn(speed: player.speed, boost: player.hasVoiceBoost, sleep: player.sleep,
+                                                                  open: panel)))
                     .accessibilityFocused($focused, equals: part)
                     .accessibilityAddTraits(part.panel != nil && part.panel == panel ? .isSelected : [])
             }
