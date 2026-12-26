@@ -121,6 +121,10 @@ Play they are looked at in this order, and the first that moves the place rules 
 - **Heard again:** a book that was finished when it was opened means the series is heard again, and
   its finished books count too, until a book not yet finished is opened. Only the device knows this.
 - **Speed:** a book with no speed of its own takes that of the book before it in the series.
+- **Voice Boost:** one switch in the speed menu, kept and handed on as the speed is; no equalizer and no
+  levels. `VoiceBoost` (UnfoldKit) cuts rumble, adds a little presence, lifts quiet speech by about 8 dB and
+  loud speech by 1 to 2, and holds every sample under -1 dB. It works in an audio tap on the track
+  (`VoiceBoostTap`), before speed and volume, so the sleep timer's fade is as it was. Off, there is no tap.
 - **Picks:** a pick leaves the list when it begins to play. A finished book can be picked and plays
   from its start.
 - **Continue the series:** one switch, on at first. Off, only the picks play on.

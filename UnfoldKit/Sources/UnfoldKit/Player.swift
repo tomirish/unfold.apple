@@ -26,6 +26,8 @@ public protocol AudioEngine: AnyObject {
     func pause()
     func seek(to position: TrackPosition)
     func setRate(_ rate: Double)
+    /// Voice Boost, for what is loaded and what will be. Off, the sound is the file's own.
+    func setVoiceBoost(_ isOn: Bool)
     /// Goes evenly from the volume now to this one (0 to 1), at once when `seconds` is 0. It stays so
     /// whatever is loaded, played or paused.
     func setVolume(_ volume: Double, over seconds: Double)
@@ -64,6 +66,25 @@ public struct BookSpeeds: @unchecked Sendable {
     }
 }
 
+/// Which books play with Voice Boost, kept on this device as the speeds are.
+public struct BookBoosts: @unchecked Sendable {
+    private let defaults: UserDefaults
+    private let key = "bookVoiceBoosts"
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    /// Nil for a book it was never set for.
+    func remembered(for bookID: String) -> Bool? { defaults.dictionary(forKey: key)?[bookID] as? Bool }
+
+    func set(_ isOn: Bool, for bookID: String) {
+        var all = defaults.dictionary(forKey: key) ?? [:]
+        all[bookID] = isOn
+        defaults.set(all, forKey: key)
+    }
+}
+
 /// Listening: one book at a time, its place kept on the server.
 ///
 /// The app calls `tick()` about once a second while it runs. Time listened counts time with sound,
@@ -82,6 +103,7 @@ public final class Player {
     public private(set) var elapsed: Double = 0 { didSet { followSleep() } }
     public private(set) var failure: String?
     public private(set) var speed: Double = 1
+    public private(set) var hasVoiceBoost = false
     public private(set) var sleep = SleepTimer.off {
         didSet {
             if sleep == .off, nightStart != nil { nightStart = nil }
@@ -108,7 +130,7 @@ public final class Player {
     @ObservationIgnored public var onSent: (() -> Void)?
     /// Told each book once it is loaded.
     @ObservationIgnored public var onOpen: ((String) -> Void)?
-    /// Asked, for a book with no speed of its own, which book of the series was heard before it.
+    /// Asked, for a book with no speed or Voice Boost of its own, which book of the series was heard before it.
     @ObservationIgnored public var bookBefore: ((String) -> String?)?
     /// Asked at the end of a book which one plays next, if any, with the sleep timer as it stands.
     @ObservationIgnored public var nextBook: ((SleepTimer) -> String?)?
@@ -140,6 +162,7 @@ public final class Player {
     let device: DeviceInfo
     private let syncEvery: Double
     private let speeds: BookSpeeds
+    private let boosts: BookBoosts
     public let settings: PlaybackSettings
     private let sleepSettings: SleepSettings
     private let sleepWatch: SleepWatch
@@ -201,7 +224,7 @@ public final class Player {
 
     /// `uptime` is a clock, in seconds, that stands still while the device is asleep.
     public init(api: OfflinePlayback, engine: any AudioEngine, device: DeviceInfo, syncEvery: Double = 15,
-                speeds: BookSpeeds = BookSpeeds(), settings: PlaybackSettings = PlaybackSettings(),
+                speeds: BookSpeeds = BookSpeeds(), boosts: BookBoosts = BookBoosts(), settings: PlaybackSettings = PlaybackSettings(),
                 sleepSettings: SleepSettings = SleepSettings(), shake: (any ShakeSensor)? = nil,
                 uptime: @escaping @MainActor () -> Double = { ProcessInfo.processInfo.systemUptime },
                 now: @escaping @MainActor () -> Date = { Date() }) {
@@ -210,6 +233,7 @@ public final class Player {
         self.device = device
         self.syncEvery = syncEvery
         self.speeds = speeds
+        self.boosts = boosts
         self.settings = settings
         self.sleepSettings = sleepSettings
         sleepWatch = SleepWatch(engine: engine, shake: shake, settings: sleepSettings)
@@ -505,6 +529,13 @@ public final class Player {
         if let id = session?.libraryItemId { speeds.set(clamped, for: id) }
     }
 
+    /// Turns Voice Boost on or off for this book and remembers it for next time.
+    public func setVoiceBoost(_ isOn: Bool) {
+        hasVoiceBoost = isOn
+        engine.setVoiceBoost(isOn)
+        if let id = session?.libraryItemId { boosts.set(isOn, for: id) }
+    }
+
     private func followSleep() { sleepWatch.follow(secondsToSleep, isPlaying: isPlaying) }
 
     /// The listener sets the timer, or turns it off: then none starts by itself for the rest of the night.
@@ -731,6 +762,11 @@ public final class Player {
             }
         }
         speed = speeds.speed(for: opened.libraryItemId)
+        if boosts.remembered(for: opened.libraryItemId) == nil,
+           let taken = bookBefore?(opened.libraryItemId).flatMap(boosts.remembered) {
+            boosts.set(taken, for: opened.libraryItemId)
+        }
+        hasVoiceBoost = boosts.remembered(for: opened.libraryItemId) ?? false
         loadAudio()
         onOpen?(opened.libraryItemId)
     }
@@ -738,6 +774,7 @@ public final class Player {
     private func loadAudio() {
         guard let session else { return }
         audio = api.trackURLs(of: session)
+        engine.setVoiceBoost(hasVoiceBoost)
         engine.load(audio, at: timeline.locate(elapsed))
         engine.setRate(speed)
     }

@@ -491,6 +491,23 @@ struct UpNextTests {
         #expect(here.playing == "s3" && here.player.speed == 1)
     }
 
+    @Test func theNextOfASeriesTakesVoiceBoost() async {
+        await here.load()
+        await here.play("s1")
+        here.player.setVoiceBoost(true)
+        await here.upNext.add(["p1"])
+        await here.hearTheEnd()
+        #expect(here.playing == "p1" && !here.player.hasVoiceBoost)
+        await here.hearTheEnd()
+        #expect(here.playing == "s2" && here.player.hasVoiceBoost && here.phone.engine.isBoosted)
+        // Off is a choice of its own, which stays.
+        here.player.setVoiceBoost(false)
+        await here.play("s1")
+        #expect(here.player.hasVoiceBoost)
+        await here.play("s2")
+        #expect(!here.player.hasVoiceBoost)
+    }
+
     // MARK: From a playlist
 
     @Test func aPlaylistPlaysOnFromTheBookTapped() async throws {

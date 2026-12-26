@@ -372,7 +372,8 @@ final class Phone {
         let engine = FakeAudioEngine()
         let playback = OfflinePlayback(remote: api, local: api, store: store, patience: StoryPatience(), now: { clock.date })
         let player = Player(api: playback, engine: engine, device: device,
-                            speeds: BookSpeeds(defaults: defaults), settings: settings, sleepSettings: SleepSettings(defaults: defaults),
+                            speeds: BookSpeeds(defaults: defaults), boosts: BookBoosts(defaults: defaults), settings: settings,
+                            sleepSettings: SleepSettings(defaults: defaults),
                             uptime: { clock.seconds }, now: { clock.date })
         return (engine, playback, player)
     }
