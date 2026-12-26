@@ -384,6 +384,16 @@ struct UpNextTests {
         #expect(here.list == ["s3", "s4"])
     }
 
+    /// The last book of another series was heard elsewhere, and is called finished here with nothing playing.
+    @Test func aBookOnlyMarkedAsFinishedWasNotHeard() async throws {
+        shelves.addBook("w1", series: [("wood", "1")])
+        server.set(40, in: "s2")
+        clock.advance(60)
+        try await FakeConnection(server: server, user: "u1").markFinished("w1", at: nil)
+        await here.load()
+        #expect(here.list == ["s3", "s4"])
+    }
+
     /// A pick between two books of a series, or one chosen outright, leads back to it.
     @Test func aBookOutsideAnySeriesLeadsBackToTheSeries() async {
         server.set(40, in: "s2")
