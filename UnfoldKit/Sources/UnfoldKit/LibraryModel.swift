@@ -305,7 +305,8 @@ public final class LibraryModel {
         if place.isFinished != finished.contains(id) {
             if place.isFinished { finished.insert(id) } else { finished.remove(id) }
         }
-        if before?.isFinished ?? false != place.isFinished || before?.isBegun ?? false != place.isBegun { turns += 1 }
+        if before?.isFinished ?? false != place.isFinished || before?.isBegun ?? false != place.isBegun
+            || before?.isPutAway ?? false != place.isPutAway { turns += 1 }
     }
 }
 

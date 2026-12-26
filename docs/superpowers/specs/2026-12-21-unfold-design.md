@@ -168,7 +168,8 @@ Play they are looked at in this order, and the first that moves the place rules 
   a book is begun or finished (`LibraryModel.turns`), and when Up Next changes. Never as a place moves on.
 - **Up Next** is what plays by itself after this book. **Continue Series** has the next book of each other series
   a book was finished of, the last heard first. A series with a book in progress stays out, and so does any
-  book in Up Next while that row is on.
+  book in Up Next while that row is on. A book heard for less than a minute and taken off Continue Listening
+  counts as not begun here.
 - **Discover** has books that were not started, of a series the first one only, and none of a series that was
   begun. Their order comes from the day and the book's id, so it holds for a day.
 - **The rows and their order** (`HomeLayout`) are the device's. A row with nothing in it stays away.

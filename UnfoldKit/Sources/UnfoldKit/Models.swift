@@ -192,6 +192,9 @@ public struct MediaProgress: Decodable, Sendable, Equatable {
 
     /// Heard in part.
     var isBegun: Bool { !isFinished && currentTime > 0 }
+
+    /// Heard for less than a minute and then taken off Continue Listening.
+    var isPutAway: Bool { isBegun && currentTime < 60 && hideFromContinueListening == true }
 }
 
 /// A value that is nil when it can't be read, so one odd row never costs the rest of an answer.
