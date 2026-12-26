@@ -155,6 +155,22 @@ Play they are looked at in this order, and the first that moves the place rules 
   A download can be paused, stopped or tried again. Paused, it keeps the files that are here; the
   system may drop the part of a file it holds.
 
+## Home
+
+- **The rows are worked out on the device** (`HomeModel`, `HomeShelves`), beside the screen: after a load, when
+  a book is begun or finished (`LibraryModel.turns`), and when Up Next changes. Never as a place moves on.
+- **Up Next** is what plays by itself after this book. **Continue Series** has the next book of each other series
+  a book was finished of, the last heard first. A series with a book in progress stays out, and so does any
+  book in Up Next while that row is on.
+- **Discover** has books that were not started, of a series the first one only, and none of a series that was
+  begun. Their order comes from the day and the book's id, so it holds for a day.
+- **The rows and their order** (`HomeLayout`) are the device's. A row with nothing in it stays away.
+- **A collection or playlist** is kept with the downloads. The server answers with every detail of its books, so
+  only one that is on is asked for, at most once an hour, whether or not it got through. One the server no
+  longer has leaves Home and says so in Customize Home. This Week uses the record Stats keeps for ten minutes.
+- **Two rows side by side** from 800 points on, not at the largest text sizes. The left one ends at the open
+  Duo's fold (`BookPlace`), so no cover lies on it.
+
 ## The Library
 
 - **Series, authors and narrators** are worked out on the device from the list of books, beside the

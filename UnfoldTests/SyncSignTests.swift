@@ -51,7 +51,7 @@ struct SyncSignTests {
     }
 
     private func home(_ app: AppModel) throws -> Shown {
-        try show(app) { HomeView(library: $0, player: $1, client: $2, path: .constant([])) {} }
+        try show(app) { HomeView(library: $0, player: $1, client: $2, path: .constant([])) {}.environment(Navigation()) }
     }
 
     private func status(_ shown: Shown) -> SyncStatus { SyncStatus(app: shown.app, sync: shown.sync, library: shown.library) }

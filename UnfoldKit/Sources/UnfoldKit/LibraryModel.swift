@@ -48,6 +48,9 @@ public final class LibraryModel {
     public private(set) var books: [BookSummary] = []
     public private(set) var continueListening: [BookSummary] = []
     public private(set) var progress: [String: MediaProgress] = [:]
+    /// Counts each time the places were read again, or a book was begun or finished here. A place that only
+    /// moves on is not counted, so what hangs on this is not worked out again while a book plays.
+    public private(set) var turns = 0
     public private(set) var error: ABSError?
     public private(set) var isLoading = false
     public var search = ""
@@ -109,9 +112,6 @@ public final class LibraryModel {
 
     /// Whether the books on this device stand in for a library that can't load.
     public func standsIn(for downloaded: [DownloadedBook]) -> Bool { couldNotLoad && !downloaded.isEmpty }
-
-    /// The newest books in the library, the last one added first.
-    public var recentlyAdded: [BookSummary] { Array(books.sorted { $0.addedAt > $1.addedAt }.prefix(12)) }
 
     /// The books among these that the search finds, all of them with nothing typed. Without a
     /// `query` of its own it is `search`.
@@ -247,6 +247,7 @@ public final class LibraryModel {
         // The server knows, and brings a book back when another device plays it.
         hidden = hidden.filter { places[$0]?.hideFromContinueListening != true }
         progress = places
+        turns += 1
         onProgress?(places)
         for id in heard {
             if let here = placeHere?(id), here.currentTime != places[id]?.currentTime || here.isFinished != places[id]?.isFinished {
@@ -269,16 +270,22 @@ public final class LibraryModel {
     /// For a book's own page: its place now, with what the server just `told` about it.
     public func recall(_ id: String, told: MediaProgress? = nil) {
         if let told { onProgress?([id: told]) }
-        if let here = placeHere?(id) ?? told { progress[id] = here }
+        if let here = placeHere?(id) ?? told { put(here, of: id) }
     }
 
     /// The book listened to last comes first; a finished one leaves Continue Listening.
     private func show(_ place: MediaProgress, of id: String) {
-        progress[id] = place
+        put(place, of: id)
         guard place.isFinished || continueListening.first?.id != id,
               let book = books.first(where: { $0.id == id }) else { return }
         continueListening.removeAll { $0.id == id }
         if !place.isFinished { continueListening.insert(book, at: 0) }
+    }
+
+    private func put(_ place: MediaProgress, of id: String) {
+        let before = progress[id]
+        progress[id] = place
+        if before?.isFinished ?? false != place.isFinished || before?.isBegun ?? false != place.isBegun { turns += 1 }
     }
 }
 

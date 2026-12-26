@@ -825,6 +825,14 @@ struct UpNextRouteTests {
         #expect(list.name == "Prizes" && list.books.map(\.id) == ["b2"] && !list.isUpNext)
     }
 
+    /// For Home, which asks for the one that is on it.
+    @Test func readsOneCollectionAlone() async throws {
+        let (client, net) = client("{\"id\":\"c\",\"libraryId\":\"lib\",\"name\":\"Prizes\",\"books\":[\(Self.book),{\"id\":null}]}")
+        let list = try await client.collection("c")
+        #expect(net.requests.map(\.path) == ["/api/collections/c"])
+        #expect(list.name == "Prizes" && list.bookIDs == ["b2"])
+    }
+
     @Test func sendsEachChangeAsTheServerWantsIt() async throws {
         let (client, net) = client(Self.list)
         _ = try await client.createUpNext(in: "lib", with: ["b1"])
