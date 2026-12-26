@@ -40,7 +40,7 @@ struct UpNextPanel: View {
             ForEach(upNext.picked) { book in
                 UpNextRow(book: book, client: client)
                     .swipeActions {
-                        Button("Take Off", systemImage: "minus.circle", role: .destructive) { remove(book) }
+                        Button("Take Off", systemImage: "minus.circle", role: .destructive) { remove(book) }.tint(.red)
                     }
                     .contextMenu {
                         playNow(book)
@@ -150,16 +150,37 @@ struct DownloadSettingsRows: View {
     @Bindable var ahead: AheadDownloads
 
     var body: some View {
-        Picker(selection: $ahead.ahead) {
+        ExplainedPicker(title: "Download Ahead",
+                        detail: "The book you are in and the next ones, after five minutes of listening. 5 GB always stay free.",
+                        selection: $ahead.ahead) {
             ForEach(DownloadsAhead.allCases, id: \.self) { Text($0.title).tag($0) }
-        } label: {
-            Text("Download Ahead")
-            Text("The book you are in and the next ones, after five minutes of listening. 5 GB always stay free.")
         }
         Toggle("Use Mobile Data", isOn: $ahead.usesMobileData).disabled(ahead.ahead == .off)
         Toggle(isOn: $ahead.removesFinished) {
             Text("Remove When Finished")
             Text("A download goes once its book is finished on this device")
+        }
+    }
+}
+
+/// A choice with a line that says what it is for. On a phone the value has no room beside them and stands below,
+/// where the system's button would begin its text a little to the right of theirs.
+struct ExplainedPicker<Value: Hashable, Choices: View>: View {
+    let title: String
+    let detail: String
+    @Binding var selection: Value
+    @ViewBuilder let choices: Choices
+
+    var body: some View {
+        LabeledContent {
+            Picker(title, selection: $selection) { choices }
+                .labelsHidden()
+                #if os(iOS)
+                .padding(.leading, -12)
+                #endif
+        } label: {
+            Text(title)
+            Text(detail)
         }
     }
 }

@@ -223,7 +223,8 @@ struct BookmarksPanel: View {
                     .rowButton()
                     .tint(.primary)
                     .swipeActions {
-                        Button("Delete", role: .destructive) { Task { await bookmarks.delete(mark) } }
+                        // The accent goes for a button that deletes too, unless it has a color of its own.
+                        Button("Delete", role: .destructive) { Task { await bookmarks.delete(mark) } }.tint(.red)
                         Button("Rename") {
                             newTitle = mark.title
                             renaming = mark

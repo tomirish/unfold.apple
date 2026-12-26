@@ -189,7 +189,7 @@ struct ProfileTests {
         let shown = try await show(await start(), page: .sleep)
         defer { shown.window.isHidden = true }
         try await expect(shown.window, says: ["Start by Itself", "Always", "Shake for 5 More Minutes", "last two minutes", "Go Back After Sleep", "2 Minutes",
-                                              "the longer of the two"])
+                                              "goes back further", "only has Bluetooth"])
         try await flip(try #require(switches(on: shown).last))
         #expect(!settings.isShakeOn && !settings.isNightOn)
     }
@@ -214,10 +214,25 @@ struct ProfileTests {
         #expect(!upNext.continuesSeries && ahead.usesMobileData && !ahead.removesFinished)
     }
 
+    /// The value began a little to the right of the words above it.
+    @Test(arguments: [(ProfilePage.sleep, "Go Back After Sleep", "2 Minutes"), (.downloads, "Download Ahead", "Next 3")])
+    func aValueBelowItsWordsBeginsWhereTheyDo(page: ProfilePage, title: String, value: String) async throws {
+        let app = await start()
+        let sleep = SleepSettings(), ahead = try #require(app.ahead), before = (sleep.rewind, ahead.ahead)
+        defer { (sleep.rewind, ahead.ahead) = before }
+        (sleep.rewind, ahead.ahead) = (120, .three)
+        let shown = try await show(app, page: page)
+        defer { shown.window.isHidden = true }
+        try await expect(shown.window, says: [title, value])
+        let lines = try Screen.lines(of: shown.window)
+        let words = try #require(lines.first { $0.text.hasPrefix(title) }), below = try #require(lines.first { $0.text.hasPrefix(value) })
+        #expect(abs(words.place.minX - below.place.minX) < 5, "\(words.place), \(below.place)")
+    }
+
     @Test func theOtherPagesHaveWhatSettingsHad() async throws {
         let app = await start(isAdmin: true)
         let expected: [(ProfilePage, [String])] = [
-            (.downloads, ["No Downloads", "Settings", "Books on This Device", "Room Left"]),
+            (.downloads, ["No Downloads", "Settings", "Books on This Device", "Space Used", "Space Left"]),
             (.recent, ["Book b1", "42 min"]),
             (.account, ["Name", "demo", "Server", "books.example.com", "Sign Out"]),
             (.users, ["Users"]),
@@ -259,7 +274,7 @@ struct ProfileTests {
     @Test func heldWideTheRowsAndThePageAreSideBySide() async throws {
         let app = await start()
         var shown = try await show(app, isWide: true)
-        try await expect(shown.window, says: ["Room Left"])
+        try await expect(shown.window, says: ["Space Used", "Space Left"])
         shown.window.isHidden = true
         shown = try await show(app, page: .playback, isWide: true)
         defer { shown.window.isHidden = true }

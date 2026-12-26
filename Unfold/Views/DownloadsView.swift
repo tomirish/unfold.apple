@@ -1,8 +1,8 @@
 import SwiftUI
 import UnfoldKit
 
-/// The books on this device and on their way to it, by series and in its order, with the room they take
-/// and the room left. One goes by a swipe, a series by the menu at its name.
+/// The books on this device and on their way to it, by series and in its order, with the space they use
+/// and the space left. One goes by a swipe, a series by the menu at its name.
 struct DownloadsView: View {
     @Environment(AppModel.self) private var app
     @State private var sizes: [String: Int] = [:]
@@ -30,8 +30,8 @@ struct DownloadsView: View {
             }
             Section {
                 LabeledContent("Books on This Device", value: "\(downloads.downloaded.count)")
-                LabeledContent("Room They Take", value: Self.text(Int64(sizes.values.reduce(0, +))))
-                if let room { LabeledContent("Room Left", value: Self.text(room)) }
+                LabeledContent("Space Used", value: Self.text(Int64(sizes.values.reduce(0, +))))
+                if let room { LabeledContent("Space Left", value: Self.text(room)) }
             }
         }
         .navigationTitle("Downloads")
@@ -50,7 +50,7 @@ struct DownloadsView: View {
             ForEach(group.books) { book in
                 DownloadRow(book: book, size: sizes[book.id], downloads: downloads, client: app.client)
                     .swipeActions {
-                        Button("Remove", systemImage: "trash", role: .destructive) { Task { await downloads.remove([book.id]) } }
+                        Button("Remove", systemImage: "trash", role: .destructive) { Task { await downloads.remove([book.id]) } }.tint(.red)
                     }
             }
         } header: {
@@ -74,7 +74,7 @@ struct DownloadsView: View {
                 if let client = app.client {
                     BookRow(book: book.summary, detail: book.size > 0 ? Self.text(book.size) : book.author, client: client)
                         .swipeActions {
-                            Button("Skip", systemImage: "xmark.circle", role: .destructive) { ahead.skip(book.id) }
+                            Button("Skip", systemImage: "xmark.circle", role: .destructive) { ahead.skip(book.id) }.tint(.red)
                         }
                 }
             }
@@ -137,7 +137,7 @@ struct DownloadRow: View {
         case .failed:
             button("Try Again", "arrow.clockwise.circle") { await downloads.goOn(book.id) }
         default:
-            Image(systemName: "checkmark.circle.fill").foregroundStyle(.secondary).accessibilityLabel("Downloaded")
+            EmptyView()
         }
     }
 

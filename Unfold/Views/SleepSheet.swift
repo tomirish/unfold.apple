@@ -108,11 +108,10 @@ struct SleepSettingsRows: View {
             Text("Shake for 5 More Minutes")
             Text("In the last two minutes of the sleep timer")
         }
-        Picker(selection: $rewind) {
+        ExplainedPicker(title: "Go Back After Sleep",
+                        detail: "Play starts this much earlier. If “Rewind When You Come Back” goes back further, Play goes back that far instead.",
+                        selection: $rewind) {
             ForEach(SleepSettings.rewinds, id: \.self) { Text(Self.label($0)).tag($0) }
-        } label: {
-            Text("Go Back After Sleep")
-            Text("Play starts this much earlier. When you were away longer, the longer of the two rewinds counts.")
         }
     }
 

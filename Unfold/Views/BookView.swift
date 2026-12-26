@@ -174,7 +174,7 @@ struct DownloadControl: View {
                         .labelStyle(.iconOnly)
                 }
             case .downloaded:
-                Button("Remove Download", systemImage: "arrow.down.circle.fill") { confirmRemove = true }
+                Button("Remove Download", systemImage: "trash") { confirmRemove = true }
                     .confirmationDialog("Remove the download?", isPresented: $confirmRemove) {
                         Button("Remove Download", role: .destructive) { downloads.delete(book.id) }
                     } message: {
