@@ -27,7 +27,7 @@ CarPlay Audio on.
 - `scripts/rough_run.sh`: hours of rough use before a build goes out, and what counts as a fault
   (`docs/rough-run.md`). `package` needs no simulator; `simulator` uses the real app for minutes: run it
   after any change to the player's controls or its menu, whose slow presses only it tests.
-- `scripts/test_all.sh`: the package's and the app's tests on a clean commit, side by side (`scripts/run_tests.sh`), the
+- `scripts/test_all.sh`: the package's and the app's tests on a clean commit (`scripts/run_tests.sh`), the
   app's on `SIMULATORS` simulators at once: `SIMULATOR` and "<its name> 2" and so on, which `scripts/test_app_split.py`
   makes when they are not there and shuts down when it started them. It notes what passed.
 - `scripts/test_changed.sh`: what an upload runs: the tests that the changes since the last commit that passed need
