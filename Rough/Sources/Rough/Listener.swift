@@ -13,8 +13,8 @@ enum Limits {
     /// Silence with a good connection, while the button says Pause.
     static let silence = 60.0
     /// The place may be this far off after a pause, and after Unfold was closed by the system. The
-    /// look is once a second, and a second at the highest speed is 3 seconds of book.
-    static let place = 4.0, placeAfterClosing = 17.0
+    /// look is once a second and may miss one, and a second at the highest speed is 3 seconds of book.
+    static let place = 7.0, placeAfterClosing = 17.0
     /// The furthest Play goes back after a stop.
     static let rewind = 30.0
     /// The main actor kept for this long in one go, in seconds of this Mac's processor time.
@@ -180,7 +180,7 @@ final class Listener {
         for (book, left) in left.sorted(by: { $0.key < $1.key }) where !movedElsewhere.contains(book) {
             let row = server.rows[book]
             let length = server.book(book).duration
-            let isThere = row.map { abs($0.time - left.place) <= (left.wasClosed ? Limits.placeAfterClosing * 3 : Limits.place) } ?? (left.place < 1)
+            let isThere = row.map { abs($0.time - left.place) <= (left.wasClosed ? Limits.placeAfterClosing * 3 : Limits.place) } ?? (left.place < (left.wasClosed ? Limits.placeAfterClosing * 3 : 1))
             // A finished book opens at its start, and stays finished until something of it is heard.
             let isStillFinished = row?.isFinished == true && left.place < 1
             if !isThere, !isStillFinished, length - left.place > 15 {
