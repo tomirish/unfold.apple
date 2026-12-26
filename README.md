@@ -116,6 +116,9 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - The button on top of Home chooses the rows and their order, and has more: Listen Again, Downloaded, This
   Week, and any collection or playlist. Kept on the device.
 - Home shows two rows side by side on an unfolded phone held wide and on a wide iPad.
+- The sign on top of Home says whether your server has everything you heard: a check, how much is still on the
+  device, No Server, or a book it won't take. Tap it for the books, the last sync and Try Again. What waits is
+  sent by itself, every three minutes while Unfold is open.
 - Library: the list pushes the book on a narrow screen, and has it alongside on a wide one, lying or
   upright.
 - On a wide screen the list of the Library and the rows of Profile can be put away with the button at their

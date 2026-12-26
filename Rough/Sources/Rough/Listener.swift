@@ -520,7 +520,8 @@ final class Listener {
             wantsSound = player.isPlaying
         }
         // Reasons to stop that the person can see.
-        let hasRunOut = sleepWasSet && player.sleep == .off && !player.isPlaying
+        // Asleep, the book stays loaded. With none, it was over, and another may have been asked for since.
+        let hasRunOut = sleepWasSet && player.sleep == .off && !player.isPlaying && player.session != nil
         let hasFailed = player.failed.map { $0.bookID == player.session?.libraryItemId || player.session == nil } ?? false
         if wantsSound, (hasFailed && now - lastTouch > 2) || hasRunOut {
             wantsSound = false

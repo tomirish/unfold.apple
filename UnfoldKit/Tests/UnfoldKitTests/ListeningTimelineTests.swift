@@ -146,6 +146,9 @@ final class FakeServer: @unchecked Sendable {
     func answers(_ book: String) -> Bool { if case .never = answer(for: book) { false } else { true } }
     /// How `/api/session/local` answers for one book: a deleted one is a 500, one out of reach a 403.
     func refuseLocal(_ book: String, with status: Int?) { lock.withLock { refusals[book] = status } }
+    /// Every local session fails like this.
+    func failLocal(with error: ABSError?) { lock.withLock { localError = error } }
+    private var localError: ABSError?
     /// The books of the local sessions it would not take.
     var localsRefused: [String] { lock.withLock { refused } }
     var playsOpened: [String] { lock.withLock { plays } }
@@ -204,6 +207,7 @@ final class FakeServer: @unchecked Sendable {
     fileprivate func local(_ session: LocalSession, user: String) throws {
         try lock.withLock {
             try check()
+            if let localError { throw localError }
             if let status = refusals[session.libraryItemId] {
                 refused.append(session.libraryItemId)
                 throw ABSError.server(status)

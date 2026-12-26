@@ -20,6 +20,8 @@ final class AppModel {
     private(set) var finish: FinishModel?
     private(set) var upNext: UpNextModel?
     private(set) var ahead: AheadDownloads?
+    /// Whether the server has everything heard here.
+    private(set) var sync: SyncModel?
     /// The Library by series, author, narrator and list, and the search over all of it.
     private(set) var browse: BrowseModel?
     /// The rows of Home. Nil on the Mac and Apple TV, whose Home has none of them.
@@ -166,6 +168,12 @@ final class AppModel {
         ahead?.check()
     }
 
+    /// Try Again in the sheet of the sync sign.
+    func trySyncAgain() async {
+        await sync?.tryAgain()
+        if library?.error != nil { await library?.load() }
+    }
+
     /// Sends listening done with no connection.
     func sendOfflineListening() async {
         await offline?.sendPending()
@@ -216,6 +224,7 @@ final class AppModel {
         finish = nil
         upNext = nil
         ahead = nil
+        sync = nil
         browse = nil
         home = nil
         stats = nil
@@ -270,7 +279,10 @@ final class AppModel {
         player.history = PlaybackHistory(store: downloadStore)
         let library = LibraryModel(api: client)
         let places = downloadStore
-        library.onProgress = { places.noteServerPlaces($0, for: saved.userID) }
+        library.onProgress = {
+            places.noteServerPlaces($0, for: saved.userID)
+            Task { await offline.heardFromServer() }
+        }
         library.placeHere = { places.place(of: $0) }
         let upNext = UpNextModel(client: client, library: library, store: downloadStore)
         let ahead = AheadDownloads(upNext: upNext, library: library, downloads: downloads, store: downloadStore, client: client)
@@ -287,10 +299,14 @@ final class AppModel {
             Task { await browse?.load() }
             Task { await self?.home?.refreshLists() }
         }
-        player.onSent = { [weak self, weak library] in
+        let sync = SyncModel(playback: offline)
+        let gotThrough = { [weak self, weak library] in
             if library?.error != nil { Task { await self?.serverMayBeBack() } }
         }
+        player.onSent = gotThrough
+        sync.onSent = gotThrough
         self.offline = offline
+        self.sync = sync
         self.client = client
         self.credentials = saved
         self.library = library
@@ -326,6 +342,8 @@ final class AppModel {
                 guard let self else { return }
                 await self.player?.tick()
                 self.bridge?.refresh()
+                // With the sign-in refused nothing gets through, and signing in again sends it.
+                if !self.signInNeeded { self.sync?.tick() }
             }
         }
     }

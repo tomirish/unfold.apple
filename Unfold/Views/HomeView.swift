@@ -31,7 +31,8 @@ struct HomeView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
-                    if let notice = LibraryNotice(app: app, library: library) {
+                    // Only for signing in again: a server that is away is the sync sign's.
+                    if app.signInNeeded, let notice = LibraryNotice(app: app, library: library) {
                         NoticeBox(notice: notice).padding(.horizontal)
                     }
                     if library.standsIn(for: app.downloads.downloaded) {
@@ -57,9 +58,9 @@ struct HomeView: View {
             .navigationTitle("Home")
             .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("Customize Home", systemImage: "slider.horizontal.3") { isCustomizing = true }
-                }
+                HomeBarItem { SyncSign(library: library, client: client, hasWords: !type.isAccessibilitySize) }
+                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                HomeBarItem { Button("Customize Home", systemImage: "slider.horizontal.3") { isCustomizing = true } }
             }
             .navigationDestination(for: LibraryStop.self) { stop in
                 if let browse = app.browse {

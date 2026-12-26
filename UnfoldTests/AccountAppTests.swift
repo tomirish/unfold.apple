@@ -61,6 +61,7 @@ final class SmallServer: HTTPTransport, @unchecked Sendable {
             if let now = body?["currentTime"] as? Double { lock.withLock { place = now } }
             return ok("{}")
         }
+        if path == "/api/session/local" { return ok("{}") }
         if path == "/api/libraries" { return ok(#"{"libraries":[{"id":"lib","name":"Audiobooks","mediaType":"book"}]}"#) }
         let item = #"{"id":"b1","media":{"metadata":{"title":"Three Parts","authorName":"Ben Example"},"duration":36000}}"#
         if path.hasSuffix("/items") { return ok(#"{"results":[\#(item)],"total":1}"#) }

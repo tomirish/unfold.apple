@@ -154,7 +154,7 @@ final class VirtualTime: @unchecked Sendable {
 
 extension Task where Success == Never, Failure == Never {
     /// Preferred over Swift's own by everything in this module.
-    static func sleep(for duration: Duration) async throws {
+    public static func sleep(for duration: Duration) async throws {
         let (seconds, atto) = duration.components
         try await VirtualTime.shared.sleep(Double(seconds) + Double(atto) / 1e18)
     }
