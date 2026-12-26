@@ -17,6 +17,49 @@ private func rows(_ books: [BookSummary], _ places: [String: MediaProgress] = [:
                 places: places, upNext: upNext, day: day)
 }
 
+/// The listener's own order, and what is on.
+struct HomeLayoutTests {
+    @Test func aNewListenerHasFiveRows() {
+        let layout = HomeLayout()
+        #expect(layout.rows.filter { layout[$0] } == [.continueListening, .upNext, .continueSeries, .recentlyAdded, .discover])
+        #expect(layout.rows == HomeRow.all)
+    }
+
+    @Test func continueListeningCanMoveAndNotGo() {
+        var layout = HomeLayout()
+        layout[.continueListening] = false
+        #expect(layout[.continueListening])
+        layout.move(from: [0], to: 3)
+        #expect(layout.rows.prefix(3) == [.upNext, .continueSeries, .continueListening])
+        layout.move(from: [2], to: 0)
+        #expect(layout == HomeLayout())
+    }
+
+    @Test func rowsMoveAsAListMovesThem() {
+        var layout = HomeLayout()
+        var list = layout.rows
+        let two = list.remove(at: 1), four = list.remove(at: 3)
+        list.insert(contentsOf: [two, four], at: 5 - 1)
+        layout.move(from: [1, 4], to: 6)
+        #expect(layout.rows == list)
+    }
+
+    @Test func whatIsKeptComesBack() {
+        var layout = HomeLayout()
+        layout[.discover] = false
+        layout[.thisWeek] = true
+        layout.move(from: [7], to: 1)
+        #expect(HomeLayout(kept: layout.kept) == layout)
+    }
+
+    /// Kept by another version of Unfold: one row it doesn't know, one twice, and some it never heard of.
+    @Test func aStrangeListStillHasEveryRowOnce() {
+        let layout = HomeLayout(kept: ["-discover", "somethingNew", "upNext", "-upNext", "-continueListening"])
+        #expect(layout.rows == [.discover, .upNext, .continueListening, .continueSeries, .recentlyAdded, .listenAgain, .downloaded, .thisWeek])
+        #expect(!layout[.discover] && layout[.upNext] && layout[.continueListening] && layout[.recentlyAdded] && !layout[.downloaded])
+    }
+}
+
 /// The next book of each series, and books of nothing begun yet.
 struct HomeShelvesTests {
     private let three = [book("n1", in: "North #1"), book("n2", in: "North #2"), book("n3", in: "North #3"),
@@ -67,6 +110,13 @@ struct HomeShelvesTests {
         #expect(rows([book("a", in: "North #1", isPlayable: false), book("b", in: "North #2")]).discover.map(\.id) == ["b"])
     }
 
+    @Test func theNewestAndTheLastFinishedComeFirst() {
+        let books = [("a", 1.0), ("b", 3), ("c", 2)].map { BookSummary(id: $0, title: $0, author: "", duration: 1, addedAt: $1) }
+        let home = rows(books, ["a": done(at: 1), "b": begun, "c": done(at: 5)])
+        #expect(home.recentlyAdded.map(\.id) == ["b", "c", "a"])
+        #expect(home.listenAgain.map(\.id) == ["c", "a"])
+    }
+
     @Test func thePicksStayForADay() {
         let many = (0..<200).map { book("b\($0)") }
         let today = rows(many).discover.map(\.id)
@@ -86,6 +136,7 @@ struct HomeModelTests {
         let browse: BrowseModel
         let upNext: UpNextModel
         let home: HomeModel
+        let defaults: UserDefaults
     }
 
     private func open() async -> Home {
@@ -96,10 +147,10 @@ struct HomeModelTests {
         let library = LibraryModel(api: shelves, defaults: defaults), browse = BrowseModel(library: library, api: FakeBrowseAPI(), defaults: defaults)
         let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "unfold-tests-\(UUID().uuidString)"))
         let upNext = UpNextModel(api: shelves, library: library, store: store, defaults: defaults)
-        let home = HomeModel(library: library, browse: browse, upNext: upNext)
+        let home = HomeModel(library: library, browse: browse, upNext: upNext, defaults: defaults)
         await library.load()
         await home.settled()
-        return Home(shelves: shelves, library: library, browse: browse, upNext: upNext, home: home)
+        return Home(shelves: shelves, library: library, browse: browse, upNext: upNext, home: home, defaults: defaults)
     }
 
     private func place(_ id: String, _ time: Double, finished: Bool = false, at: Double = 1) -> MediaProgress {
@@ -134,7 +185,20 @@ struct HomeModelTests {
         #expect(all.home.continueSeries.map(\.id) == ["s2", "n2"])
         await all.upNext.add(["n2"])
         await all.home.settled()
-        #expect(!all.upNext.books.isEmpty && !all.home.continueSeries.contains { book in all.upNext.books.contains { $0.id == book.id } })
+        #expect(all.upNext.books.contains { $0.id == "n2" })
+        #expect(!all.home.continueSeries.contains { book in all.upNext.books.contains { $0.id == book.id } })
+        // Without the row they would be nowhere.
+        all.home.layout[.upNext] = false
+        await all.home.settled()
+        #expect(all.home.continueSeries.map(\.id) == ["s2", "n2"])
+    }
+
+    @Test func theChoicesAreKept() async {
+        let all = await open()
+        all.home.layout[.listenAgain] = true
+        all.home.layout.move(from: [5], to: 0)
+        let again = HomeModel(library: all.library, browse: all.browse, upNext: all.upNext, defaults: all.defaults)
+        #expect(again.layout == all.home.layout && again.rows.first == .listenAgain)
     }
 
     @Test func anotherLibraryNeverShowsTheRowsOfTheFirst() async {

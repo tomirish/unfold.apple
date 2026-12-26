@@ -113,9 +113,6 @@ public final class LibraryModel {
     /// Whether the books on this device stand in for a library that can't load.
     public func standsIn(for downloaded: [DownloadedBook]) -> Bool { couldNotLoad && !downloaded.isEmpty }
 
-    /// The newest books in the library, the last one added first.
-    public var recentlyAdded: [BookSummary] { Array(books.sorted { $0.addedAt > $1.addedAt }.prefix(12)) }
-
     /// The books among these that the search finds, all of them with nothing typed. Without a
     /// `query` of its own it is `search`.
     public func matching(_ books: [BookSummary], _ query: String? = nil) -> [BookSummary] {

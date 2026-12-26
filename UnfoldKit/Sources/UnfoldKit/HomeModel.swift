@@ -1,26 +1,39 @@
 import Foundation
 import Observation
 
-/// The rows of Home that are worked out here, from the library's books and the places in them. All of it
-/// happens beside the screen, after a load and when a book is begun or finished, never as a book plays on.
+/// Home: which rows it has, kept on this device, and the books in those that are worked out here from the
+/// library's books and the places in them. All of that happens beside the screen, after a load and when a
+/// book is begun or finished, never as a book plays on.
 @MainActor
 @Observable
 public final class HomeModel {
+    public var layout: HomeLayout {
+        didSet { defaults.set(layout.kept, forKey: Self.layoutKey) }
+    }
+    /// The rows that are on, in their order.
+    public var rows: [HomeRow] { layout.rows.filter { layout[$0] } }
+
     /// The next book of each series a book was finished of, the last heard first.
     public var continueSeries: [BookSummary] { shown.continueSeries }
     /// "Book 8 of 22", for the books in `continueSeries` that have a number.
     public var seriesLines: [String: String] { shown.seriesLines }
     /// Books of nothing begun yet, in an order that is another one each day.
     public var discover: [BookSummary] { shown.discover }
+    /// The newest books in the library, the last one added first.
+    public var recentlyAdded: [BookSummary] { shown.recentlyAdded }
+    /// The finished books, the last one first.
+    public var listenAgain: [BookSummary] { shown.listenAgain }
 
     private let library: LibraryModel
     private let browse: BrowseModel
     private let upNext: UpNextModel
+    private let defaults: UserDefaults
     private let now: @MainActor () -> Date
     private var worked: (source: Source, shelves: HomeShelves)?
     /// The newest state asked for, and the work on it. While that runs, newer ones wait for it.
     @ObservationIgnored private var asked: Source?
     @ObservationIgnored private var working: Task<Void, Never>?
+    static let layoutKey = "homeRows"
 
     /// What the rows are worked out from, by what tells one state from another.
     private struct Source: Sendable, Equatable {
@@ -31,11 +44,14 @@ public final class HomeModel {
         let day: String
     }
 
-    public init(library: LibraryModel, browse: BrowseModel, upNext: UpNextModel, now: @escaping @MainActor () -> Date = { Date() }) {
+    public init(library: LibraryModel, browse: BrowseModel, upNext: UpNextModel, defaults: UserDefaults = .standard,
+                now: @escaping @MainActor () -> Date = { Date() }) {
         self.library = library
         self.browse = browse
         self.upNext = upNext
+        self.defaults = defaults
         self.now = now
+        layout = defaults.stringArray(forKey: Self.layoutKey).map(HomeLayout.init(kept:)) ?? HomeLayout()
         follow()
     }
 
@@ -45,8 +61,9 @@ public final class HomeModel {
         return worked.shelves
     }
 
+    /// With the row of Up Next off, its books are nowhere else and may be in the others.
     private var source: Source {
-        Source(library: library.current?.id, rounds: browse.rounds, turns: library.turns, upNext: Set(upNext.books.map(\.id)),
+        Source(library: library.current?.id, rounds: browse.rounds, turns: library.turns, upNext: layout[.upNext] ? Set(upNext.books.map(\.id)) : [],
                day: CalendarDay(now(), in: .current).key)
     }
 
@@ -85,6 +102,8 @@ struct HomeShelves: Sendable, Equatable {
     private(set) var continueSeries: [BookSummary] = []
     private(set) var seriesLines: [String: String] = [:]
     private(set) var discover: [BookSummary] = []
+    private(set) var recentlyAdded: [BookSummary] = []
+    private(set) var listenAgain: [BookSummary] = []
 
     init() {}
 
@@ -118,6 +137,10 @@ struct HomeShelves: Sendable, Equatable {
             .map { (book: $0, rank: Self.rank($0.id, on: day)) }
             .sorted { ($0.rank, $0.book.id) < ($1.rank, $1.book.id) }
             .map(\.book)
+
+        recentlyAdded = books.values.sorted { ($0.addedAt, $1.title, $1.id) > ($1.addedAt, $0.title, $0.id) }
+        listenAgain = books.values.filter { places[$0.id]?.isFinished == true }
+            .sorted { (heardAt($0.id), $1.title, $1.id) > (heardAt($1.id), $0.title, $0.id) }
     }
 
     /// Nil for a book without a number. The library may hold a part of the series only: "Book 9 of 3" is not said.

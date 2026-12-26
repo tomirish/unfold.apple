@@ -139,6 +139,7 @@ final class AppModel {
         if let client { await downloads.resume(with: client, includingFailed: false) }
         await library?.catchUp()
         await keepUp()
+        if home?.layout[.thisWeek] == true { await stats?.open() }
     }
 
     /// What follows from the books and the places: Up Next, and what is downloaded for it.

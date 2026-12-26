@@ -1,21 +1,25 @@
 import SwiftUI
 import UnfoldKit
 
-/// What to listen to now: the books in progress, then what is new. With no connection, what is on
+/// What to listen to now, in the rows the listener chose. With no connection and no library, what is on
 /// this device.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
+    @Environment(Navigation.self) private var navigation
     let library: LibraryModel
     let player: Player
     let client: ABSClient
     @Binding var path: [LibraryStop]
     @State private var showsUpNext = false
+    @State private var isCustomizing = false
     let openPlayer: () -> Void
     @ScaledMetric(relativeTo: .body) private var largeScaled: CGFloat = 170
     @ScaledMetric(relativeTo: .body) private var smallScaled: CGFloat = 120
     /// The covers grow with the text until one fills a phone.
     private var large: CGFloat { min(largeScaled, 280) }
     private var small: CGFloat { min(smallScaled, 200) }
+    /// How many books of a long list a row shows.
+    private static let most = 12
 
     var body: some View {
         let _ = Redraws.count("HomeView")
@@ -26,17 +30,9 @@ struct HomeView: View {
                         NoticeBox(notice: notice).padding(.horizontal)
                     }
                     if library.standsIn(for: app.downloads.downloaded) {
-                        shelf("Downloaded", app.downloads.downloaded.map(\.summary), size: large) { Text($0.author) }
-                    } else {
-                        shelf("Continue Listening", library.continueListening, size: large) { LeftText(library: library, book: $0) }
-                        upNextShelf
-                        if let home = app.home {
-                            shelf("Continue Series", Array(home.continueSeries.prefix(12)), size: small) { Text(home.seriesLines[$0.id] ?? $0.author) }
-                        }
-                        shelf("Recently Added", library.recentlyAdded, size: small) { Text($0.author) }
-                        if let home = app.home {
-                            shelf("Discover", Array(home.discover.prefix(12)), size: small) { Text($0.author) }
-                        }
+                        shelf(.downloaded, app.downloads.downloaded.map(\.summary), size: large)
+                    } else if let home = app.home {
+                        ForEach(home.rows, id: \.self) { row($0, of: home) }
                     }
                 }
                 .padding(.vertical)
@@ -45,6 +41,12 @@ struct HomeView: View {
             }
             .overlay { LibraryEmpty(library: library) }
             .navigationTitle("Home")
+            .toolbarTitleDisplayMode(.inlineLarge)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Customize Home", systemImage: "slider.horizontal.3") { isCustomizing = true }
+                }
+            }
             .navigationDestination(for: LibraryStop.self) { stop in
                 if let browse = app.browse {
                     LibraryStopPage(stop: stop, tools: LibraryTools(library: library, browse: browse, player: player, client: client) {
@@ -53,6 +55,10 @@ struct HomeView: View {
                 }
             }
             .refreshable { await library.load() }
+            .task(id: app.home?.layout[.thisWeek]) {
+                if app.home?.layout[.thisWeek] == true { await app.stats?.open() }
+            }
+            .sheet(isPresented: $isCustomizing) { if let home = app.home { CustomizeHome(home: home) } }
             .sheet(isPresented: $showsUpNext) {
                 NavigationStack {
                     PanelView(panel: .upNext, player: player, client: client, bookmarks: nil) { showsUpNext = false }
@@ -67,31 +73,65 @@ struct HomeView: View {
         }
     }
 
-    /// The first ten; the title opens the whole list. With nothing in it the row stays away, and the list
-    /// is still in the player.
-    @ViewBuilder private var upNextShelf: some View {
-        if let upNext = app.upNext {
-            shelf("Up Next", upNext.books.prefix(10).map(\.summary), size: small, all: { showsUpNext = true }) { Text($0.author) }
+    @ViewBuilder private func row(_ row: HomeRow, of home: HomeModel) -> some View {
+        if row == .thisWeek {
+            if let seconds = week { ThisWeekCard(seconds: seconds) { openStats() } }
+        } else {
+            shelf(row, books(in: row, of: home), size: row == .continueListening ? large : small, all: row == .upNext ? { showsUpNext = true } : nil)
         }
     }
 
-    @ViewBuilder private func shelf(_ title: String, _ books: [BookSummary], size: CGFloat, all: (() -> Void)? = nil,
-                                    @ViewBuilder detail: @escaping (BookSummary) -> some View) -> some View {
+    private func books(in row: HomeRow, of home: HomeModel) -> [BookSummary] {
+        switch row {
+        case .continueListening: library.continueListening
+        case .upNext: app.upNext?.books.prefix(Self.most).map(\.summary) ?? []
+        case .continueSeries: Array(home.continueSeries.prefix(Self.most))
+        case .recentlyAdded: Array(home.recentlyAdded.prefix(Self.most))
+        case .discover: Array(home.discover.prefix(Self.most))
+        case .listenAgain: Array(home.listenAgain.prefix(Self.most))
+        // While there are no books the page says why, and nothing lies under that.
+        case .downloaded: library.books.isEmpty ? [] : app.downloads.downloaded.prefix(Self.most).map(\.summary)
+        case .thisWeek: []
+        }
+    }
+
+    /// The seconds heard this week. Nil with none, or before the server told.
+    private var week: Double? {
+        guard !library.books.isEmpty, let seconds = app.stats?.summary?.total(of: .week)?.seconds, seconds > 0 else { return nil }
+        return seconds
+    }
+
+    private func openStats() {
+        app.stats?.pick(.week)
+        navigation.statsPath = []
+        navigation.tab = .stats
+    }
+
+    @ViewBuilder private func line(of book: BookSummary, in row: HomeRow) -> some View {
+        switch row {
+        case .continueListening: LeftText(library: library, book: book)
+        case .continueSeries: Text(app.home?.seriesLines[book.id] ?? book.author)
+        default: Text(book.author)
+        }
+    }
+
+    /// With nothing in it the row stays away.
+    @ViewBuilder private func shelf(_ row: HomeRow, _ books: [BookSummary], size: CGFloat, all: (() -> Void)? = nil) -> some View {
         if !books.isEmpty {
             VStack(alignment: .leading, spacing: 4) {
                 Group {
                     if let all {
                         Button(action: all) {
                             HStack(spacing: 6) {
-                                Text(title).font(.title2.bold())
+                                Text(row.title).font(.title2.bold())
                                 Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary)
                             }
                         }
                         .buttonStyle(.plain)
-                        .accessibilityLabel(title)
+                        .accessibilityLabel(row.title)
                         .accessibilityHint("Shows the whole list")
                     } else {
-                        Text(title).font(.title2.bold())
+                        Text(row.title).font(.title2.bold())
                     }
                 }
                 .padding(.horizontal)
@@ -99,7 +139,7 @@ struct HomeView: View {
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: 16) {
                         ForEach(books) { book in
-                            BookCard(book: book, size: size, client: client) { detail(book) } open: { path.append(.book(book.id)) } play: {
+                            BookCard(book: book, size: size, client: client) { line(of: book, in: row) } open: { path.append(.book(book.id)) } play: {
                                 Task {
                                     await player.play(book.id)
                                     if player.session?.libraryItemId == book.id { openPlayer() }
@@ -118,6 +158,33 @@ struct HomeView: View {
                 .clipped()
             }
         }
+    }
+}
+
+/// How long the listener heard books this week. A tap opens Stats.
+private struct ThisWeekCard: View {
+    let seconds: Double
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            RowStack {
+                Text("This Week").font(.headline)
+                Spacer(minLength: 0)
+                HStack(spacing: 8) {
+                    Text(DurationText.length(seconds)).foregroundStyle(.secondary).monospacedDigit()
+                    Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(.tertiary)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+            .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 20))
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("This Week, \(DurationText.spoken(seconds))")
+        .accessibilityHint("Opens Stats")
+        .padding(.horizontal)
     }
 }
 
