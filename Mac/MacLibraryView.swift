@@ -20,6 +20,7 @@ struct MacLibraryView: View {
         // Below the whole split view: a page opened in one of its columns takes that column over.
         VStack(spacing: 0) {
             columns
+            PlayerNotice()
             if player.session != nil {
                 Divider()
                 if player.movedFrom != nil {

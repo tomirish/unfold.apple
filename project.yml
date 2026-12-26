@@ -108,6 +108,7 @@ targets:
       - Unfold/Views/CoverView.swift
       - Unfold/Views/FoldedStripView.swift
       - Unfold/Views/DayViews.swift
+      - Unfold/Views/FinishButton.swift
       - Unfold/Views/HistoryView.swift
       - Unfold/Views/PageSwipe.swift
       - Unfold/Views/PanelView.swift
