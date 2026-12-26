@@ -514,9 +514,15 @@ final class Listener {
         } else {
             silentSince = nil
         }
+        // The book asked for could not be had, and the one before it stays as it was.
+        if let failed = player.failed, failed.bookID == wantedBook, let loaded = player.session?.libraryItemId, loaded != failed.bookID {
+            wantedBook = loaded
+            wantsSound = player.isPlaying
+        }
         // Reasons to stop that the person can see.
         let hasRunOut = sleepWasSet && player.sleep == .off && !player.isPlaying
-        if wantsSound, (player.failure != nil && now - lastTouch > 2) || hasRunOut {
+        let hasFailed = player.failed.map { $0.bookID == player.session?.libraryItemId || player.session == nil } ?? false
+        if wantsSound, (hasFailed && now - lastTouch > 2) || hasRunOut {
             wantsSound = false
         }
         sleepWasSet = player.sleep != .off

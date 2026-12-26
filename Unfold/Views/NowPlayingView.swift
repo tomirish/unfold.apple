@@ -48,7 +48,7 @@ struct NowPlayingView: View {
                         FinishedBook(book: book, player: player, client: client)
                     } else {
                         ContentUnavailableView("Nothing Playing", systemImage: "headphones",
-                                               description: player.failure.map { Text($0) })
+                                               description: app.failure(on: nil).map { Text($0) })
                     }
                 } else if width == .regular, space.size.width > space.size.height {
                     // An open Duo on its side has the bar's buttons at the right edge, and the list beside them.
@@ -267,6 +267,7 @@ struct FinishedBook: View {
     let book: PlaybackSession
     let player: Player
     let client: ABSClient
+    @Environment(AppModel.self) private var app
     @State private var isOpening = false
 
     var body: some View {
@@ -277,7 +278,7 @@ struct FinishedBook: View {
                         .shadow(color: .black.opacity(0.45), radius: 20, y: 12)
                     Text(book.displayTitle ?? "").font(.title2.bold()).playerTitle()
                     Label("Finished", systemImage: "checkmark.circle").foregroundStyle(.secondary)
-                    if let failure = player.failure { Text(failure).foregroundStyle(.red) }
+                    if let failure = app.failure(on: book.libraryItemId) { Text(failure).foregroundStyle(.red) }
                     Button {
                         isOpening = true
                         Task {
@@ -332,6 +333,7 @@ struct PlayerControls: View {
     @State private var bookmarkProblem: String?
     /// The button says so for a moment after a bookmark was added.
     @State private var isBookmarked = false
+    @Environment(AppModel.self) private var app
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.dynamicTypeSize) private var textSize
     @Environment(\.accent) private var accent
@@ -357,7 +359,9 @@ struct PlayerControls: View {
         VStack(alignment: .leading, spacing: height == .compact ? 8 : compact ? 12 : 20) {
             header
             // Above the controls, which can fill the rest of the screen.
-            if let failure = player.failure { Text(failure).foregroundStyle(.red) }
+            if let failure = player.session.flatMap({ player.failure(of: $0.libraryItemId) }) ?? app.playProblem {
+                Text(failure).foregroundStyle(.red)
+            }
             if player.isPlaceOnDeviceOnly {
                 Label("Your place is saved on this device", systemImage: "wifi.slash")
                     .font(.footnote).foregroundStyle(.secondary)

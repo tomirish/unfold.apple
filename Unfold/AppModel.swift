@@ -38,6 +38,8 @@ final class AppModel {
     var isAskingToSignIn = false
     /// Something asked for in the player that did not work, told over the tabs.
     var problem: String?
+    /// The failure the listener was told of.
+    private var seenFailure: PlayFailure?
     /// Signing out has begun: nothing of the account is shown outside the app from here on.
     private(set) var isSigningOut = false
     /// What says that CarPlay is connected: Unfold on the car's screen, or the sound going there.
@@ -226,6 +228,25 @@ final class AppModel {
         serverVersion = nil
         signInNeeded = false
         isAskingToSignIn = false
+    }
+
+    /// Why the book asked for last did not play, with its name where the screen is about another one.
+    func failure(on bookID: String?) -> String? {
+        guard let failed = player?.failed else { return nil }
+        return failed.bookID == bookID ? failed.reason : failed.told(of: title(of: failed.bookID))
+    }
+
+    /// The same for a book that is not the one in the player, until it was read.
+    var playProblem: String? {
+        guard let player, let failed = player.failed, failed != seenFailure, failed.bookID != player.session?.libraryItemId else { return nil }
+        return failure(on: player.session?.libraryItemId)
+    }
+
+    func forgetPlayProblem() { seenFailure = player?.failed }
+
+    private func title(of bookID: String) -> String? {
+        library?.books.first { $0.id == bookID }?.title ?? downloads.downloaded.first { $0.id == bookID }?.title
+            ?? upNext?.books.first { $0.id == bookID }?.title
     }
 
     private func signInWasRefused() {

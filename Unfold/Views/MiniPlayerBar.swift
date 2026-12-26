@@ -66,7 +66,7 @@ struct MiniPlayerBar: View {
     }
 
     /// What is left, or why Play did nothing.
-    private var detail: String { player.failure.map(WidgetBook.short) ?? book.left }
+    private var detail: String { player.failure(of: book.id).map(WidgetBook.short) ?? book.left }
 
     private func start() {
         isOpening = true

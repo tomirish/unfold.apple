@@ -92,7 +92,7 @@ struct MoreMenu: View {
 }
 
 /// What came of something done from the player's menu, over the tabs for a few seconds: a book marked
-/// as finished, with Undo, or why a book is still in Continue Listening.
+/// as finished, with Undo, or why a book is still in Continue Listening. And which book did not play, and why.
 struct PlayerNotice: View {
     @Environment(AppModel.self) private var app
 
@@ -104,7 +104,7 @@ struct PlayerNotice: View {
                 Button("Undo") { Task { await app.finish?.undo() } }.bold()
             }
             .task(id: marked) { await afterAWhile { app.finish?.forget() } }
-        } else if let problem = app.problem ?? app.upNext?.problem {
+        } else if let problem = app.problem ?? app.upNext?.problem ?? app.playProblem {
             box {
                 Text(problem)
                 Spacer()
@@ -117,6 +117,7 @@ struct PlayerNotice: View {
     private func forget() {
         app.problem = nil
         app.upNext?.problem = nil
+        app.forgetPlayProblem()
     }
 
     private func box(@ViewBuilder content: () -> some View) -> some View {

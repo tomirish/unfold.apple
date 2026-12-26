@@ -163,6 +163,20 @@ public actor OfflinePlayback {
         return play.session
     }
 
+    /// Why a book can't be opened now, asked without touching any play. Nil when it can, as far as anyone
+    /// knows, and for a book on this device.
+    func refusal(of bookID: String) async -> ABSError? {
+        guard store.book(bookID) == nil else { return nil }
+        do {
+            _ = try await local.place(of: bookID)
+            return nil
+        } catch let error as ABSError where [.offline, .signedOut, .server(403), .server(404)].contains(error) {
+            return error
+        } catch {
+            return nil
+        }
+    }
+
     /// Another play of the book has taken over from this one. Until then this one keeps the place: the
     /// new one may still fail to open.
     public func release(_ session: PlaybackSession) {

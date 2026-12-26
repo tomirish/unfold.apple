@@ -134,6 +134,12 @@ final class FakeServer: @unchecked Sendable {
         get { lock.withLock { reachable } }
         set { lock.withLock { reachable = newValue } }
     }
+    /// The books that were deleted on the server.
+    var gone: Set<String> {
+        get { lock.withLock { deleted } }
+        set { lock.withLock { deleted = newValue } }
+    }
+    private var deleted: Set<String> = []
     /// How `/play` answers for one book.
     func answerPlay(of book: String, _ answer: Answer) { lock.withLock { answers[book] = answer } }
     /// Whether a play of this book gets as far as being opened.
@@ -211,6 +217,7 @@ final class FakeServer: @unchecked Sendable {
     fileprivate func progress(_ book: String, _ user: String) throws -> MediaProgress? {
         try lock.withLock {
             try check()
+            if deleted.contains(book) { throw ABSError.server(404) }
             return rows["\(user)|\(book)"].map {
                 MediaProgress(libraryItemId: book, currentTime: $0.time, duration: duration(of: book), isFinished: $0.isFinished,
                               lastUpdate: $0.updatedAt, isHidden: $0.isHidden)
