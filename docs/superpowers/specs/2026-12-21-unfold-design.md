@@ -35,6 +35,15 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
 - Audio streams from the token-free public session route; no token in any URL or log.
 - Time listened is time played. Progress syncs every 15 s of listening, on pause and on stop; a
   failed sync carries its time into the next.
+- What waits on the device goes out when the network is back, on opening, and every three minutes while Unfold
+  is open and something waits (`SyncModel.tick`). That retry leaves out a book the server said no to: three
+  times no puts a book off for a day, and it must not use them up by itself.
+- A record without an answer from `/api/session/local` goes there again until one comes: the server knows it by
+  its id and counts it once. On the open session it would count twice.
+- The sync sign (`SyncModel`, `SyncSign`): sending, waiting, no server, refused, all there, in this order. The
+  book playing counts as waiting only once a send of it failed, and Sending shows only after a second, so the
+  sign doesn't flicker. The retry shows nothing. The last sync is when the server last took something, or
+  told every place with nothing waiting here (`synced.json`).
 - The place heard last wins, by the server's stamp, as Audiobookshelf itself decides it. A place on the
   server counts as this device's own only when it was taken as this device sent it: the same number at
   another time is somebody else's.

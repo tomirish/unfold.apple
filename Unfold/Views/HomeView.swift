@@ -9,6 +9,7 @@ struct HomeView: View {
     let player: Player
     let client: ABSClient
     @Binding var path: [LibraryStop]
+    @Environment(\.dynamicTypeSize) private var textSize
     @State private var showsUpNext = false
     let openPlayer: () -> Void
     @ScaledMetric(relativeTo: .body) private var largeScaled: CGFloat = 170
@@ -22,7 +23,8 @@ struct HomeView: View {
         NavigationStack(path: $path) {
             ScrollView {
                 VStack(alignment: .leading, spacing: 28) {
-                    if let notice = LibraryNotice(app: app, library: library) {
+                    // Only for signing in again: a server that is away is the sync sign's.
+                    if app.signInNeeded, let notice = LibraryNotice(app: app, library: library) {
                         NoticeBox(notice: notice).padding(.horizontal)
                     }
                     if library.standsIn(for: app.downloads.downloaded) {
@@ -39,6 +41,8 @@ struct HomeView: View {
             }
             .overlay { LibraryEmpty(library: library) }
             .navigationTitle("Home")
+            .toolbarTitleDisplayMode(.inlineLarge)
+            .toolbar { SyncSignItem(sign: SyncSign(library: library, client: client, hasWords: !textSize.isAccessibilitySize)) }
             .navigationDestination(for: LibraryStop.self) { stop in
                 if let browse = app.browse {
                     LibraryStopPage(stop: stop, tools: LibraryTools(library: library, browse: browse, player: player, client: client) {
