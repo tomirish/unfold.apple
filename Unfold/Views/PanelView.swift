@@ -13,7 +13,7 @@ struct PanelView: View {
     var body: some View {
         switch panel {
         case .details:
-            if let id = player.session?.libraryItemId { DetailsPanel(bookID: id, client: client) }
+            if let id = player.session?.libraryItemId { DetailsPanel(bookID: id, client: client).id(id) }
         case .chapters:
             ChaptersPanel(player: player)
         case .bookmarks:
@@ -105,11 +105,11 @@ struct ListInPlace: View {
 struct DetailsPanel: View {
     let bookID: String
     let client: ABSClient
-    @State private var book: Book?
+    @State private var page = BookPage()
 
     var body: some View {
         List {
-            if let book {
+            if let book = page.book {
                 Section {
                     LabeledContent("Author", value: book.author)
                     if !book.narrator.isEmpty { LabeledContent("Narrator", value: book.narrator) }
@@ -119,12 +119,19 @@ struct DetailsPanel: View {
                 if !book.summary.isEmpty {
                     Section("About This Book") { Text(book.summary) }
                 }
-            } else {
+            } else if page.failure == nil {
                 ProgressView()
             }
         }
-        .task(id: bookID) { book = try? await client.book(bookID) }
+        .overlay {
+            if page.book == nil, let failure = page.failure {
+                CantLoad(title: "Can't Load Book Details", error: failure) { await load() }
+            }
+        }
+        .task { await load() }
     }
+
+    private func load() async { await page.load(bookID, from: client, library: nil) }
 }
 
 /// A title with a time at the end of the line, or below it at the largest text sizes. The time is

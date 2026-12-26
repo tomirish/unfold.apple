@@ -129,6 +129,17 @@ struct UpNextAppTests {
         await player.stop()
     }
 
+    @Test func withNoConnectionTheDetailsSayWhy() async throws {
+        let (app, _, _) = try await open()
+        let player = try #require(app.player), client = try #require(app.client)
+        await player.play("n1")
+        server.loseSignal()
+        try await expect(PanelView(panel: .details, player: player, client: client, bookmarks: nil) {}, of: app, says: ["Can't Load", "reach the server", "Try Again"])
+        server.loseSignal(false)
+        try await expect(PanelView(panel: .details, player: player, client: client, bookmarks: nil) {}, of: app, says: ["Ben Example", "10 h 0 min"], not: ["Try Again"])
+        await player.stop()
+    }
+
     @Test func theFirstSettingsAreThoseAgreed() async throws {
         for key in [AheadDownloads.aheadKey, AheadDownloads.mobileKey, AheadDownloads.removeKey, UpNextModel.continuesKey] {
             UserDefaults.standard.removeObject(forKey: key)
