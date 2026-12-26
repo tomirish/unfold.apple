@@ -107,7 +107,7 @@ struct ProfileTests {
         let shown = try await show(await start())
         defer { shown.window.isHidden = true }
         try await expect(shown.window, says: ["demo", "books.example.com", "Books", "3 days", "In a Row", "Downloads", "Bookmarks", "Recent Listening",
-                                              "Playback", "Sleep Timer", "Up Next", "Account", "Help and About"])
+                                              "Playback", "Sleep Timer", "Appearance", "Account and About"])
         let summary = try #require(shown.app.stats?.summary)
         #expect(summary.yearInFigures.map(\.name) == ["Books This Year", "This Year", "In a Row"]
             || summary.year.year != summary.today.year)
@@ -123,7 +123,7 @@ struct ProfileTests {
         if isOffline { server.loseSignal() } else { server.forgetStats() }
         let shown = try await show(await start())
         defer { shown.window.isHidden = true }
-        try await expect(shown.window, says: ["demo", "Playback", "Help and About"], not: ["Year", "In a Row", "reach"])
+        try await expect(shown.window, says: ["demo", "Playback", "Account and About"], not: ["Year", "In a Row", "reach"])
         #expect(shown.app.stats?.summary == nil)
     }
 
@@ -171,11 +171,12 @@ struct ProfileTests {
         let shown = try await show(await start(playback: settings), page: .playback)
         defer { shown.window.isHidden = true }
         try await expect(shown.window, says: ["Skip Back", "45 Seconds", "Skip Forward", "60 Seconds", "Speed for New Books", "1.5", "Rewind When You Come Back",
-                                              "5 to 30 seconds", "after a longer break", "Lock the Progress Bar", "skip buttons still work"])
+                                              "5 to 30 seconds", "after a longer break", "Continue the Series", "Lock the Progress Bar", "skip buttons still work"])
         let toggles = switches(on: shown)
-        try #require(toggles.count == 2)
-        #expect(toggles.map(\.isOn) == [true, false])
-        for toggle in toggles { try await flip(toggle) }
+        // The one between is of Up Next.
+        try #require(toggles.count == 3)
+        #expect(toggles[0].isOn && !toggles[2].isOn)
+        for toggle in [toggles[0], toggles[2]] { try await flip(toggle) }
         #expect(!settings.rewinds && settings.isBarLocked)
         let next = PlaybackSettings(defaults: defaults)
         #expect(!next.rewinds && next.isBarLocked && next.skipBack == 45)
@@ -203,13 +204,13 @@ struct ProfileTests {
         // Each in one place: what plays next, and what is kept on this device.
         let ofUpNext = ["Continue the Series", "end of a chapter"]
         let ofDownloads = ["Download Ahead", "Next 3", "5 GB", "Use Mobile Data", "Remove When Finished", "finished on this device"]
-        for (page, here, elsewhere, count) in [(ProfilePage.upNext, ofUpNext, ofDownloads, 1), (.downloads, ofDownloads, ofUpNext, 2)] {
+        for (page, here, elsewhere, all, mine) in [(ProfilePage.playback, ofUpNext, ofDownloads, 3, 1...1), (.downloads, ofDownloads, ofUpNext, 2, 0...1)] {
             let shown = try await show(app, page: page)
             defer { shown.window.isHidden = true }
             try await expect(shown.window, says: here, not: elsewhere, "\(page)")
             let toggles = switches(on: shown)
-            try #require(toggles.count == count)
-            for toggle in toggles { try await flip(toggle) }
+            try #require(toggles.count == all)
+            for toggle in toggles[mine] { try await flip(toggle) }
         }
         #expect(!upNext.continuesSeries && ahead.usesMobileData && !ahead.removesFinished)
     }
@@ -219,9 +220,8 @@ struct ProfileTests {
         let expected: [(ProfilePage, [String])] = [
             (.downloads, ["No Downloads", "Settings", "Books on This Device", "Room Left"]),
             (.recent, ["Book b1", "42 min"]),
-            (.account, ["Name", "demo", "Server", "books.example.com", "Sign Out"]),
+            (.account, ["Name", "demo", "Server", "books.example.com", "Sign Out", "Unfold", "Audiobookshelf", "2.39.0", "independent app"]),
             (.users, ["Users"]),
-            (.help, ["Unfold", "Audiobookshelf", "2.39.0", "independent app"]),
         ]
         for (page, needed) in expected {
             let shown = try await show(app, page: page)
@@ -263,8 +263,8 @@ struct ProfileTests {
         shown.window.isHidden = true
         shown = try await show(app, page: .playback, isWide: true)
         defer { shown.window.isHidden = true }
-        try await expect(shown.window, says: ["Help and About", "Skip Back"])
-        shown.navigation.profilePage = .help
+        try await expect(shown.window, says: ["Account and About", "Skip Back"])
+        shown.navigation.profilePage = .account
         try await expect(shown.window, says: ["independent app"])
     }
 
@@ -298,7 +298,7 @@ struct ProfileTests {
         let shown = try await show(await start())
         defer { shown.window.isHidden = true }
         shown.navigation.areProfileRowsHidden = true
-        try await expect(shown.window, says: ["Downloads", "Appearance", "Help and About"])
+        try await expect(shown.window, says: ["Downloads", "Appearance", "Account and About"])
         #expect(subviews(UINavigationBar.self, in: shown.window).flatMap(\.buttonNames).isEmpty)
     }
 

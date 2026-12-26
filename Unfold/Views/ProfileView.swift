@@ -5,8 +5,8 @@ import UnfoldKit
 /// The pages behind the rows of Profile, in their order.
 enum ProfilePage: Hashable {
     case downloads, bookmarks, recent
-    case playback, sleep, upNext, appearance
-    case account, users, help
+    case playback, sleep, appearance
+    case account, users
 
     var title: String {
         switch self {
@@ -15,11 +15,9 @@ enum ProfilePage: Hashable {
         case .recent: "Recent Listening"
         case .playback: "Playback"
         case .sleep: "Sleep Timer"
-        case .upNext: "Up Next"
         case .appearance: "Appearance"
-        case .account: "Account"
+        case .account: "Account and About"
         case .users: "Users"
-        case .help: "Help and About"
         }
     }
 
@@ -30,11 +28,9 @@ enum ProfilePage: Hashable {
         case .recent: "clock.arrow.circlepath"
         case .playback: "play.circle"
         case .sleep: "moon.zzz"
-        case .upNext: PlayerPanel.upNext.symbol
         case .appearance: "paintpalette"
         case .account: "person.crop.circle"
         case .users: "person.2"
-        case .help: "questionmark.circle"
         }
     }
 }
@@ -114,13 +110,11 @@ private struct ProfileRows: View {
             Section {
                 row(.playback)
                 row(.sleep)
-                row(.upNext)
                 row(.appearance)
             }
             Section {
-                row(.account)
                 if app.credentials?.isAdmin == true { row(.users) }
-                row(.help)
+                row(.account)
             }
         }
         .onAppear { refused = app.downloadStore.refusedBooks }

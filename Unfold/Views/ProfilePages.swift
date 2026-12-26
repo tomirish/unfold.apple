@@ -17,18 +17,15 @@ struct ProfilePageView: View {
         case .downloads: DownloadsView()
         case .bookmarks: if let browse = app.browse { BookmarksPage(browse: browse, player: player, client: client) }
         case .recent: if let stats = app.stats { RecentPage(stats: stats).listStyle(.plain) }
-        case .playback: PlaybackPage(settings: app.playback)
+        case .playback: PlaybackPage(settings: app.playback, upNext: app.upNext)
         case .sleep:
             PlainRows {
                 NightTimerRows()
                 Section("Always") { SleepSettingsRows() }
             }
-        case .upNext:
-            if let upNext = app.upNext { PlainRows { UpNextSettingsRows(upNext: upNext) } }
         case .appearance: AppearancePage(settings: app.appearance)
         case .account: AccountPage()
         case .users: UsersView(model: UsersModel(api: client, myID: app.credentials?.userID ?? "")).listStyle(.plain)
-        case .help: HelpPage()
         }
     }
 }
@@ -51,6 +48,7 @@ struct PlainRows<Content: View>: View {
 
 private struct PlaybackPage: View {
     @Bindable var settings: PlaybackSettings
+    let upNext: UpNextModel?
 
     var body: some View {
         PlainRows {
@@ -63,6 +61,7 @@ private struct PlaybackPage: View {
                 Text("Rewind When You Come Back")
                 Text("5 to 30 seconds, more after a longer break")
             }
+            if let upNext { UpNextSettingsRows(upNext: upNext) }
             Toggle(isOn: $settings.isBarLocked) {
                 Text("Lock the Progress Bar")
                 Text("In Unfold, on the Lock Screen and in the car. The skip buttons still work.")
@@ -82,18 +81,11 @@ private struct AccountPage: View {
 
     var body: some View {
         PlainRows {
-            LabeledContent("Name", value: app.credentials?.username ?? "")
-            LabeledContent("Server", value: app.credentials?.server.host ?? "")
-            Button("Sign Out", role: .destructive) { Task { await app.signOut() } }
-        }
-    }
-}
-
-private struct HelpPage: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        PlainRows {
+            Section {
+                LabeledContent("Name", value: app.credentials?.username ?? "")
+                LabeledContent("Server", value: app.credentials?.server.host ?? "")
+                Button("Sign Out", role: .destructive) { Task { await app.signOut() } }
+            }
             Section {
                 LabeledContent("Unfold", value: Self.version)
                 if let version = app.serverVersion {

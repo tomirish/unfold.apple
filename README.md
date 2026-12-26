@@ -140,8 +140,8 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   copy without place or camera data stays in the app's own folder, for this account and on this device
   alone. It is never sent anywhere, and Sign Out removes it.
 - Below, a row for each page: Downloads, Bookmarks (every one in this library, by book; a tap plays from
-  there) and Recent Listening; Playback, Sleep Timer, Up Next and Appearance; Account, Users for admins, and
-  Help and About. What a setting does stands under it.
+  there) and Recent Listening; Playback, Sleep Timer and Appearance; Users for admins, and Account and About.
+  What a setting does stands under it.
 - On a wide screen the rows stay on the left, with the open page on the right.
 
 ## Appearance
@@ -170,7 +170,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Up Next, a button in the player and a row on Home: your own picks, to drag and to swipe off, then the
   rest of the series. At the end of a book the first of them starts, unless the sleep timer is set to the
   end of a chapter. Add to Up Next is on a book's page; or hold a cover or a row.
-- Its setting, there and on Profile: Continue the Series.
+- Its setting, there and under Playback on Profile: Continue the Series.
 - Downloads, from Profile: by series in its order, with what is coming, paused, failed or waiting, why it
   waits, and the room taken and left. Remove one by a swipe, or a whole series at its name. Its
   settings are there too: Download Ahead (off, 1, 2, 3, 5 or all; 2 at first), Use Mobile Data (off at
