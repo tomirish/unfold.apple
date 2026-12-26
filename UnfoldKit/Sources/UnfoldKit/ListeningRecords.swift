@@ -234,6 +234,11 @@ struct ListeningStore: Sendable {
     func onServersClock(_ time: Double) -> Double { time + clockAhead }
     private var clockURL: URL { folder.appending(path: "clock.json", directoryHint: .notDirectory) }
 
+    /// When the server last took something, or had nothing to take.
+    var lastSynced: Date? { read(Date.self, at: syncedURL) }
+    func noteSynced(_ date: Date) { try? write(date, to: syncedURL) }
+    private var syncedURL: URL { folder.appending(path: "synced.json", directoryHint: .notDirectory) }
+
     private var placesURL: URL { folder.appending(path: "places.json", directoryHint: .notDirectory) }
 
     private func url(of id: String) -> URL {
