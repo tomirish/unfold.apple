@@ -82,6 +82,10 @@ extension ABSClient: UpNextAPI {
         try decode(CollectionsResponse.self, try await get("api/libraries/\(libraryID)/collections")).results.compactMap { $0.value?.playlist }
     }
 
+    func collection(_ id: String) async throws -> Playlist {
+        try decode(CollectionsResponse.Collection.self, try await get("api/collections/\(id)")).playlist
+    }
+
     func playlist(_ id: String) async throws -> Playlist {
         try decode(RawPlaylist.self, try await get("api/playlists/\(id)")).playlist
     }

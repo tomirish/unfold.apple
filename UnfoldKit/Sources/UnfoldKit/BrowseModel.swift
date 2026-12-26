@@ -42,7 +42,7 @@ public enum ShelfOrder: String, CaseIterable, Sendable {
 
 /// A playlist of the listener's own, or a collection, which everyone with the library has.
 public struct BookList: Sendable, Equatable, Identifiable {
-    public enum Kind: String, Sendable {
+    public enum Kind: String, Codable, Sendable {
         case playlist, collection
     }
 
@@ -87,6 +87,9 @@ public final class BrowseModel {
     /// The finds are still those of what was typed before.
     public private(set) var isLooking = false
 
+    /// Told the lists of a library each time they were loaded.
+    @ObservationIgnored var onLists: (([Playlist], _ libraryID: String) -> Void)?
+
     private let library: LibraryModel
     private let api: any BrowseAPI
     private let defaults: UserDefaults
@@ -95,7 +98,9 @@ public final class BrowseModel {
     private var authorList: (library: String, authors: [Author])?
     private var listed: (library: String, lists: [(kind: BookList.Kind, list: Playlist)])?
     private var marks: [Bookmark]?
-    private var worked: Worked?
+    private var worked: Worked? { didSet { rounds += 1 } }
+    /// Counts the times it was worked out.
+    private(set) var rounds = 0
     /// The newest state asked for, and the work on it. While that runs, newer ones wait for it.
     @ObservationIgnored private var asked: Source?
     @ObservationIgnored private var working: Task<Void, Never>?
@@ -188,6 +193,11 @@ public final class BrowseModel {
         worked.flatMap { $0.source.library == library.current?.id && $0.source.isDownloads == showsDownloadsOnly ? $0 : nil }
     }
 
+    /// The books of the library by name with their shelves, for Home. Nil while there are only downloads.
+    var forHome: (books: [String: BookSummary], shelves: Shelves)? {
+        now.flatMap { $0.source.isDownloads ? nil : ($0.books, $0.byName) }
+    }
+
     // MARK: Working it out
 
     private var source: Source {
@@ -268,6 +278,7 @@ public final class BrowseModel {
             guard id == library.current?.id else { return }
             listed = (id, playlists.filter { !$0.isUpNext }.map { (.playlist, $0) } + collections.map { (.collection, $0) })
             listsError = nil
+            onLists?(playlists + collections, id)
         } catch is CancellationError {
         } catch {
             if id == library.current?.id { listsError = error as? ABSError ?? .server(0) }

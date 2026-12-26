@@ -22,6 +22,8 @@ final class AppModel {
     private(set) var ahead: AheadDownloads?
     /// The Library by series, author, narrator and list, and the search over all of it.
     private(set) var browse: BrowseModel?
+    /// The rows of Home. Nil on the Mac and Apple TV, whose Home has none of them.
+    private(set) var home: HomeModel?
     /// The listening record, the same for Stats and Profile.
     private(set) var stats: StatsModel?
     private(set) var photo: ProfilePhoto?
@@ -137,6 +139,8 @@ final class AppModel {
         if let client { await downloads.resume(with: client, includingFailed: false) }
         await library?.catchUp()
         await keepUp()
+        await home?.refreshLists()
+        if home?.layout[.thisWeek] == true { await stats?.open() }
     }
 
     /// What follows from the books and the places: Up Next, and what is downloaded for it.
@@ -211,6 +215,7 @@ final class AppModel {
         upNext = nil
         ahead = nil
         browse = nil
+        home = nil
         stats = nil
         photo = nil
         problem = nil
@@ -259,6 +264,7 @@ final class AppModel {
         library.onLoad = { [weak self, weak browse] in
             Task { await self?.keepUp() }
             Task { await browse?.load() }
+            Task { await self?.home?.refreshLists() }
         }
         player.onSent = { [weak self, weak library] in
             if library?.error != nil { Task { await self?.serverMayBeBack() } }
@@ -272,6 +278,9 @@ final class AppModel {
         self.upNext = upNext
         self.ahead = ahead
         self.browse = browse
+        #if os(iOS)
+        home = HomeModel(client: client, library: library, browse: browse, upNext: upNext, store: downloadStore)
+        #endif
         self.stats = StatsModel(api: client)
         let photo = ProfilePhoto(account: saved.account, store: downloadStore)
         self.photo = photo

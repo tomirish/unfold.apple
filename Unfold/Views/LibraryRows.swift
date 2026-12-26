@@ -147,9 +147,10 @@ struct CoverCell: View {
 }
 
 /// On a cover: how far the book was heard, that it is finished, and that it is on this device.
-private struct CoverPlace: View {
+struct CoverPlace: View {
     let book: BookSummary
     let library: LibraryModel
+    var saysDownloaded = true
 
     private var place: MediaProgress? { library.progress[book.id] }
 
@@ -157,7 +158,7 @@ private struct CoverPlace: View {
         VStack(alignment: .trailing, spacing: 6) {
             HStack(spacing: 4) {
                 if place?.isFinished == true { badge("checkmark", "Finished") }
-                if library.downloadedIDs.contains(book.id) { badge("arrow.down", "Downloaded") }
+                if saysDownloaded, library.downloadedIDs.contains(book.id) { badge("arrow.down", "Downloaded") }
             }
             if let place, !place.isFinished, place.currentTime > 0 {
                 HeardBar(part: place.currentTime / max(1, book.duration))
