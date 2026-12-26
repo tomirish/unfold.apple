@@ -116,10 +116,11 @@ struct UpNextAppTests {
         server.loseSignal()
         await app.play("n2")
         #expect(player.session?.libraryItemId == "n1" && player.isPlaying)
-        try await expect(PlayerNotice(), of: app, says: ["Couldn't play", "Book n2", "No connection", "OK"])
-        try await expect(CurrentBookBar(library: library, player: player, client: client) { _ in }, of: app, says: ["Book n1", "left"], not: ["connection"])
+        #expect(app.playProblem == "Couldn't play “Book n2”. No connection. Downloaded books play without one.")
         try await expect(PlayerControls(player: player, client: client, bookmarks: nil, panel: .constant(nil), compact: true), of: app,
                          says: ["Book n1", "Couldn't play", "Book n2"])
+        try await expect(PlayerNotice(), of: app, says: ["Couldn't play", "Book n2", "No connection"])
+        try await expect(CurrentBookBar(library: library, player: player, client: client) { _ in }, of: app, says: ["Book n1", "left"], not: ["connection"])
         // The page of the book that failed says why, and no other one.
         server.loseSignal(false)
         try await expect(BookView(bookID: "n2", player: player, client: client) {}, of: app, says: ["Book n2", "No connection"])
