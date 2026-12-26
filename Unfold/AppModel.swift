@@ -144,7 +144,6 @@ final class AppModel {
         await library?.catchUp()
         await keepUp()
         await home?.refreshLists()
-        if home?.layout[.thisWeek] == true { await stats?.open() }
     }
 
     /// What follows from the books and the places: Up Next, and what is downloaded for it.

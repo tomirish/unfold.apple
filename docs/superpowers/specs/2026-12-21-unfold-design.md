@@ -171,7 +171,7 @@ Play they are looked at in this order, and the first that moves the place rules 
 - **The rows and their order** (`HomeLayout`) are the device's. A row with nothing in it stays away.
 - **A collection or playlist** is kept with the downloads. The server answers with every detail of its books, so
   only one that is on is asked for, at most once an hour, whether or not it got through. One the server no
-  longer has leaves Home and says so in Customize Home. This Week uses the record Stats keeps for ten minutes.
+  longer has leaves Home and says so in Customize Home.
 - **Two rows side by side** from 800 points on, not at the largest text sizes. The left one ends at the open
   Duo's fold (`BookPlace`), so no cover lies on it.
 

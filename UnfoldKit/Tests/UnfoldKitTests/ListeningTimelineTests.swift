@@ -268,7 +268,7 @@ final class FakeServer: @unchecked Sendable {
     /// A first row is stamped now and never finished, whatever was sent.
     private func put(_ time: Double, _ book: String, _ user: String, stamp: Double) {
         guard var row = rows["\(user)|\(book)"] else {
-            rows["\(user)|\(book)"] = Row(time: time, updatedAt: stamp)
+            rows["\(user)|\(book)"] = Row(time: time, updatedAt: self.stamp)
             return
         }
         let isNearEnd = duration(of: book) - time <= 10

@@ -666,7 +666,10 @@ public actor OfflinePlayback {
     /// Sends what is held for one book. Throws when the server didn't answer; what it refuses stays
     /// and stands in nobody's way.
     private func sendHeld(of bookID: String, except id: String? = nil) async throws {
-        for record in listening.records().reversed() where record.bookID == bookID && record.id != id {
+        // A play that is closing may have been called finished meanwhile, and that comes after it.
+        let began = id.flatMap { plays[$0]?.record.session.startedAt } ?? .infinity
+        for record in listening.records().reversed()
+        where record.bookID == bookID && record.id != id && (record.mark == nil || record.session.startedAt < began) {
             do {
                 try await sendLocal(record.id)
             } catch ABSError.server {
@@ -753,7 +756,12 @@ public actor OfflinePlayback {
             }
             $0.noteAnswered(time)
         }
-        if isOurs { listening.noteTaken(time, isFinished: sent.reachedEnd, of: sent.bookID) }
+        guard isOurs else { return }
+        listening.noteTaken(time, isFinished: sent.reachedEnd, of: sent.bookID)
+        // To what was heard here after it, this place is not another device's.
+        for later in plays.values.map(\.record) + listening.records() where later.bookID == sent.bookID && later.session.updatedAt > sent.session.updatedAt {
+            change(later.id) { $0.base = KnownPlace(time: time, updatedAt: stamp ?? 0, isFinished: sent.reachedEnd) }
+        }
     }
 
     /// The server never calls a book finished by itself when it had no place for it.
