@@ -189,6 +189,9 @@ struct NightTimerTests {
         let (player, client) = await playing(ago: 8)
         let window = try await show(nowPlaying(player, client))
         defer { window.isHidden = true }
+        try await expect(window, says: ["Three Parts"])
+        // Right away: a notice that comes would be gone again after its eight seconds.
+        #expect(try !Screen(window).says("Turn Off"))
         try await expect(window, says: ["Three Parts"], not: ["Turn Off"])
         #expect(player.nightStart != nil)
     }

@@ -108,16 +108,26 @@ struct PlayerStripTests {
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
         window.layoutIfNeeded()
-        let before = Redraws.counts["PlayerStrip", default: 0]
-        #expect(before > 0)
-        for second in 1...5 {
+        #expect(Redraws.counts["PlayerStrip", default: 0] > 0)
+        var second = 0.0
+        func tick() async throws {
             let seen = Redraws.counts["Follower", default: 0]
-            engine.reach(5000 + Double(second))
+            second += 1
+            engine.reach(5000 + second)
             await player.tick()
             let end = ContinuousClock.now + .seconds(5)
             while Redraws.counts["Follower", default: 0] == seen, ContinuousClock.now < end { try await Task.sleep(for: .milliseconds(10)) }
             try #require(Redraws.counts["Follower", default: 0] > seen)
         }
+        // Once in an app's life, for a moment after the first tick, SwiftUI draws a view again that did not change.
+        var before: Int
+        let settled = ContinuousClock.now + .seconds(5)
+        repeat {
+            before = Redraws.counts["PlayerStrip", default: 0]
+            try await tick()
+        } while Redraws.counts["PlayerStrip", default: 0] != before && ContinuousClock.now < settled
+        before = Redraws.counts["PlayerStrip", default: 0]
+        for _ in 1...5 { try await tick() }
         #expect(Redraws.counts["PlayerStrip", default: 0] == before)
         await player.stop()
     }
