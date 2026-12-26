@@ -96,9 +96,9 @@ CarPlay Audio on.
 ## Departures from the repo standard and the iOS style guide
 
 - **GitHub app CI.** The standard says a family app's test gate is `scripts/testflight.sh` on the
-  Mac with no GitHub app CI. Unfold is public, so GitHub's Mac runners cost nothing: `test.yml`
-  runs on every PR and by hand (`gh workflow run test.yml`), not on a push to
-  main: GitHub is short of Macs, and the tests on the Mac decide (2026-12-23). `secrets.yml` runs gitleaks on every push to main and every PR. `scripts/testflight.sh`
+  Mac with no GitHub app CI. `test.yml`
+  runs by hand only (`gh workflow run test.yml`) until Unfold is in the App Store: don't start it while building
+  (Tom, 2026-12-26). `secrets.yml` runs gitleaks on every push to main and every PR. `scripts/testflight.sh`
   uploads nothing that has not passed the tests its changes need (`scripts/test_changed.sh`).
 - **Minimum iOS 26.0, not 27.1, for now.** GitHub's newest runner image has Xcode 26.6 (2026-12).
   When the runners have Xcode 27, move to iOS 27.1: `project.yml`, `UnfoldKit/Package.swift`
