@@ -74,8 +74,10 @@ struct StatsView: View {
                 ProgressView("Loading your listening")
             }
         }
-        .navigationTitle("Listening")
-        .inlineTitle()
+        .navigationTitle("Stats")
+        #if os(iOS)
+        .toolbarTitleDisplayMode(.inlineLarge)
+        #endif
         .task { await model.open() }
         .refreshable { await model.load() }
         .task(id: Asked(month: monthToAskFor, source: ObjectIdentifier(model.dayBooks))) {

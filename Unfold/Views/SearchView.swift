@@ -40,6 +40,7 @@ struct SearchView: View {
                 }
             }
             .navigationTitle("Search")
+            .toolbarTitleDisplayMode(.inlineLarge)
             .navigationDestination(for: LibraryStop.self) { LibraryStopPage(stop: $0, tools: tools, path: $navigation.searchPath, openPlayer: openPlayer) }
             .searchable(text: $browse.query, prompt: "Books, series, authors, narrators")
             .onChange(of: browse.query) { opened = [] }
