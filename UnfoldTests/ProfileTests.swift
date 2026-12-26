@@ -317,12 +317,12 @@ struct ProfileTests {
         let place = rows.contentOffset
         #expect(place.y > 100)
         shown.navigation.areProfileRowsHidden = true
-        try await expect(shown.window, says: ["Skip Back"], not: ["Appearance"])
+        try await expect(shown.window, says: ["Skip Back"], not: ["Recent Listening"])
         #expect(bars().map(\.buttonNames) == [[], ["Show List"]])
         let page = try #require(bars().last)
         #expect(page.convert(CGPoint.zero, to: nil).x == 0 && page.bounds.width == 900)
         shown.navigation.areProfileRowsHidden = false
-        try await expect(shown.window, says: ["Appearance", "Skip Back"])
+        try await expect(shown.window, says: ["Recent Listening", "Skip Back"])
         #expect(rows.window != nil && rows.contentOffset == place)
     }
 
