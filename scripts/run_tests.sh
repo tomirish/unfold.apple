@@ -9,6 +9,9 @@ only=()
 if [[ "$package" != all ]]; then only=(--filter "UnfoldKitTests\\.(${package// /|})/"); fi
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
+# Eight tests at a time. With all at once each waits seconds for its turn on the main thread, and one that looks at a
+# passing moment can miss it.
+export SWT_EXPERIMENTAL_MAXIMUM_PARALLELIZATION_WIDTH=8
 # Xcode writes its whole environment into its build folder: no 1Password token for it.
 env -u OP_SERVICE_ACCOUNT_TOKEN swift test --package-path UnfoldKit ${only[@]+"${only[@]}"} 2>&1 | tee "$log"
 # A name that finds nothing would pass with no test run.
