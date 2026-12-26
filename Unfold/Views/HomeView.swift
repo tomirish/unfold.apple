@@ -2,7 +2,7 @@ import SwiftUI
 import UnfoldKit
 
 /// What to listen to now, in the rows the listener chose. With no connection and no library, what is on
-/// this device.
+/// this device. A wide page has two rows side by side, one on each side of an open Duo's fold.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
     @Environment(Navigation.self) private var navigation
@@ -18,6 +18,11 @@ struct HomeView: View {
     /// The covers grow with the text until one fills a phone.
     private var large: CGFloat { min(largeScaled, 280) }
     private var small: CGFloat { min(smallScaled, 200) }
+    /// Two rows side by side have covers of one size.
+    private var medium: CGFloat { small + 16 }
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var place = BookPlace()
+    private var isSideBySide: Bool { place.width >= 800 && !type.isAccessibilitySize }
     /// How many books of a long list a row shows.
     private static let most = 12
 
@@ -32,12 +37,21 @@ struct HomeView: View {
                     if library.standsIn(for: app.downloads.downloaded) {
                         shelf(.downloaded, app.downloads.downloaded.map(\.summary), size: large) { path.append(.downloads) }
                     } else if let home = app.home {
-                        ForEach(home.rows, id: \.self) { row($0, of: home) }
+                        let rows = home.rows.filter { isThere($0, of: home) }
+                        if isSideBySide {
+                            ForEach(HomeRow.pairs(rows), id: \.self) { line in
+                                if line == [.thisWeek] { row(.thisWeek, of: home) } else { pair(line, of: home) }
+                            }
+                        } else {
+                            ForEach(rows, id: \.self) { row($0, of: home) }
+                        }
                     }
                 }
                 .padding(.vertical)
-                // With nothing in it too: the message over it is as wide as it is.
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // With nothing in it too: the message over it is as wide as it is. And never wider than the page
+                // offers, as its width is measured here.
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
+                .onGeometryChange(for: CGRect.self) { CGRect(x: $0.frame(in: .global).minX, y: 0, width: $0.size.width, height: 0) } action: { place = BookPlace($0) }
             }
             .overlay { LibraryEmpty(library: library) }
             .navigationTitle("Home")
@@ -75,11 +89,24 @@ struct HomeView: View {
         }
     }
 
+    /// A row with nothing in it stays away.
+    private func isThere(_ row: HomeRow, of home: HomeModel) -> Bool {
+        row == .thisWeek ? week != nil : !books(in: row, of: home).isEmpty
+    }
+
     @ViewBuilder private func row(_ row: HomeRow, of home: HomeModel) -> some View {
         if row == .thisWeek {
             if let seconds = week { ThisWeekCard(seconds: seconds) { openStats() } }
         } else {
-            shelf(row, books(in: row, of: home), size: row == .continueListening ? large : small) { openAll(of: row) }
+            shelf(row, books(in: row, of: home), size: isSideBySide ? medium : row == .continueListening ? large : small) { openAll(of: row) }
+        }
+    }
+
+    /// The last row may be alone: it stays on its side, so that no cover lies on the fold.
+    private func pair(_ line: [HomeRow], of home: HomeModel) -> some View {
+        HStack(alignment: .top, spacing: 0) {
+            row(line[0], of: home).frame(width: place.crease)
+            if line.count > 1 { row(line[1], of: home).frame(width: place.width - place.crease) }
         }
     }
 
@@ -113,6 +140,13 @@ struct HomeView: View {
         return seconds
     }
 
+    private func play(_ book: BookSummary) {
+        Task {
+            await player.play(book.id)
+            if player.session?.libraryItemId == book.id { openPlayer() }
+        }
+    }
+
     private func openStats() {
         app.stats?.pick(.week)
         navigation.statsPath = []
@@ -127,44 +161,40 @@ struct HomeView: View {
         }
     }
 
-    /// The title opens everything there is of the row. With nothing in it the row stays away.
-    @ViewBuilder private func shelf(_ row: HomeRow, _ books: [BookSummary], size: CGFloat, all: @escaping () -> Void) -> some View {
-        if !books.isEmpty {
-            let title = row.title(in: app.home)
-            VStack(alignment: .leading, spacing: 4) {
-                Button(action: all) {
-                    HStack(spacing: 6) {
-                        Text(title).font(.title2.bold()).multilineTextAlignment(.leading)
-                        Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary)
-                    }
-                    .contentShape(.rect)
+    /// The title opens everything there is of the row.
+    private func shelf(_ row: HomeRow, _ books: [BookSummary], size: CGFloat, all: @escaping () -> Void) -> some View {
+        let title = row.title(in: app.home)
+        // Also on the downloads that stand in for the library.
+        let hasPlay = row == .continueListening || library.books.isEmpty
+        return VStack(alignment: .leading, spacing: 4) {
+            Button(action: all) {
+                HStack(spacing: 6) {
+                    Text(title).font(.title2.bold()).multilineTextAlignment(.leading)
+                    Image(systemName: "chevron.right").font(.headline).foregroundStyle(.secondary)
                 }
-                .buttonStyle(.plain)
-                .accessibilityLabel(title)
-                .accessibilityHint("Shows the whole list")
-                .padding(.horizontal)
-                .accessibilityAddTraits(.isHeader)
-                ScrollView(.horizontal) {
-                    LazyHStack(alignment: .top, spacing: 16) {
-                        ForEach(books) { book in
-                            BookCard(book: book, size: size, library: library, client: client) { line(of: book, in: row) } open: { path.append(.book(book.id)) } play: {
-                                Task {
-                                    await player.play(book.id)
-                                    if player.session?.libraryItemId == book.id { openPlayer() }
-                                }
-                            }
-                        }
-                    }
-                    .scrollTargetLayout()
-                    // Room for the covers' shadows.
-                    .padding(.vertical, 8)
-                }
-                .contentMargins(.horizontal, 16, for: .scrollContent)
-                .scrollIndicators(.hidden)
-                .scrollTargetBehavior(.viewAligned)
-                // It would go on into the margin where the system puts the tabs at the side.
-                .clipped()
+                .contentShape(.rect)
             }
+            .buttonStyle(.plain)
+            .accessibilityLabel(title)
+            .accessibilityHint("Shows the whole list")
+            .padding(.horizontal)
+            .accessibilityAddTraits(.isHeader)
+            ScrollView(.horizontal) {
+                LazyHStack(alignment: .top, spacing: 16) {
+                    ForEach(books) { book in
+                        BookCard(book: book, size: size, library: library, client: client, open: { path.append(.book(book.id)) },
+                                 play: hasPlay ? { play(book) } : nil) { line(of: book, in: row) }
+                    }
+                }
+                .scrollTargetLayout()
+                // Room for the covers' shadows.
+                .padding(.vertical, 8)
+            }
+            .contentMargins(.horizontal, 16, for: .scrollContent)
+            .scrollIndicators(.hidden)
+            .scrollTargetBehavior(.viewAligned)
+            // It would go on into the margin where the system puts the tabs at the side.
+            .clipped()
         }
     }
 }
@@ -204,15 +234,15 @@ struct LeftText: View {
     var body: some View { Text(library.leftText(for: book)) }
 }
 
-/// A cover with how far it was heard, its title, a line about it and, on the larger ones, a play button.
+/// A cover with how far it was heard, its title, a line about it and, in some rows, a play button.
 struct BookCard<Detail: View>: View {
     let book: BookSummary
     let size: CGFloat
     let library: LibraryModel
     let client: ABSClient
-    @ViewBuilder let detail: () -> Detail
     let open: () -> Void
-    let play: () -> Void
+    let play: (() -> Void)?
+    @ViewBuilder let detail: () -> Detail
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -232,7 +262,7 @@ struct BookCard<Detail: View>: View {
                     detail().font(.footnote).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .accessibilityElement(children: .combine)
-                if size >= 150 {
+                if let play {
                     Spacer(minLength: 4)
                     Button("Play \(book.title)", systemImage: "play.circle.fill", action: play)
                         .labelStyle(.iconOnly)

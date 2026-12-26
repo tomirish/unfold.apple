@@ -52,6 +52,15 @@ struct HomeLayoutTests {
         #expect(HomeLayout(kept: layout.kept) == layout)
     }
 
+    @Test func aWidePageHasThemTwoByTwo() {
+        #expect(HomeRow.pairs([.continueListening, .upNext, .discover]) == [[.continueListening, .upNext], [.discover]])
+        // The line about the week breaks up no pair.
+        #expect(HomeRow.pairs([.continueListening, .thisWeek, .upNext, .discover]) == [[.continueListening, .upNext], [.thisWeek], [.discover]])
+        #expect(HomeRow.pairs([.thisWeek, .continueListening]) == [[.thisWeek], [.continueListening]])
+        #expect(HomeRow.pairs([.continueListening, .thisWeek]) == [[.continueListening], [.thisWeek]])
+        #expect(HomeRow.pairs([]).isEmpty)
+    }
+
     /// Kept by another version of Unfold: one row it doesn't know, one twice, and some it never heard of.
     @Test func aStrangeListStillHasEveryRowOnce() {
         let layout = HomeLayout(kept: ["-discover", "somethingNew", "upNext", "-upNext", "-continueListening"])

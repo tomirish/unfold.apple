@@ -72,3 +72,26 @@ public struct HomeLayout: Equatable, Sendable {
         rows.insert(contentsOf: moving, at: place)
     }
 }
+
+extension HomeRow {
+    /// Rows two by two, for a wide page. This Week is a line of text and has one to itself, after the pair it
+    /// would have broken up.
+    public static func pairs(_ rows: [HomeRow]) -> [[HomeRow]] {
+        var lines: [[HomeRow]] = [], half: HomeRow?, isWeekWaiting = false
+        for row in rows {
+            if row == .thisWeek {
+                if half == nil { lines.append([row]) } else { isWeekWaiting = true }
+            } else if let first = half {
+                lines.append([first, row])
+                half = nil
+                if isWeekWaiting { lines.append([.thisWeek]) }
+                isWeekWaiting = false
+            } else {
+                half = row
+            }
+        }
+        if let half { lines.append([half]) }
+        if isWeekWaiting { lines.append([.thisWeek]) }
+        return lines
+    }
+}
