@@ -68,7 +68,9 @@ struct HomeView: View {
             }
             .refreshable { await library.load() }
             .sheet(isPresented: $isCustomizing) {
-                if let home = app.home, let browse = app.browse { CustomizeHome(home: home, library: library, browse: browse, client: client) }
+                if let home = app.home, let browse = app.browse {
+                    CustomizeHome(home: home, library: library, browse: browse, client: client) { !isThere($0, of: home) }
+                }
             }
             .sheet(isPresented: $showsUpNext) {
                 NavigationStack {
