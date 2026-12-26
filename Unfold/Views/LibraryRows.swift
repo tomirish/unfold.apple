@@ -77,7 +77,8 @@ struct PlaceLine: View {
             if library.downloadedIDs.contains(book.id) {
                 Image(systemName: "arrow.down.circle.fill").accessibilityLabel("Downloaded")
             }
-            if place?.isFinished == true { Image(systemName: "checkmark").accessibilityHidden(true) }
+            // As on a finished cover.
+            if place?.isFinished == true { Image(systemName: "checkmark.circle.fill").foregroundStyle(.tint).accessibilityHidden(true) }
             if isBegun, let place {
                 HeardBar(part: place.currentTime / max(1, book.duration)).frame(minWidth: 24, maxWidth: 72)
             }
