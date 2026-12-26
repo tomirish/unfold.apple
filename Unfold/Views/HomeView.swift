@@ -140,13 +140,6 @@ struct HomeView: View {
         return seconds
     }
 
-    private func play(_ book: BookSummary) {
-        Task {
-            await player.play(book.id)
-            if player.session?.libraryItemId == book.id { openPlayer() }
-        }
-    }
-
     private func openStats() {
         app.stats?.pick(.week)
         navigation.statsPath = []
@@ -183,7 +176,7 @@ struct HomeView: View {
                 LazyHStack(alignment: .top, spacing: 16) {
                     ForEach(books) { book in
                         BookCard(book: book, size: size, library: library, client: client, open: { path.append(.book(book.id)) },
-                                 play: hasPlay ? { play(book) } : nil) { line(of: book, in: row) }
+                                 player: hasPlay ? player : nil) { line(of: book, in: row) }
                     }
                 }
                 .scrollTargetLayout()
@@ -241,7 +234,8 @@ struct BookCard<Detail: View>: View {
     let library: LibraryModel
     let client: ABSClient
     let open: () -> Void
-    let play: (() -> Void)?
+    /// Nil for no play button.
+    let player: Player?
     @ViewBuilder let detail: () -> Detail
     @Environment(\.dynamicTypeSize) private var type
 
@@ -263,11 +257,11 @@ struct BookCard<Detail: View>: View {
                     detail().font(.footnote).foregroundStyle(.secondary).lineLimit(type.isAccessibilitySize ? 3 : 1)
                 }
                 .accessibilityElement(children: .combine)
-                if let play {
+                if let player {
                     Spacer(minLength: 4)
-                    Button("Play \(book.title)", systemImage: "play.circle.fill", action: play)
-                        .labelStyle(.iconOnly)
-                        .font(.title)
+                    PlayBookButton(book: book, player: player)
+                        // A finger gets more than the circle, and the words lose no room for it.
+                        .padding(-6)
                 }
             }
         }

@@ -280,11 +280,8 @@ struct ContinueShelf: View {
                         HStack {
                             LeftText(library: library, book: book).font(.subheadline).foregroundStyle(.secondary)
                             Spacer()
-                            Button("Play \(book.title)", systemImage: "play.circle.fill") {
-                                Task { await player.play(book.id) }
-                            }
-                            .labelStyle(.iconOnly)
-                            .font(.title2)
+                            PlayBookButton(book: book, player: player)
+                                .padding([.vertical, .trailing], -6)
                         }
                     }
                     .frame(width: cover)

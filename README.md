@@ -109,6 +109,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Home: Continue Listening, Up Next, Continue Series (the next book of your other series), Recently Added
   and Discover (books of nothing begun yet, new ones each day). A row's title opens all of its books. With no
   connection and no library loaded, what is on the device.
+- A round play button starts and pauses its book where it is. The large button on a book's page opens the player.
 - The button on top of Home chooses the rows and their order, and has more: Listen Again, Downloaded, This
   Week, and any collection or playlist. Kept on the device.
 - Home shows two rows side by side on an unfolded phone held wide and on a wide iPad.
