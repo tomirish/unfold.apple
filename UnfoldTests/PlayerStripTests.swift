@@ -21,10 +21,10 @@ struct PlayerStripTests {
     }
 
     @Test func whatIsOnTakesTheAccent() {
-        func on(_ speed: Double = 1, _ sleep: SleepTimer = .off, _ open: PlayerPanel? = nil) -> [StripPart] {
-            StripPart.allCases.filter { $0.isOn(speed: speed, sleep: sleep, open: open) }
+        func on(_ speed: Double = 1, _ sleep: SleepTimer = .off, _ open: PlayerPanel? = nil, boost: Bool = false) -> [StripPart] {
+            StripPart.allCases.filter { $0.isOn(speed: speed, boost: boost, sleep: sleep, open: open) }
         }
-        #expect(on() == [] && on(1.25) == [.speed])
+        #expect(on() == [] && on(1.25) == [.speed] && on(boost: true) == [.speed])
         #expect(on(1, .remaining(60)) == [.sleep] && on(1, .endOfChapter(3)) == [.sleep] && on(1, .off, .sleep) == [.sleep])
         #expect(on(1, .off, .chapters) == [.chapters] && on(1, .off, .bookmarks) == [.bookmarks] && on(1, .off, .upNext) == [.upNext])
         // Opened from the menu above.
