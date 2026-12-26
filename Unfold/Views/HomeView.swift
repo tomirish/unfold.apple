@@ -11,6 +11,9 @@ struct HomeView: View {
     @Binding var path: [LibraryStop]
     @State private var showsUpNext = false
     @State private var isCustomizing = false
+    @State private var sign = SyncModel.Sign.allThere
+    @State private var isSignLeaving = false
+    @State private var showsSync = false
     let openPlayer: () -> Void
     @ScaledMetric(relativeTo: .body) private var largeScaled: CGFloat = 170
     @ScaledMetric(relativeTo: .body) private var smallScaled: CGFloat = 120
@@ -52,11 +55,15 @@ struct HomeView: View {
                 .onGeometryChange(for: CGRect.self) { CGRect(x: $0.frame(in: .global).minX, y: 0, width: $0.size.width, height: 0) } action: { place = BookPlace($0) }
             }
             .overlay { LibraryEmpty(library: library) }
+            .background { SyncWatch(library: library, shown: $sign, isLeaving: $isSignLeaving) }
             .navigationTitle("Home")
             .toolbarTitleDisplayMode(.inlineLarge)
             .toolbar {
-                HomeBarItem { SyncSign(library: library, client: client, hasWords: !type.isAccessibilitySize) }
-                ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                if sign != .allThere {
+                    HomeBarItem { SyncSign(sign: sign, isLeaving: isSignLeaving, library: library, hasWords: !type.isAccessibilitySize) { showsSync = true } }
+                        .sharedBackgroundVisibility(.hidden)
+                    ToolbarSpacer(.fixed, placement: .topBarTrailing)
+                }
                 HomeBarItem { Button("Customize Home", systemImage: "slider.horizontal.3") { isCustomizing = true } }
             }
             .navigationDestination(for: LibraryStop.self) { stop in
@@ -67,6 +74,10 @@ struct HomeView: View {
                 }
             }
             .refreshable { await library.load() }
+            // Not on the sign, which may go while the sheet is open.
+            .sheet(isPresented: $showsSync) {
+                if let sync = app.sync { SyncSheet(sync: sync, library: library, client: client) }
+            }
             .sheet(isPresented: $isCustomizing) {
                 if let home = app.home, let browse = app.browse { CustomizeHome(home: home, library: library, browse: browse, client: client) }
             }

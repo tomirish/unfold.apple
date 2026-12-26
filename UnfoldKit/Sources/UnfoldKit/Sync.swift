@@ -15,15 +15,21 @@ struct SyncReport: Sendable, Equatable {
     /// The server won't take these. They stay on this device.
     var refused: [UnsentBook]
     var isSending: Bool
+    var isAway: Bool
     var lastSynced: Date?
 }
 
-/// Whether the server has everything heard on this device: the sign on Home and its sheet.
+/// Whether the server has everything heard on this device: the sign on Home, the row in Profile and their sheet.
 @MainActor
 @Observable
 public final class SyncModel {
     public enum State: Sendable, CaseIterable {
         case allThere, sending, waiting, noServer, refused
+    }
+
+    /// What the listener is told of it in a word. `waiting` is with the server there.
+    public enum Sign: Sendable, CaseIterable {
+        case allThere, syncing, offline, waiting, refused
     }
 
     /// Not on the server yet, the book heard last first.
@@ -36,6 +42,7 @@ public final class SyncModel {
     @ObservationIgnored public var onSent: (() -> Void)?
 
     private var isSending = false
+    private var isAway = false
     private let playback: OfflinePlayback
     private let moment: Duration
     @ObservationIgnored private var showing: Task<Void, Never>?
@@ -62,6 +69,17 @@ public final class SyncModel {
         if !waiting.isEmpty { return .waiting }
         if isServerAway { return .noServer }
         return refused.isEmpty ? .allThere : .refused
+    }
+
+    /// Something can wait with the server there: it wants a new sign-in, or it answered that it is in trouble.
+    public func sign(isServerAway: Bool, isSignInNeeded: Bool) -> Sign {
+        switch state(isServerAway: isServerAway) {
+        case .allThere: .allThere
+        case .sending: .syncing
+        case .waiting: !isSignInNeeded && (isAway || isServerAway) ? .offline : .waiting
+        case .noServer: .offline
+        case .refused: .refused
+        }
     }
 
     public var secondsWaiting: Double { waiting.reduce(0) { $0 + $1.seconds } }
@@ -94,6 +112,7 @@ public final class SyncModel {
         // Only what changed: the sign must not be drawn again each time a playing book is sent.
         if now.waiting != waiting { waiting = now.waiting }
         if now.refused != refused { refused = now.refused }
+        if now.isAway != isAway { isAway = now.isAway }
         if now.lastSynced != lastSynced { lastSynced = now.lastSynced }
         if waiting.isEmpty { secondsWaited = 0 }
         show(sending: now.isSending)
@@ -115,4 +134,43 @@ public final class SyncModel {
 
     /// Waits for the retry under way.
     func settled() async { await retry?.value }
+}
+
+/// The sign as it is shown, without flicker: a short round or a passing gap shows nothing, and Syncing stays
+/// long enough to be read.
+public struct SteadySign: Sendable {
+    public private(set) var shown: SyncModel.Sign
+    private var shownSince = ContinuousClock.now
+    private var wanted: SyncModel.Sign
+    private var wantedSince = ContinuousClock.now
+
+    public init(_ shown: SyncModel.Sign = .allThere) {
+        self.shown = shown
+        wanted = shown
+    }
+
+    /// Takes in how it is now. Answers how long until it wants to be asked again, or nil if nothing is to come.
+    public mutating func follow(_ sign: SyncModel.Sign, at now: ContinuousClock.Instant = .now) -> Duration? {
+        if sign != wanted {
+            wanted = sign
+            wantedSince = now
+        }
+        guard wanted != shown else { return nil }
+        var due = wantedSince + delay
+        if shown == .syncing { due = max(due, shownSince + .seconds(1)) }
+        guard due <= now else { return now.duration(to: due) }
+        shown = wanted
+        shownSince = now
+        return nil
+    }
+
+    private var delay: Duration {
+        switch wanted {
+        // `SyncModel` has waited a second already.
+        case .syncing: .milliseconds(500)
+        // A round that was seen to fail is no passing gap.
+        case .offline, .waiting: shown == .syncing ? .zero : .seconds(3)
+        case .allThere, .refused: .zero
+        }
+    }
 }

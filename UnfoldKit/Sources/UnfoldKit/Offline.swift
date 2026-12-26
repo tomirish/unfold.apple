@@ -134,6 +134,8 @@ public actor OfflinePlayback {
     private var untried: Set<String> = []
     /// How many rounds of sending the sign may show.
     private var rounds = 0
+    /// The last call that sends listening got no answer from the server.
+    private var isAway = false
     /// One element when what `report` tells may have changed.
     nonisolated let changes: AsyncStream<Void>
     private let changed: AsyncStream<Void>.Continuation
@@ -793,7 +795,8 @@ public actor OfflinePlayback {
                 || (rounds > 0 && !refused.contains($0.bookID) && (plays[$0.id] == nil || !untried.contains($0.id)))
         }
         return SyncReport(waiting: books { !refused.contains($0.bookID) && !untried.contains($0.id) },
-                          refused: books { refused.contains($0.bookID) }, isSending: isSending, lastSynced: listening.lastSynced)
+                          refused: books { refused.contains($0.bookID) }, isSending: isSending, isAway: isAway,
+                          lastSynced: listening.lastSynced)
     }
 
     /// The server just told every place: with nothing waiting here, both have the same.
@@ -837,6 +840,14 @@ public actor OfflinePlayback {
         try? listening.save(record)
     }
 
+    /// No answer, or one from what stands before the server.
+    private static func isAway(after error: any Error) -> Bool {
+        switch error {
+        case ABSError.offline, ABSError.server(502...504): true
+        default: false
+        }
+    }
+
     /// One call at a time for each book, so no second is sent twice and no place overtakes another.
     /// A call that has started
     /// runs on even if whoever asked stops waiting.
@@ -845,9 +856,11 @@ public actor OfflinePlayback {
         let task = Task {
             do {
                 let answer = try await work()
+                self.isAway = false
                 self.changed.yield()
                 return answer
             } catch {
+                self.isAway = Self.isAway(after: error)
                 self.nothingGotThrough(for: bookID)
                 throw error
             }

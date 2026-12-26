@@ -161,6 +161,66 @@ struct SyncTests {
         #expect(model.state(isServerAway: false) == .allThere && server.listened == 60)
     }
 
+    // MARK: The word for it
+
+    /// The library loaded before the connection went: only the sending knows that the server is away.
+    @Test func whatWaitsIsOfflineOnlyWhileTheServerDoesNotAnswer() async throws {
+        try await hearWithNoServer(60)
+        let model = await model()
+        func sign(isServerAway: Bool = false, isSignInNeeded: Bool = false) -> SyncModel.Sign {
+            model.sign(isServerAway: isServerAway, isSignInNeeded: isSignInNeeded)
+        }
+        #expect(sign() == .offline && sign(isSignInNeeded: true) == .waiting)
+        server.signal = true
+        for (error, expected) in [(ABSError.signedOut, SyncModel.Sign.waiting), (.server(502), .offline), (.server(429), .waiting), (.offline, .offline)] {
+            server.failLocal(with: error)
+            await model.tryAgain()
+            await model.refresh()
+            #expect(sign() == expected, "\(error)")
+        }
+        server.failLocal(with: nil)
+        await model.tryAgain()
+        await model.refresh()
+        #expect(sign() == .allThere && sign(isServerAway: true) == .offline)
+    }
+
+    /// Follows these from the start, each from its second on, and answers what was shown when, as an app that
+    /// comes back when it is told to.
+    private func shown(_ signs: [(at: Double, SyncModel.Sign)], until end: Double) -> [String] {
+        let start = ContinuousClock.now
+        var steady = SteadySign(), seen: [String] = []
+        for (i, one) in signs.enumerated() {
+            let next = i + 1 < signs.count ? signs[i + 1].at : end
+            var time = one.at
+            while time < next {
+                let before = steady.shown, wait = steady.follow(one.1, at: start + .milliseconds(Int64((time * 1000).rounded())))
+                if steady.shown != before { seen.append("\(steady.shown) \(time)") }
+                guard let wait else { break }
+                time += wait / .seconds(1)
+            }
+        }
+        return seen
+    }
+
+    @Test func aShortRoundOrAPassingGapShowsNothing() {
+        #expect(shown([(0, .syncing), (0.4, .allThere)], until: 10) == [])
+        #expect(shown([(0, .offline), (2.9, .allThere)], until: 10) == [])
+        #expect(shown([(0, .offline), (2, .syncing), (2.4, .offline), (5, .allThere)], until: 10) == [])
+    }
+
+    /// The first second of a round is `SyncModel`'s.
+    @Test func syncingStaysLongEnoughToBeRead() {
+        #expect(shown([(0, .syncing), (0.6, .allThere)], until: 10) == ["syncing 0.5", "allThere 1.5"])
+        #expect(shown([(0, .syncing), (5, .allThere)], until: 10) == ["syncing 0.5", "allThere 5.0"])
+        // A round that failed says so at once.
+        #expect(shown([(0, .syncing), (0.6, .offline)], until: 10) == ["syncing 0.5", "offline 1.5"])
+    }
+
+    @Test func offlineComesAfterAFewSecondsAndStaysThroughAShortRound() {
+        #expect(shown([(0, .offline), (10, .syncing), (10.4, .offline), (20, .allThere)], until: 30) == ["offline 3.0", "allThere 20.0"])
+        #expect(shown([(0, .refused), (5, .allThere)], until: 10) == ["refused 0.0", "allThere 5.0"])
+    }
+
     // MARK: Trying again
 
     @Test func aRetryBringsWhatWaitedWhenOnlyTheServerWasAway() async throws {

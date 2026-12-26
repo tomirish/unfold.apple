@@ -1,33 +1,151 @@
 import SwiftUI
 import UnfoldKit
 
-/// On top of Home: whether the server has everything heard on this device. A tap says more. Each state has
-/// its own shape and words, so none hangs on its color; at the largest text the words are in the sheet only.
+/// On top of Home while the server hasn't got everything heard on this device: a quiet word, and a tap says more.
+/// At the largest text the word is in the sheet only.
+///
+/// It comes and goes by fading itself, on glass of its own. The bar's animation takes the button beside it away
+/// for a third of a second too.
 struct SyncSign: View {
+    let sign: SyncModel.Sign
+    let isLeaving: Bool
     let library: LibraryModel
-    let client: ABSClient
     /// Told from outside: a bar never says that the text is at its largest.
     let hasWords: Bool
+    let open: () -> Void
     @Environment(AppModel.self) private var app
-    @Environment(\.accent) private var accent
-    @State private var isOpen = false
+    @State private var isIn = false
 
     var body: some View {
         let _ = Redraws.count("SyncSign")
         if let sync = app.sync {
-            let status = SyncStatus(app: app, sync: sync, library: library)
-            Button { isOpen = true } label: {
+            Button(action: open) {
                 // No Label: a bar shows only the symbol of one.
                 HStack(spacing: 6) {
-                    Image(systemName: status.symbol)
-                    if let word = status.word, hasWords { Text(word).font(.subheadline.weight(.semibold)) }
+                    SyncSymbol(sign: sign)
+                    if hasWords { Text(sign.word).font(.subheadline.weight(.semibold)) }
                 }
-                .foregroundStyle(status.color(accent))
+                .foregroundStyle(sign.color)
             }
-            .accessibilityLabel(status.spoken)
+            // As high as the round button beside it.
+            .frame(minWidth: 44, minHeight: 44)
+            .glassEffect(.regular.interactive(), in: .capsule)
+            .animation(.easeInOut) { $0.opacity(isIn && !isLeaving ? 1 : 0) }
+            .onAppear { isIn = true }
+            .accessibilityLabel(SyncStatus(app: app, sync: sync, library: library).spoken)
             .accessibilityHint("Shows more about it")
+        }
+    }
+}
+
+/// Tells Home which sign to show. A view of its own, so that Home is drawn again only for another sign.
+struct SyncWatch: View {
+    let library: LibraryModel
+    @Binding var shown: SyncModel.Sign
+    @Binding var isLeaving: Bool
+    @Environment(AppModel.self) private var app
+    @State private var steady = SteadySign()
+
+    var body: some View {
+        if let sync = app.sync {
+            Color.clear
+                .accessibilityHidden(true)
+                .follows(SyncStatus(app: app, sync: sync, library: library).sign, as: $steady)
+                .onChange(of: steady.shown) { _, now in
+                    guard now == .allThere else {
+                        shown = now
+                        return withAnimation(.easeInOut) { isLeaving = false }
+                    }
+                    withAnimation(.easeInOut) { isLeaving = true } completion: {
+                        // Unless something came up meanwhile.
+                        guard isLeaving else { return }
+                        shown = .allThere
+                        isLeaving = false
+                    }
+                }
+        }
+    }
+}
+
+/// In Profile, at any time: all is there, or what Home says, with how much waits.
+struct SyncRow: View {
+    @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
+    @State private var steady = SteadySign()
+    @State private var isOpen = false
+
+    var body: some View {
+        if let sync = app.sync, let library = app.library, let client = app.client {
+            let status = SyncStatus(app: app, sync: sync, library: library)
+            ProfileRow(title: "Sync", symbol: "arrow.triangle.2.circlepath") { isOpen = true } value: {
+                HStack(spacing: 6) {
+                    // At the largest text the words need all the room.
+                    if !type.isAccessibilitySize { SyncSymbol(sign: steady.shown).foregroundStyle(steady.shown.color) }
+                    Text(status.line(for: steady.shown))
+                }
+            }
+            .accessibilityLabel("Sync")
+            .accessibilityValue(status.spoken)
+            // What it is when the page comes up is not news.
+            .onAppear { steady = SteadySign(status.sign) }
+            .follows(status.sign, as: $steady)
             .sheet(isPresented: $isOpen) { SyncSheet(sync: sync, library: library, client: client) }
         }
+    }
+}
+
+private extension View {
+    func follows(_ sign: SyncModel.Sign, as steady: Binding<SteadySign>) -> some View {
+        task(id: sign) {
+            while let wait = steady.wrappedValue.follow(sign) {
+                try? await Task.sleep(for: wait)
+                if Task.isCancelled { return }
+            }
+        }
+    }
+}
+
+/// The arrows turn while something is sent.
+private struct SyncSymbol: View {
+    let sign: SyncModel.Sign
+    @Environment(\.accessibilityReduceMotion) private var isStill
+
+    var body: some View {
+        Image(systemName: sign.symbol)
+            .symbolEffect(.rotate, options: .repeat(.continuous), isActive: sign == .syncing && !isStill)
+    }
+}
+
+extension SyncModel.Sign {
+    var symbol: String {
+        switch self {
+        case .allThere: "checkmark.circle"
+        case .syncing: "arrow.triangle.2.circlepath"
+        case .offline: "wifi.slash"
+        case .waiting: "arrow.up.circle"
+        case .refused: "exclamationmark.circle"
+        }
+    }
+
+    var word: String {
+        switch self {
+        case .allThere: "All on your server"
+        case .syncing: "Syncing…"
+        case .offline: "Offline"
+        case .waiting: "Waiting"
+        case .refused: "Not Synced"
+        }
+    }
+
+    /// Gray for what goes by itself later: with no signal in the car nothing is wrong.
+    var color: Color {
+        let color: UIColor = switch self {
+        case .allThere: .systemGreen
+        case .syncing, .offline, .waiting: .systemGray
+        case .refused: .systemRed
+        }
+        // The system's own for more contrast: the usual ones are too pale for a small word or a thin line on the bar.
+        return Color(uiColor: UIColor { mode in color.resolvedColor(with: mode.modifyingTraits { $0.accessibilityContrast = .high }) })
     }
 }
 
@@ -49,22 +167,25 @@ struct HomeBarItem<Content: View>: ToolbarContent {
     }
 }
 
-/// What the sign and its sheet say.
+/// What the sign, the row in Profile and the sheet say.
 @MainActor
 struct SyncStatus {
     let state: SyncModel.State
+    let sign: SyncModel.Sign
     let waiting: Double
     let refused: Int
     let isSignInNeeded: Bool
 
     init(app: AppModel, sync: SyncModel, library: LibraryModel) {
         // The server that wants a new sign-in is there: the box on Home says so.
-        self.init(state: sync.state(isServerAway: library.error != nil && !app.signInNeeded), waiting: sync.secondsWaiting,
-                  refused: sync.refused.count, isSignInNeeded: app.signInNeeded)
+        let isAway = library.error != nil && !app.signInNeeded
+        self.init(state: sync.state(isServerAway: isAway), sign: sync.sign(isServerAway: isAway, isSignInNeeded: app.signInNeeded),
+                  waiting: sync.secondsWaiting, refused: sync.refused.count, isSignInNeeded: app.signInNeeded)
     }
 
-    init(state: SyncModel.State, waiting: Double, refused: Int, isSignInNeeded: Bool) {
+    init(state: SyncModel.State, sign: SyncModel.Sign, waiting: Double, refused: Int, isSignInNeeded: Bool) {
         self.state = state
+        self.sign = sign
         self.waiting = waiting
         self.refused = refused
         self.isSignInNeeded = isSignInNeeded
@@ -72,32 +193,10 @@ struct SyncStatus {
 
     private static var device: String { UIDevice.current.localizedModel }
 
-    var symbol: String {
-        switch state {
-        case .allThere: "checkmark.circle"
-        case .sending: "arrow.triangle.2.circlepath"
-        case .waiting: "arrow.up.circle"
-        case .noServer: "wifi.slash"
-        case .refused: "exclamationmark.circle"
-        }
-    }
-
-    func color(_ accent: Color) -> Color {
-        switch state {
-        case .allThere, .refused: .secondary
-        case .sending, .noServer: .primary
-        case .waiting: accent
-        }
-    }
-
-    /// Beside the shape. None for the quiet ones.
-    var word: String? {
-        switch state {
-        case .allThere, .refused: nil
-        case .sending: "Sending"
-        case .waiting: waiting > 0 ? DurationText.short(waiting) : "Waiting"
-        case .noServer: "No Server"
-        }
+    /// In Profile: "Offline · 25 min".
+    func line(for sign: SyncModel.Sign) -> String {
+        guard sign == .offline || sign == .waiting, waiting > 0 else { return sign.word }
+        return "\(sign.word) · \(DurationText.short(waiting))"
     }
 
     var title: String {
@@ -139,7 +238,6 @@ struct SyncSheet: View {
     let client: ABSClient
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.accent) private var accent
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
@@ -181,9 +279,9 @@ struct SyncSheet: View {
 
     private func head(_ status: SyncStatus) -> some View {
         RowStack(spacing: 14) {
-            Image(systemName: status.symbol)
+            SyncSymbol(sign: status.sign)
                 .font(.largeTitle)
-                .foregroundStyle(status.color(accent))
+                .foregroundStyle(status.sign.color)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(status.title).font(.title3.bold())

@@ -110,6 +110,7 @@ private struct ProfileRows: View {
                 row(.downloads, value: downloads)
                 row(.bookmarks)
                 row(.recent)
+                SyncRow()
             }
             Section {
                 row(.playback)
@@ -131,7 +132,7 @@ private struct ProfileRows: View {
     }
 
     private func row(_ page: ProfilePage, value: String? = nil) -> some View {
-        ProfileRow(page: page, value: value, isChosen: page == chosen) { open(page) }
+        ProfileRow(title: page.title, symbol: page.symbol, isChosen: page == chosen) { open(page) } value: { value.map { Text($0) } }
     }
 
     private var downloads: String {
@@ -141,23 +142,20 @@ private struct ProfileRows: View {
     }
 }
 
-private struct ProfileRow: View {
-    let page: ProfilePage
-    let value: String?
-    let isChosen: Bool
+struct ProfileRow<Value: View>: View {
+    let title: String
+    let symbol: String
+    var isChosen = false
     let open: () -> Void
+    @ViewBuilder let value: Value
 
     var body: some View {
         Button(action: open) {
             HStack {
                 Label {
-                    if let value {
-                        LabeledContent(page.title) { Text(value).foregroundStyle(.secondary) }
-                    } else {
-                        Text(page.title)
-                    }
+                    LabeledContent(title) { value.foregroundStyle(.secondary) }
                 } icon: {
-                    Image(systemName: page.symbol).foregroundStyle(.tint)
+                    Image(systemName: symbol).foregroundStyle(.tint)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
