@@ -1,22 +1,42 @@
 name: test
-# Builds and tests on every pull request, and when started by hand: UnfoldKit, the iPhone and
-# iPad app tests, and builds of the Mac and Apple TV apps. The repo is public, so GitHub's Mac
+# Builds and tests on every pull request, every night when main has changed since the last night that
+# passed, and when started by hand: UnfoldKit, the iPhone and iPad app tests, and builds of the Mac and Apple TV apps. The repo is public, so GitHub's Mac
 # runners cost nothing. Xcode 26.6 is the newest the runner image has (2026-12), which is why the
 # app targets iOS 26 for now.
 # Not on a push to main while the app changes daily: the tests on the Mac decide
-# (scripts/testflight.sh runs them), and GitHub is so short of Macs that most of those runs failed
+# (scripts/testflight.sh runs those that the changes need, and every test runs here at night), and GitHub is so short of Macs that most of those runs failed
 # without starting (2026-12-23).
 on:
   pull_request:
+  schedule:
+    - cron: "17 9 * * *"
   workflow_dispatch:
 permissions: {}
 concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  # The commit of the last night that passed. A night that had nothing to do counts: it was the same one.
+  last-night:
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+    outputs:
+      passed: ${{ steps.look.outputs.passed }}
+    steps:
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          passed=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/test.yml/runs?event=schedule&status=success&per_page=1" --jq '.workflow_runs[0].head_sha // ""')
+          echo "passed=$passed" >> "$GITHUB_OUTPUT"
   test:
+    needs: last-night
+    if: ${{ !cancelled() && needs.last-night.outputs.passed != github.sha }}
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 90
     permissions:
       contents: read
     env:

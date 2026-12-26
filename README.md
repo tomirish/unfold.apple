@@ -237,6 +237,7 @@ swift test --package-path UnfoldKit   # the client, player and models (runs on t
 scripts/test_app.sh                   # generates Unfold.xcodeproj and runs the app's tests on a simulator
 DEVICE=iPad scripts/test_app.sh       # the same on an iPad simulator
 scripts/test_all.sh                   # the package's and the app's tests, on a clean commit
+scripts/test_changed.sh               # only those that the changes since the last commit that passed need
 scripts/rough_run.sh                  # hours of rough use, to find crashes, freezes and lost places (docs/rough-run.md)
 scripts/build_mac.sh                  # builds the Mac app
 scripts/build_tv.sh                   # builds the Apple TV app
