@@ -13,7 +13,6 @@ extension HomeRow {
         case .discover: "Discover"
         case .listenAgain: "Listen Again"
         case .downloaded: "Downloaded"
-        case .thisWeek: "This Week"
         }
     }
 
@@ -28,7 +27,6 @@ extension HomeRow {
         case .discover: "Books you haven't started, new ones each day"
         case .listenAgain: "Books you finished"
         case .downloaded: "Books on this device"
-        case .thisWeek: "How long you listened, opens Stats"
         }
     }
 
@@ -41,7 +39,6 @@ extension HomeRow {
         case .discover: "binoculars"
         case .listenAgain: "arrow.counterclockwise"
         case .downloaded: "arrow.down.circle"
-        case .thisWeek: "chart.bar"
         case .list: "list.bullet"
         }
     }

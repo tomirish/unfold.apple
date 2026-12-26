@@ -47,24 +47,20 @@ struct HomeLayoutTests {
     @Test func whatIsKeptComesBack() {
         var layout = HomeLayout()
         layout[.discover] = false
-        layout[.thisWeek] = true
-        layout.move(from: [7], to: 1)
+        layout[.listenAgain] = true
+        layout.move(from: [6], to: 1)
         #expect(HomeLayout(kept: layout.kept) == layout)
     }
 
     @Test func aWidePageHasThemTwoByTwo() {
         #expect(HomeRow.pairs([.continueListening, .upNext, .discover]) == [[.continueListening, .upNext], [.discover]])
-        // The line about the week breaks up no pair.
-        #expect(HomeRow.pairs([.continueListening, .thisWeek, .upNext, .discover]) == [[.continueListening, .upNext], [.thisWeek], [.discover]])
-        #expect(HomeRow.pairs([.thisWeek, .continueListening]) == [[.thisWeek], [.continueListening]])
-        #expect(HomeRow.pairs([.continueListening, .thisWeek]) == [[.continueListening], [.thisWeek]])
         #expect(HomeRow.pairs([]).isEmpty)
     }
 
     /// Kept by another version of Unfold: one row it doesn't know, one twice, and some it never heard of.
     @Test func aStrangeListStillHasEveryRowOnce() {
-        let layout = HomeLayout(kept: ["-discover", "somethingNew", "upNext", "-upNext", "-continueListening"])
-        #expect(layout.rows == [.discover, .upNext, .continueListening, .continueSeries, .recentlyAdded, .listenAgain, .downloaded, .thisWeek])
+        let layout = HomeLayout(kept: ["-discover", "somethingNew", "thisWeek", "upNext", "-upNext", "-continueListening"])
+        #expect(layout.rows == [.discover, .upNext, .continueListening, .continueSeries, .recentlyAdded, .listenAgain, .downloaded])
         #expect(!layout[.discover] && layout[.upNext] && layout[.continueListening] && layout[.recentlyAdded] && !layout[.downloaded])
     }
 }
@@ -252,7 +248,7 @@ struct HomeModelTests {
         all.home.choose(classics)
         await all.home.settled()
         // After the last row that is on.
-        #expect(all.home.rows.last == row && all.home.layout.rows.last == .thisWeek)
+        #expect(all.home.rows.last == row && all.home.layout.rows.last == .downloaded)
         #expect(all.home.list("c1")?.books.map(\.id) == ["n2", "s1"])
         #expect(all.lists.calls.isEmpty)
         all.home.choose(classics)

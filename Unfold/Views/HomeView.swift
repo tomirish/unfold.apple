@@ -5,7 +5,6 @@ import UnfoldKit
 /// this device. A wide page has two rows side by side, one on each side of an open Duo's fold.
 struct HomeView: View {
     @Environment(AppModel.self) private var app
-    @Environment(Navigation.self) private var navigation
     let library: LibraryModel
     let player: Player
     let client: ABSClient
@@ -40,9 +39,7 @@ struct HomeView: View {
                     } else if let home = app.home {
                         let rows = home.rows.filter { isThere($0, of: home) }
                         if isSideBySide {
-                            ForEach(HomeRow.pairs(rows), id: \.self) { line in
-                                if line == [.thisWeek] { row(.thisWeek, of: home) } else { pair(line, of: home) }
-                            }
+                            ForEach(HomeRow.pairs(rows), id: \.self) { pair($0, of: home) }
                         } else {
                             ForEach(rows, id: \.self) { row($0, of: home) }
                         }
@@ -70,9 +67,6 @@ struct HomeView: View {
                 }
             }
             .refreshable { await library.load() }
-            .task(id: app.home?.layout[.thisWeek]) {
-                if app.home?.layout[.thisWeek] == true { await app.stats?.open() }
-            }
             .sheet(isPresented: $isCustomizing) {
                 if let home = app.home, let browse = app.browse { CustomizeHome(home: home, library: library, browse: browse, client: client) }
             }
@@ -92,15 +86,11 @@ struct HomeView: View {
 
     /// A row with nothing in it stays away.
     private func isThere(_ row: HomeRow, of home: HomeModel) -> Bool {
-        row == .thisWeek ? week != nil : !books(in: row, of: home).isEmpty
+        !books(in: row, of: home).isEmpty
     }
 
-    @ViewBuilder private func row(_ row: HomeRow, of home: HomeModel) -> some View {
-        if row == .thisWeek {
-            if let seconds = week { ThisWeekCard(seconds: seconds) { openStats() } }
-        } else {
-            shelf(row, books(in: row, of: home), size: isSideBySide ? medium : row == .continueListening ? large : small) { openAll(of: row) }
-        }
+    private func row(_ row: HomeRow, of home: HomeModel) -> some View {
+        shelf(row, books(in: row, of: home), size: isSideBySide ? medium : row == .continueListening ? large : small) { openAll(of: row) }
     }
 
     /// The last row may be alone: it stays on its side, so that no cover lies on the fold.
@@ -130,15 +120,8 @@ struct HomeView: View {
         case .listenAgain: Array(home.listenAgain.prefix(Self.most))
         // While there are no books the page says why, and nothing lies under that.
         case .downloaded: library.books.isEmpty ? [] : app.downloads.downloaded.prefix(Self.most).map(\.summary)
-        case .thisWeek: []
         case .list(let id): home.list(id).map { Array($0.books.prefix(Self.most)) } ?? []
         }
-    }
-
-    /// The seconds heard this week. Nil with none, or before the server told.
-    private var week: Double? {
-        guard !library.books.isEmpty, let seconds = app.stats?.summary?.total(of: .week)?.seconds, seconds > 0 else { return nil }
-        return seconds
     }
 
     private func play(_ book: BookSummary) {
@@ -146,12 +129,6 @@ struct HomeView: View {
             await player.play(book.id)
             if player.session?.libraryItemId == book.id { openPlayer() }
         }
-    }
-
-    private func openStats() {
-        app.stats?.pick(.week)
-        navigation.statsPath = []
-        navigation.tab = .stats
     }
 
     @ViewBuilder private func line(of book: BookSummary, in row: HomeRow) -> some View {
@@ -197,33 +174,6 @@ struct HomeView: View {
             // It would go on into the margin where the system puts the tabs at the side.
             .clipped()
         }
-    }
-}
-
-/// How long the listener heard books this week. A tap opens Stats.
-private struct ThisWeekCard: View {
-    let seconds: Double
-    let open: () -> Void
-
-    var body: some View {
-        Button(action: open) {
-            RowStack {
-                Text("This Week").font(.headline)
-                Spacer(minLength: 0)
-                HStack(spacing: 8) {
-                    Text(DurationText.length(seconds)).foregroundStyle(.secondary).monospacedDigit()
-                    Image(systemName: "chevron.forward").font(.footnote.bold()).foregroundStyle(.tertiary)
-                }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding()
-            .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 20))
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("This Week, \(DurationText.spoken(seconds))")
-        .accessibilityHint("Opens Stats")
-        .padding(.horizontal)
     }
 }
 
@@ -302,7 +252,7 @@ struct HomeRowPage: View {
         case .discover: app.home?.discover ?? []
         case .listenAgain: app.home?.listenAgain ?? []
         // These have a page of their own.
-        case .upNext, .downloaded, .thisWeek, .list: []
+        case .upNext, .downloaded, .list: []
         }
     }
 
