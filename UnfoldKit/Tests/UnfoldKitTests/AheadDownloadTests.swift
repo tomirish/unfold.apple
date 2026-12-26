@@ -10,7 +10,7 @@ final class DownloadingPhone {
     let shelves: FakeShelves
     let here: ListeningPhone
     let fetcher = FakeFileFetcher()
-    let defaults = UserDefaults(suiteName: "unfold-ahead-\(UUID().uuidString)")!
+    let defaults = MemoryDefaults()
     let net: FakeTransport
     let rights = Rights()
     private(set) var downloads: DownloadsModel

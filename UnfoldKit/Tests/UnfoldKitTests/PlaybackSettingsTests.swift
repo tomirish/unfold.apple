@@ -4,7 +4,7 @@ import Testing
 
 @MainActor
 struct PlaybackSettingsTests {
-    private let defaults = UserDefaults(suiteName: "unfold-settings-\(UUID().uuidString)")!
+    private let defaults = MemoryDefaults()
 
     @Test func beginsAsUnfoldAlwaysWas() {
         let settings = PlaybackSettings(defaults: defaults)
@@ -91,7 +91,7 @@ struct NewBookSpeedTests {
     }
 
     @Test func aSpeedKeptFromBeforeStays() async {
-        let defaults = UserDefaults(suiteName: "unfold-speeds-\(UUID().uuidString)")!
+        let defaults = MemoryDefaults()
         defaults.set(["old": 1.75], forKey: "bookSpeeds")
         let speeds = BookSpeeds(defaults: defaults)
         #expect(speeds.speed(for: "old") == 1.75 && speeds.speed(for: "other") == 1)

@@ -102,7 +102,7 @@ struct BookmarksModelTests {
 @MainActor
 struct LibraryFilterTests {
     private func model() async -> LibraryModel {
-        let model = LibraryModel(api: FakeLibraryAPI(), defaults: UserDefaults(suiteName: "unfold-filter-\(UUID().uuidString)")!)
+        let model = LibraryModel(api: FakeLibraryAPI(), defaults: MemoryDefaults())
         await model.load()
         return model
     }
@@ -130,7 +130,7 @@ struct LibraryFilterTests {
     }
 
     @Test func remembersFilterAndSort() async {
-        let store = UserDefaults(suiteName: "unfold-filter-\(UUID().uuidString)")!
+        let store = MemoryDefaults()
         let first = LibraryModel(api: FakeLibraryAPI(), defaults: store)
         first.filter = .finished
         first.sort = .author

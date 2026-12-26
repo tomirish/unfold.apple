@@ -365,7 +365,7 @@ final class Phone {
     let settings: PlaybackSettings
     /// What Unfold keeps in the settings outlives it too.
     var sleep: SleepSettings { SleepSettings(defaults: defaults) }
-    private let defaults = UserDefaults(suiteName: "unfold-timeline-\(UUID().uuidString)")!
+    private let defaults = MemoryDefaults()
 
     init(_ server: FakeServer, _ clock: TestClock, user: String = "u1", name: String = "phone", rewinds: Bool = false) {
         settings = noRewind()
@@ -1084,7 +1084,7 @@ struct ListeningTimelineTests {
         server.clockAhead = ahead
         server.set(1000, in: "book")
         let store = phone.store
-        let library = LibraryModel(api: Shelf(server: server), defaults: UserDefaults(suiteName: "unfold-shelf-\(UUID().uuidString)")!)
+        let library = LibraryModel(api: Shelf(server: server), defaults: MemoryDefaults())
         library.onProgress = { store.noteServerPlaces($0, for: "u1") }
         library.placeHere = { store.place(of: $0) }
         phone.player.onPlace = { library.note($0) }

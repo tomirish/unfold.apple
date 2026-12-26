@@ -309,7 +309,7 @@ final class FakeBrowseAPI: BrowseAPI, @unchecked Sendable {
 
 @MainActor
 struct BrowseModelTests {
-    private let defaults = UserDefaults(suiteName: "unfold-tests-\(UUID().uuidString)")!
+    private let defaults = MemoryDefaults()
     private let server = FakeLibraryAPI()
     private let api = FakeBrowseAPI()
 
@@ -529,7 +529,7 @@ struct PlayABookmarkTests {
 /// What the Books page does each time it is drawn, on the screen's own thread.
 @MainActor
 struct BooksPageTests {
-    private let model = LibraryModel(api: FakeLibraryAPI(), defaults: UserDefaults(suiteName: "unfold-tests-\(UUID().uuidString)")!)
+    private let model = LibraryModel(api: FakeLibraryAPI(), defaults: MemoryDefaults())
 
     @Test(arguments: [(600, 0.03), (3000, 0.1)]) func aBigLibraryIsArrangedQuickly(count: Int, limit: Double) {
         let books = (0..<count).map { book("\($0)", "The \($0 * 7919 % count) Lantern Makers", by: "Author \($0 * 31 % 700)") }
@@ -549,7 +549,7 @@ struct BooksPageTests {
     @Test func offlineTheDownloadsKnowTheirPlaces() async {
         let server = FakeLibraryAPI()
         server.fail("libraries", with: ABSError.offline)
-        let model = LibraryModel(api: server, defaults: UserDefaults(suiteName: "unfold-tests-\(UUID().uuidString)")!)
+        let model = LibraryModel(api: server, defaults: MemoryDefaults())
         model.downloadedIDs = ["1", "2"]
         model.placeHere = { $0 == "1" ? place(600) : nil }
         await model.load()
@@ -571,7 +571,7 @@ struct BooksPageTests {
 @MainActor
 struct LengthSortTests {
     @Test func theShortestBookIsFirstAndAnUnknownLengthLast() {
-        let defaults = UserDefaults(suiteName: "unfold-tests-\(UUID().uuidString)")!
+        let defaults = MemoryDefaults()
         let model = LibraryModel(api: FakeLibraryAPI(), defaults: defaults)
         let books = [("1", "Long", 9000.0), ("2", "Unknown", 0), ("3", "Wick", 60), ("4", "Oil", 60), ("5", "Middle", 600)].map {
             BookSummary(id: $0.0, title: $0.1, author: "", duration: $0.2)

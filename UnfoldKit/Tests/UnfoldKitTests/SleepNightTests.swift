@@ -5,7 +5,7 @@ import Testing
 /// The rule alone: the clock on the phone, the hours, and what holds it back.
 struct SleepNightRuleTests {
     private let newYork = TimeZone(identifier: "America/New_York")!
-    private let settings = SleepSettings(defaults: UserDefaults(suiteName: "unfold-night-\(UUID().uuidString)")!)
+    private let settings = SleepSettings(defaults: MemoryDefaults())
 
     private func date(_ year: Int, _ month: Int, _ day: Int, _ hour: Int, _ minute: Int = 0, in zone: TimeZone? = nil) -> Date {
         var calendar = Calendar(identifier: .gregorian)

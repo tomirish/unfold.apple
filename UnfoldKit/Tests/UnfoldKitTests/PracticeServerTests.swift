@@ -73,7 +73,7 @@ private final class RealPhone {
         let time = time, store = store, owner = credentials.userID
         let now: @Sendable () -> Date = { Date().addingTimeInterval(time.away) }
         offline = OfflinePlayback(remote: client, local: client, store: store, patience: .seconds(10), now: now)
-        let defaults = UserDefaults(suiteName: "unfold-practice-\(UUID().uuidString)")!
+        let defaults = MemoryDefaults()
         sleep = SleepSettings(defaults: defaults)
         settings = PlaybackSettings(defaults: defaults)
         settings.rewinds = false

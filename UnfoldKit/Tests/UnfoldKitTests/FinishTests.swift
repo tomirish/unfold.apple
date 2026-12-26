@@ -216,7 +216,7 @@ struct FinishTests {
 
     /// The library's answer from before the undo got through must not bring the mark back.
     @Test func continueListeningFollowsAtOnce() async {
-        let library = LibraryModel(api: Shelf(server: server), defaults: UserDefaults(suiteName: "unfold-finish-\(UUID().uuidString)")!)
+        let library = LibraryModel(api: Shelf(server: server), defaults: MemoryDefaults())
         let store = phone.store
         library.onProgress = { store.noteServerPlaces($0, for: "u1") }
         library.placeHere = { store.place(of: $0) }

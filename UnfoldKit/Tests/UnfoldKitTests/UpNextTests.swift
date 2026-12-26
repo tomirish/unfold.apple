@@ -194,7 +194,7 @@ final class FakeShelves: UpNextAPI, LibraryAPI, @unchecked Sendable {
 final class ListeningPhone {
     let phone: Phone
     let shelves: FakeShelves
-    private let defaults = UserDefaults(suiteName: "unfold-upnext-\(UUID().uuidString)")!
+    private let defaults = MemoryDefaults()
     private(set) var library: LibraryModel
     private(set) var upNext: UpNextModel
     var player: Player { phone.player }

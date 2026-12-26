@@ -96,7 +96,7 @@ struct AppColorTests {
 
 @MainActor
 struct AppearanceSettingsTests {
-    private let defaults = UserDefaults(suiteName: "unfold-appearance-\(UUID().uuidString)")!
+    private let defaults = MemoryDefaults()
 
     @Test func beginsAsUnfold() {
         let settings = AppearanceSettings(defaults: defaults)

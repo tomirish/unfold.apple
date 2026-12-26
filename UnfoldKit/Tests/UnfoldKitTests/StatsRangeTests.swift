@@ -262,7 +262,7 @@ struct StatsBookTests {
 
 @MainActor
 struct StatsPickTests {
-    private let defaults = UserDefaults(suiteName: "unfold-stats-\(UUID().uuidString)")!
+    private let defaults = MemoryDefaults()
 
     private func model(days: Int) async throws -> StatsModel {
         let today = day("2026-12-24")

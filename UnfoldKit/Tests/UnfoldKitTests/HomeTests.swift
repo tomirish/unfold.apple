@@ -185,7 +185,7 @@ struct HomeModelTests {
         let shelves = FakeShelves(FakeServer(TestClock()))
         for n in 1...3 { shelves.addBook("n\(n)", series: [("North", "\(n)")]) }
         for n in 1...3 { shelves.addBook("s\(n)", series: [("South", "\(n)")]) }
-        let defaults = UserDefaults(suiteName: "unfold-tests-\(UUID().uuidString)")!
+        let defaults = MemoryDefaults()
         let library = LibraryModel(api: shelves, defaults: defaults), browse = BrowseModel(library: library, api: FakeBrowseAPI(), defaults: defaults)
         let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "unfold-tests-\(UUID().uuidString)"))
         let upNext = UpNextModel(api: shelves, library: library, store: store, defaults: defaults)

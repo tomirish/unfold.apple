@@ -14,6 +14,7 @@ CarPlay Audio on.
 ## Commands
 
 - `swift test --package-path UnfoldKit`: the package tests (Swift Testing). Fast, no simulator.
+  A test keeps settings in `MemoryDefaults()`: a suite of `UserDefaults` leaves a file on the Mac each time.
 - `scripts/test_app.sh`: `xcodegen generate`, then the app tests on a simulator. `SIMULATOR` (a
   name or UDID) picks one; `scripts/local.env` (gitignored) may set it on the Mac. Every debug build
   in a simulator plays muted (`AVQueueAudioEngine`); `-sound YES` at launch lets it be heard. The rough run

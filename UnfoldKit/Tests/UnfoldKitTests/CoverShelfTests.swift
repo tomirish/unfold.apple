@@ -136,7 +136,7 @@ struct CoverShelfTests {
 @MainActor
 struct BookLayoutTests {
     @Test func eachScreenRemembersItsOwn() {
-        let defaults = UserDefaults(suiteName: "unfold-layouts-\(UUID().uuidString)")!
+        let defaults = MemoryDefaults()
         let layouts = BookLayouts(defaults: defaults)
         #expect(layouts[.downloads] == .list && layouts[.series] == .grid)
         layouts[.series] = .list

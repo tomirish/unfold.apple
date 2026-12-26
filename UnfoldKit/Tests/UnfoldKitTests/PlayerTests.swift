@@ -130,7 +130,7 @@ struct PlayerRig {
     let boosts: BookBoosts
     let sleep: SleepSettings
 
-    init(defaults: UserDefaults = UserDefaults(suiteName: "unfold-player-\(UUID().uuidString)")!) {
+    init(defaults: UserDefaults = MemoryDefaults()) {
         speeds = BookSpeeds(defaults: defaults)
         boosts = BookBoosts(defaults: defaults)
         sleep = SleepSettings(defaults: defaults)

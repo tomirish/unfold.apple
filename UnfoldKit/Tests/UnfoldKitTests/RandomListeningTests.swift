@@ -8,14 +8,12 @@ import Testing
 /// An answer comes too late when the story says so, never because the Mac is busy (`StoryPatience`).
 /// `LIBDISPATCH_COOPERATIVE_POOL_STRICT=1` tries that: one thread for everything.
 ///
-/// `UNFOLD_SEEDS=first-last` runs other seeds, and `UNFOLD_PART=1/2` every second one, for two runs at once.
+/// `UNFOLD_SEEDS=first-last` runs other seeds.
 @MainActor
 struct RandomListeningTests {
     nonisolated static let seeds: [Int] = {
         let ends = (ProcessInfo.processInfo.environment["UNFOLD_SEEDS"] ?? "").split(separator: "-").compactMap { Int($0) }
-        let all = ends.count == 2 ? Array(ends[0]...ends[1]) : Array(1...60) + found
-        let part = (ProcessInfo.processInfo.environment["UNFOLD_PART"] ?? "").split(separator: "/").compactMap { Int($0) }
-        return part.count == 2 ? stride(from: part[0] - 1, to: all.count, by: part[1]).map { all[$0] } : all
+        return ends.count == 2 ? Array(ends[0]...ends[1]) : Array(1...60) + found
     }()
 
     /// Seeds past the first 60 that found something.

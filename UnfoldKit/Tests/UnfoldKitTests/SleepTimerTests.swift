@@ -3,7 +3,7 @@ import Testing
 @testable import UnfoldKit
 
 struct SleepSettingsTests {
-    private let defaults = UserDefaults(suiteName: "unfold-sleep-\(UUID().uuidString)")!
+    private let defaults = MemoryDefaults()
     private var settings: SleepSettings { SleepSettings(defaults: defaults) }
 
     @Test func startsWithThirtySecondsAndShakeOn() {

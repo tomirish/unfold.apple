@@ -121,10 +121,7 @@ final class FakeLibraryAPI: LibraryAPI, @unchecked Sendable {
 
 @MainActor
 struct LibraryModelTests {
-    private func defaults() -> UserDefaults {
-        let name = "unfold-tests-\(UUID().uuidString)"
-        return UserDefaults(suiteName: name)!
-    }
+    private func defaults() -> UserDefaults { MemoryDefaults() }
 
     @Test func searchMatchesTitleOrAuthorIgnoringCase() async {
         let model = LibraryModel(api: FakeLibraryAPI(), defaults: defaults())

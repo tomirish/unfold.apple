@@ -107,7 +107,7 @@ struct SeriesFiguresTests {
 struct SeriesOfABookTests {
     @Test func aBookIsInNoneInOneOrInTwo() async {
         let server = FakeLibraryAPI()
-        let library = LibraryModel(api: server, defaults: UserDefaults(suiteName: "unfold-tests-\(UUID().uuidString)")!)
+        let library = LibraryModel(api: server, defaults: MemoryDefaults())
         let net = FakeTransport { _ in throw URLError(.notConnectedToInternet) }
         let browse = BrowseModel(client: sampleClient(net), library: library)
         #expect(browse.series(of: "1").isEmpty)
