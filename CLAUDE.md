@@ -53,6 +53,9 @@ CarPlay Audio on.
 - Exact times (`AVURLAssetPreferPreciseDurationAndTimingKey`) are for files on the device only: on
   a stream they fetch the whole file before the first sound (72 MB of 72 MB, measured 2026-12-22).
   Nor for an MP3 smaller than its first frame says: the player goes on in silence to that length.
+- Voice Boost's tap names its track. A tap on the mix of all tracks (no track named) comes after the
+  volume: it would work against the sleep timer's fade (measured 2026-12-25). `VoiceBoost.process` and the
+  tap's callbacks run on the audio thread: no allocation, lock or object there.
 - Redirects are followed only for a GET on the same scheme, host and port (`URLSessionTransport`).
 - App Store Connect refuses an upload that calls a "required reason" API missing from
   `Unfold/PrivacyInfo.xcprivacy` (UserDefaults, `systemUptime` and disk

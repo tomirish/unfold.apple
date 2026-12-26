@@ -19,6 +19,7 @@ final class AVQueueAudioEngine: AudioEngine {
     private var statusObservers: [NSKeyValueObservation] = []
     private var playerObserver: NSKeyValueObservation?
     private var rate: Float = 1
+    private var isBoosted = false
     /// The way to another volume, twenty small steps a second.
     private var ramp: Task<Void, Never>?
 
@@ -81,6 +82,26 @@ final class AVQueueAudioEngine: AudioEngine {
         if player.rate > 0 { player.rate = rate }
     }
 
+    func setVoiceBoost(_ isOn: Bool) {
+        guard isOn != isBoosted else { return }
+        isBoosted = isOn
+        items.dropFirst(track - firstTrack).forEach(boost)
+    }
+
+    /// Puts Voice Boost into an item that is to play, or takes it out: then nothing is in the way of its sound.
+    /// In the one that plays, the system builds its sound anew: it is silent for a moment, and goes on where it was.
+    private func boost(_ item: AVPlayerItem) {
+        guard isBoosted else {
+            item.audioMix = nil
+            return
+        }
+        Task {
+            guard let track = try? await item.asset.loadTracks(withMediaType: .audio).first, isBoosted, item.audioMix == nil else { return }
+            item.audioMix = VoiceBoostTap.mix(for: track)
+        }
+    }
+
+    var isBoosting: Bool { player.currentItem?.audioMix != nil }
     var volume: Double { Double(player.volume) }
     var isMuted: Bool { player.isMuted }
 
@@ -152,6 +173,7 @@ final class AVQueueAudioEngine: AudioEngine {
         guard urls.indices.contains(index) else { return }
         let item = AVPlayerItem(asset: Self.asset(for: urls[index]))
         item.audioTimePitchAlgorithm = .timeDomain
+        if isBoosted { boost(item) }
         items.append(item)
         let id = ObjectIdentifier(item)
         statusObservers.append(item.observe(\.status) { @Sendable [weak self] _, _ in

@@ -78,7 +78,8 @@ private final class RealPhone {
         settings = PlaybackSettings(defaults: defaults)
         settings.rewinds = false
         player = Player(api: offline, engine: engine, device: DeviceInfo(deviceId: name, clientVersion: "0.1.0", model: "Practice"),
-                        speeds: BookSpeeds(defaults: defaults), settings: settings, sleepSettings: sleep,
+                        speeds: BookSpeeds(defaults: defaults), boosts: BookBoosts(defaults: defaults), settings: settings,
+                        sleepSettings: sleep,
                         uptime: { time.played }, now: now)
         library = LibraryModel(api: client, defaults: defaults)
         library.onProgress = { store.noteServerPlaces($0, for: owner) }

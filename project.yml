@@ -97,6 +97,7 @@ targets:
       - Unfold/Platform.swift
       - Unfold/AppModel.swift
       - Unfold/AVQueueAudioEngine.swift
+      - Unfold/VoiceBoostTap.swift
       - Unfold/KeychainSecretStore.swift
       - Unfold/NowPlayingBridge.swift
       - Unfold/BackgroundDownloader.swift
@@ -143,6 +144,7 @@ targets:
       - Unfold/Platform.swift
       - Unfold/AppModel.swift
       - Unfold/AVQueueAudioEngine.swift
+      - Unfold/VoiceBoostTap.swift
       - Unfold/KeychainSecretStore.swift
       - Unfold/NowPlayingBridge.swift
       - Unfold/BackgroundDownloader.swift
