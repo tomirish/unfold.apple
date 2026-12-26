@@ -236,6 +236,7 @@ Needs Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 swift test --package-path UnfoldKit   # the client, player and models (runs on the Mac, no simulator)
 scripts/test_app.sh                   # generates Unfold.xcodeproj and runs the app's tests on a simulator
 DEVICE=iPad scripts/test_app.sh       # the same on an iPad simulator
+SIMULATORS=2 scripts/test_app.sh      # the same, split over two simulators at once
 scripts/test_all.sh                   # the package's and the app's tests, on a clean commit
 scripts/test_changed.sh               # only those that the changes since the last commit that passed need
 scripts/rough_run.sh                  # hours of rough use, to find crashes, freezes and lost places (docs/rough-run.md)

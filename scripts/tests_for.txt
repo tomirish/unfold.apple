@@ -92,8 +92,10 @@ Mac/ : - | -
 Rough/ : - | -
 TV/ : - | -
 
-# The scripts. How the app's tests are started concerns all of them.
+# The scripts. How the tests are started concerns all of them.
+scripts/run_tests.sh : all | all
 scripts/test_app.sh : all | -
+scripts/test_app_split.py : all | -
 scripts/ : - | -
 
 # The package: shared by everything

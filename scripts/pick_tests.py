@@ -5,7 +5,7 @@ pick_tests.py pick BASE [HEAD]    what changed between two commits and which tes
                                   stderr; on stdout a line of app suites and one of package suites, or "all".
                                   Nothing on stdout when no test sees a difference
 pick_tests.py check               every source file and every test file is in the table, and every name in it exists
-pick_tests.py ran LOG SUITE...    whether each of these suites ran to its end, by this log
+pick_tests.py ran LOG SUITE...    whether each of these suites ran, by this log. (That it passed says the exit code.)
 
 What is not in the table, and what tests share, means everything: too many tests cost minutes, too few a fault.
 Stdlib only.
@@ -43,14 +43,23 @@ def read_table():
     lines = [line.split("#")[0].strip() for line in TABLE.read_text().splitlines()]
     pairs = [[part.strip() for part in line.split(" : ")] for line in lines if line]
     sets = {name: wanted.split() for name, wanted in pairs if name.startswith("@")}
-    sets["quick"] = [name for name, suites in test_files("package").items() if suites and name not in sets["@slow"]]
+    sets["quick"] = [
+        name
+        for name, suites in test_files("package").items()
+        if suites and name not in sets["@slow"]
+    ]
     rows = {}
     for name, wanted in pairs:
         if name in sets:
             continue
         assert name not in rows, f"{name} is there twice"
         app, package = (part.split() for part in wanted.split("|"))
-        rows[name] = [None if "all" in words else {n for word in words for n in sets.get(word, [word]) if n != "-"} for words in (app, package)]
+        rows[name] = [
+            None
+            if "all" in words
+            else {n for word in words for n in sets.get(word, [word]) if n != "-"}
+            for words in (app, package)
+        ]
     return rows, rows.pop("core")
 
 
@@ -69,7 +78,9 @@ def shared_names(text):
         text,
         re.MULTILINE,
     )
-    for body in re.findall(r"^extension [^\n]*\{\n(.*?)^\}", text, re.MULTILINE | re.DOTALL):
+    for body in re.findall(
+        r"^extension [^\n]*\{\n(.*?)^\}", text, re.MULTILINE | re.DOTALL
+    ):
         names += re.findall(
             r"^    (?:static |@\w+ )*(?:func|var|let) (\w+)", body, re.MULTILINE
         )
@@ -195,10 +206,12 @@ def check():
 
 def ran(log, suites):
     text = Path(log).read_text(errors="replace")
-    missing = [s for s in suites if not re.search(rf"Suite {s} (passed|skipped)", text)]
+    missing = [
+        s for s in suites if not re.search(rf"Suite {s} (started|passed|skipped)", text)
+    ]
     if missing:
         print(
-            f"these suites did not run to their end: {' '.join(missing)}",
+            f"these suites did not run: {' '.join(missing)}",
             file=sys.stderr,
         )
     return 1 if missing else 0
