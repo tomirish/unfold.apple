@@ -624,7 +624,9 @@ struct UpNextTests {
         #expect(here.playing == nil && !here.player.isPlaying && !here.player.isMovingOn)
     }
 
-    @Test func aBookTappedAsOneEndsIsTheOneThatPlays() async {
+    /// The next book may have been asked for before the tap. It must not play. Should its question reach the
+    /// server last, that ends the session of the book tapped, and still nothing heard is lost.
+    @Test(arguments: [false, true]) func aBookTappedAsOneEndsIsTheOneThatPlays(losesItsSession: Bool) async {
         await here.load()
         await here.play("s1")
         here.player.seek(to: 99)
@@ -632,9 +634,13 @@ struct UpNextTests {
         while !here.player.isMovingOn { await Task.yield() }
         await here.player.play("p1")
         await ending.value
-        // On a busy Mac the next book may have been asked for before the tap. It must not play.
-        #expect(here.playing == "p1" && here.player.isPlaying && server.playsOpened.last == "p1", "\(server.playsOpened)")
+        #expect(here.playing == "p1" && here.player.isPlaying)
         #expect(server.row("s1")?.isFinished == true)
+        if losesItsSession { server.restart() }
+        await here.phone.hear(30)
+        await here.player.pause()
+        #expect(here.playing == "p1" && server.time(in: "p1") == 30 && server.listened == 30, "\(server.playsOpened)")
+        #expect(server.row("s2") == nil)
     }
 
     @Test func aBookFinishedOnAnotherDeviceIsPassedOver() async {
