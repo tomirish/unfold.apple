@@ -12,15 +12,25 @@ extension EnvironmentValues {
 struct MoreMenu: View {
     let player: Player
     let client: ABSClient
+    let bookmarks: BookmarksModel?
     @Binding var panel: PlayerPanel?
+    /// In the player's bar, where the button is round already.
+    var isInBar = false
     @Environment(AppModel.self) private var app
     @Environment(\.closePlayer) private var closePlayer
     @Environment(\.openSeries) private var openSeries
     @State private var asksToFinish = false
     @State private var problem: String?
+    @State private var bookmarkProblem: String?
+    /// The button says so for a moment after a bookmark was added.
+    @State private var isBookmarked = false
 
     var body: some View {
-        Menu("More", systemImage: "ellipsis.circle") {
+        Menu("More", systemImage: (isBookmarked ? "checkmark" : "ellipsis") + (isInBar ? "" : ".circle")) {
+            Button("Add Bookmark", systemImage: "bookmark.fill") { Task { await addBookmark() } }
+                .disabled(bookmarks == nil)
+            Button(PlayerPanel.bookmarks.title, systemImage: PlayerPanel.bookmarks.symbol) { toggle(.bookmarks) }
+            Divider()
             Button(PlayerPanel.history.title, systemImage: PlayerPanel.history.symbol) { toggle(.history) }
             series
             Button("Book Details", systemImage: PlayerPanel.details.symbol) { toggle(.details) }
@@ -40,9 +50,27 @@ struct MoreMenu: View {
         } message: {
             Text(problem ?? "")
         }
+        .alert("Couldn't Add the Bookmark", isPresented: Binding(get: { bookmarkProblem != nil }, set: { if !$0 { bookmarkProblem = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(bookmarkProblem ?? "")
+        }
     }
 
     private func toggle(_ kind: PlayerPanel) { panel = panel == kind ? nil : kind }
+
+    private func addBookmark() async {
+        guard let bookmarks else { return }
+        let title = BookmarksModel.defaultTitle(at: player.elapsed, chapters: player.chapters)
+        guard await bookmarks.add(at: player.elapsed, title: title) else {
+            bookmarkProblem = bookmarks.error?.message
+            return
+        }
+        AccessibilityNotification.Announcement("Bookmark added").post()
+        isBookmarked = true
+        try? await Task.sleep(for: .seconds(2))
+        isBookmarked = false
+    }
 
     @ViewBuilder private var series: some View {
         let places = player.session.flatMap { app.browse?.series(of: $0.libraryItemId) } ?? []

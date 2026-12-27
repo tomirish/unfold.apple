@@ -67,6 +67,10 @@ private struct PlaybackPage: View {
                 Text("Lock the Progress Bar")
                 Text("In Unfold, on the Lock Screen and in the car. The skip buttons still work.")
             }
+            Toggle(isOn: $settings.hasButtonWords) {
+                Text("Words Under the Player's Buttons")
+                Text("Off shows only the symbols")
+            }
         }
     }
 

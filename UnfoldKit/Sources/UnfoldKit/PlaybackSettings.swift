@@ -16,10 +16,12 @@ public final class PlaybackSettings {
     public var rewinds: Bool { didSet { defaults.set(rewinds, forKey: Self.rewindsKey) } }
     /// The progress bar only shows, here, on the Lock Screen and in the car.
     public var isBarLocked: Bool { didSet { defaults.set(isBarLocked, forKey: Self.lockKey) } }
+    /// The words under the symbols of the player's strip of buttons.
+    public var hasButtonWords: Bool { didSet { defaults.set(hasButtonWords, forKey: Self.wordsKey) } }
 
     private let defaults: UserDefaults
     private static let skipBackKey = "skipBack", skipForwardKey = "skipForward", speedKey = "newBookSpeed"
-    private static let rewindsKey = "rewinds", lockKey = "isBarLocked"
+    private static let rewindsKey = "rewinds", lockKey = "isBarLocked", wordsKey = "hasButtonWords"
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -31,6 +33,7 @@ public final class PlaybackSettings {
         newBookSpeed = kept(Self.speedKey, among: BookSpeeds.choices, or: 1)
         rewinds = kept(Self.rewindsKey, among: [true, false], or: true)
         isBarLocked = kept(Self.lockKey, among: [true, false], or: false)
+        hasButtonWords = kept(Self.wordsKey, among: [true, false], or: true)
     }
 
     /// How far to go back after so many seconds away: enough to find the thread, and nothing after a

@@ -21,14 +21,19 @@ struct PlayerStripTests {
     }
 
     @Test func whatIsOnTakesTheAccent() {
-        func on(_ speed: Double = 1, _ sleep: SleepTimer = .off, _ open: PlayerPanel? = nil, boost: Bool = false) -> [StripPart] {
-            StripPart.allCases.filter { $0.isOn(speed: speed, boost: boost, sleep: sleep, open: open) }
+        func on(_ speed: Double = 1, _ sleep: SleepTimer = .off, _ open: PlayerPanel? = nil, boost: Bool = false, isElsewhere: Bool = false) -> [StripPart] {
+            StripPart.allCases.filter { $0.isOn(speed: speed, boost: boost, sleep: sleep, isElsewhere: isElsewhere, open: open) }
         }
         #expect(on() == [] && on(1.25) == [.speed] && on(boost: true) == [.speed])
         #expect(on(1, .remaining(60)) == [.sleep] && on(1, .endOfChapter(3)) == [.sleep] && on(1, .off, .sleep) == [.sleep])
-        #expect(on(1, .off, .chapters) == [.chapters] && on(1, .off, .bookmarks) == [.bookmarks] && on(1, .off, .upNext) == [.upNext])
+        #expect(on(1, .off, .chapters) == [.chapters] && on(1, .off, .upNext) == [.upNext] && on(isElsewhere: true) == [.airPlay])
         // Opened from the menu above.
-        #expect(on(1, .off, .details) == [] && on(1, .off, .history) == [])
+        #expect(on(1, .off, .details) == [] && on(1, .off, .history) == [] && on(1, .off, .bookmarks) == [])
+    }
+
+    @Test func anotherOutputIsAnyButTheDevicesOwn() {
+        #expect(!RoutePicker.isElsewhere([.builtInSpeaker]) && !RoutePicker.isElsewhere([.builtInReceiver]) && !RoutePicker.isElsewhere([]))
+        #expect(RoutePicker.isElsewhere([.airPlay]) && RoutePicker.isElsewhere([.bluetoothA2DP]) && RoutePicker.isElsewhere([.builtInSpeaker, .airPlay]))
     }
 
     private func playing() async throws -> (app: AppModel, player: Player, engine: SilentEngine) {
@@ -43,37 +48,57 @@ struct PlayerStripTests {
         return (app, player, engine)
     }
 
-    private func height(_ player: Player, width: CGFloat, compact: Bool = false, size: DynamicTypeSize = .large) -> CGFloat {
-        let strip = PlayerStrip(player: player, panel: .constant(nil), compact: compact).dynamicTypeSize(size)
+    private func height(_ player: Player, width: CGFloat, size: DynamicTypeSize = .large) -> CGFloat {
+        let strip = PlayerStrip(player: player, panel: .constant(nil)).dynamicTypeSize(size)
         return UIHostingController(rootView: strip).sizeThatFits(in: CGSize(width: width, height: 5000)).height.rounded()
     }
 
-    /// The widths: the smallest iPhone, a folded Duo, the iPhone 16 Pro, an iPad.
-    @Test(arguments: [343.0, 350, 370, 608]) func fiveInARowWithATimerOverAnHourToo(width: Double) async throws {
+    /// The widths: the player beside the pages on a Duo that stands up, the smallest iPhone, a folded Duo, the
+    /// iPhone 16 Pro, an iPad.
+    @Test(arguments: [303.0, 343, 350, 370, 608]) func fiveInARowWithATimerOverAnHourToo(width: Double) async throws {
         let (_, player, _) = try await playing()
-        let short = height(player, width: width, compact: true)
-        #expect(height(player, width: width) == 76 && short >= 56 && short < 60, "\(short)")
+        #expect(height(player, width: width) == 62)
         player.setSleep(.remaining(3900))
         player.setSpeed(1.75)
-        #expect(height(player, width: width) == 76)
+        #expect(height(player, width: width) == 62)
+        player.settings.hasButtonWords = false
+        defer { player.settings.hasButtonWords = true }
+        #expect(height(player, width: width) == 48)
         await player.stop()
     }
 
-    /// "Bookmarks" does not fit in a fifth of the player beside the pages on a Duo that stands up.
-    @Test func aNarrowPlayerTakesTwoRows() async throws {
-        let (_, player, _) = try await playing()
-        let two = height(player, width: 303, compact: true)
-        #expect(two >= 2 * 56 && two < 2 * 60, "\(two)")
-        await player.stop()
-    }
-
+    /// Two steps above the usual size there is still one row on a folded Duo.
     @Test func largerTextTakesTwoRowsAndTheLargestARowForEach() async throws {
         let (_, player, _) = try await playing()
-        let two = height(player, width: 343, size: .xxxLarge), five = height(player, width: 343, size: .accessibility5)
-        #expect(two >= 2 * 76 && two < 3 * 76, "\(two)")
-        #expect(five >= 5 * 44 && five > two, "\(five)")
+        let one = height(player, width: 350, size: .xxLarge), two = height(player, width: 343, size: .xxxLarge)
+        #expect(one < 70 && two >= 2 * 62 && two < 3 * 62, "\(one), \(two)")
         // With room there is no need to.
-        #expect(height(player, width: 608, size: .xxxLarge) < 2 * 76)
+        #expect(height(player, width: 608, size: .xxxLarge) < 2 * 62)
+        // The words stay at the largest sizes.
+        defer { player.settings.hasButtonWords = true }
+        for hasWords in [true, false] {
+            player.settings.hasButtonWords = hasWords
+            let five = height(player, width: 343, size: .accessibility5)
+            #expect(five >= 5 * 44 && five > two, "\(five)")
+        }
+        await player.stop()
+    }
+
+    /// The cover in the room the controls leave: on a folded Duo, the iPhone 16 Pro and the smallest iPhone.
+    @Test(arguments: [(CGSize(width: 382, height: 644), true, 320.0), (CGSize(width: 402, height: 724), false, 360), (CGSize(width: 375, height: 603), true, 270)])
+    func theCoverIsLarge(space: CGSize, compact: Bool, atLeast: Double) async throws {
+        let (app, player, _) = try await playing()
+        let client = try #require(app.client)
+        defer { player.settings.hasButtonWords = true }
+        var sizes: [CGFloat] = []
+        for hasWords in [true, false] {
+            player.settings.hasButtonWords = hasWords
+            let controls = PlayerControls(player: player, client: client, bookmarks: nil, panel: .constant(nil), compact: compact, isMoreInBar: !compact)
+                .environment(app).environment(\.horizontalSizeClass, .compact)
+            let height = UIHostingController(rootView: controls).sizeThatFits(in: CGSize(width: space.width, height: 5000)).height
+            sizes.append(PlayerColumn.cover(in: space, beside: height, largest: 800))
+        }
+        #expect(sizes[0] >= atLeast && sizes[1] >= sizes[0] && sizes[1] <= space.width - 32, "\(sizes)")
         await player.stop()
     }
 

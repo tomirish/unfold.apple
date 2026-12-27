@@ -35,10 +35,13 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   player says so for eight seconds. Turned off, it stays off until the next night. A timer you set is never
   replaced. It does not start with CarPlay; a car with only Bluetooth looks like a speaker, and there it
   does. On iPhone and iPad.
-- Bookmarks: add at the current place, rename, delete, jump.
+- Bookmarks, under More in the player: add at the current place, rename, delete, jump.
 - Library filter (in progress, not started, finished) and sort (title, author, recently added, length).
 - The Library by book, series, author, narrator and list, each as a list or as covers; one search over all of it.
   A book's row names its narrator too. "(Unabridged)" at the end of a title is left out.
+- The player: a cover as large as fits, title and series, the chapter's slider with how far the book is, and one
+  strip of buttons: Speed, Sleep, Chapters, Up Next and AirPlay, which is in the accent color while the sound
+  goes to another output. The author is in Book Details.
 - Unfolded and held wide: Now Playing fills the screen, cover on the left; Details, Chapters and Bookmarks open
   on the right with the player beside them, and the list left open is there again the next time. Or the player
   moves to a left sidebar with the library on the right.
@@ -170,6 +173,8 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Shake for 5 More Minutes: on or off. Go Back After Sleep: off, or 10 seconds to 5 minutes. After sleep
   the longer of the two rewinds counts, never both.
 - Lock the Progress Bar: it only shows, in the player, on the Lock Screen and in the car.
+- Words Under the Player's Buttons: on at first. Off, the strip shows its symbols alone and the cover is larger.
+  At the largest text sizes the words stay.
 
 ## Up Next and Downloads
 
@@ -190,7 +195,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   Any other book is marked on its page, or by holding its cover, with no question. Mark as Not Finished is in
   the same places, and puts the book at its beginning.
 - Remove from Continue Listening keeps the place. The book returns when it is played again.
-- Book Details, and Download.
+- Add Bookmark and Bookmarks, Book Details, and Download.
 
 ## The Lock Screen, Control Center and the car
 

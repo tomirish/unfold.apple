@@ -84,17 +84,29 @@ struct SleepPanel: View {
     }
 }
 
-/// The large button that opens it: with the time left while the timer runs.
+/// The large button that opens it: with the time left while the timer runs, in the symbol's place where the
+/// words are off.
 struct SleepButton: View {
     let player: Player
+    let hasWords: Bool
     let open: () -> Void
 
     var body: some View {
         let left = player.secondsToSleep.map(DurationText.clock)
-        Button(left ?? "Sleep", systemImage: left == nil ? "moon" : "moon.fill", action: open)
-            .monospacedDigit()
-            .accessibilityLabel("Sleep Timer")
-            .accessibilityValue(left.map { "\($0) left" } ?? "Off")
+        Button(action: open) {
+            Label {
+                Text(left ?? "Sleep")
+            } icon: {
+                if let left, !hasWords {
+                    Text(left).font(.footnote.weight(.semibold))
+                } else {
+                    Image(systemName: left == nil ? "moon" : "moon.fill")
+                }
+            }
+        }
+        .monospacedDigit()
+        .accessibilityLabel("Sleep Timer")
+        .accessibilityValue(left.map { "\($0) left" } ?? "Off")
     }
 }
 

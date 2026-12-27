@@ -171,14 +171,15 @@ struct ProfileTests {
         let shown = try await show(await start(playback: settings), page: .playback)
         defer { shown.window.isHidden = true }
         try await expect(shown.window, says: ["Skip Back", "45 Seconds", "Skip Forward", "60 Seconds", "Speed for New Books", "1.5", "Rewind When You Come Back",
-                                              "5 to 30 seconds", "after a longer break", "Lock the Progress Bar", "skip buttons still work"])
+                                              "5 to 30 seconds", "Lock the Progress Bar", "skip buttons still work",
+                                              "Words Under the Player's Buttons"])
         let toggles = switches(on: shown)
-        try #require(toggles.count == 2)
-        #expect(toggles.map(\.isOn) == [true, false])
+        try #require(toggles.count == 3)
+        #expect(toggles.map(\.isOn) == [true, false, true])
         for toggle in toggles { try await flip(toggle) }
-        #expect(!settings.rewinds && settings.isBarLocked)
+        #expect(!settings.rewinds && settings.isBarLocked && !settings.hasButtonWords)
         let next = PlaybackSettings(defaults: defaults)
-        #expect(!next.rewinds && next.isBarLocked && next.skipBack == 45)
+        #expect(!next.rewinds && next.isBarLocked && !next.hasButtonWords && next.skipBack == 45)
     }
 
     @Test func everySettingOfSleepIsThereAndWorks() async throws {

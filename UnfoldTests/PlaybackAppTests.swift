@@ -221,8 +221,8 @@ struct PlayerLayoutTests {
     /// The cover gives way to the controls, and never disappears.
     @Test func theCoverTakesTheRoomTheControlsLeave() {
         let folded = CGSize(width: 466, height: 530)
-        #expect(PlayerColumn.cover(in: folded, beside: 380, largest: 360) == 126)
-        #expect(PlayerColumn.cover(in: folded, beside: 900, largest: 360) == 96)
-        #expect(PlayerColumn.cover(in: CGSize(width: 402, height: 900), beside: 400, largest: 360) == 354)
+        #expect(PlayerColumn.cover(in: folded, beside: 380, largest: 800) == 142)
+        #expect(PlayerColumn.cover(in: folded, beside: 900, largest: 800) == 96)
+        #expect(PlayerColumn.cover(in: CGSize(width: 402, height: 900), beside: 400, largest: 800) == 370)
     }
 }

@@ -1,40 +1,44 @@
+import AVKit
 import SwiftUI
 import UnfoldKit
 
 /// The buttons under Play, in one strip folded like a paper.
 enum StripPart: Int, CaseIterable {
-    case speed, sleep, chapters, bookmarks, upNext
+    case speed, sleep, chapters, upNext, airPlay
 
     var panel: PlayerPanel? {
         switch self {
-        case .speed: nil
+        case .speed, .airPlay: nil
         case .sleep: .sleep
         case .chapters: .chapters
-        case .bookmarks: .bookmarks
         case .upNext: .upNext
         }
     }
 
-    /// Drawn in the accent: its panel is open, or it changes how the book plays now.
-    func isOn(speed: Double, boost: Bool, sleep: SleepTimer, open: PlayerPanel?) -> Bool {
+    /// Drawn in the accent: its panel is open, or it changes how or where the book plays now.
+    func isOn(speed: Double, boost: Bool, sleep: SleepTimer, isElsewhere: Bool, open: PlayerPanel?) -> Bool {
         switch self {
         case .speed: speed != 1 || boost
         case .sleep: sleep != .off || open == .sleep
+        case .airPlay: isElsewhere
         default: open == panel
         }
     }
 }
 
-/// Speed, sleep timer, chapters, bookmarks and Up Next: five in a row with the word under the symbol. Where
-/// a word would not fit whole there are three above two, and at the largest sizes a row for each.
+/// Speed, sleep timer, chapters, Up Next and AirPlay: five in a row with the word under the symbol, or the
+/// symbols alone. Where a word would not fit whole there are three above two, and at the largest sizes a row
+/// for each; there the words always show.
 ///
 /// A view of its own that does not read the place in the book: a menu that is drawn again while it is open
 /// can lose the choice under the finger.
 struct PlayerStrip: View {
     let player: Player
     @Binding var panel: PlayerPanel?
-    let compact: Bool
+    /// Whether the sound goes to another output than this device's own speaker.
+    @State private var isElsewhere = false
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.dynamicTypeSize) private var textSize
     @AccessibilityFocusState private var focused: StripPart?
 
     private static let shape = RoundedRectangle(cornerRadius: 22)
@@ -50,18 +54,25 @@ struct PlayerStrip: View {
         .overlay { if contrast == .increased { Self.shape.strokeBorder(.primary, lineWidth: 1) } }
         // VoiceOver goes back to the button of a panel that was closed.
         .onChange(of: panel) { old, new in
-            if new == nil { focused = StripPart.allCases.first { $0.panel == old } }
+            if new == nil { focused = StripPart.allCases.first { $0.panel != nil && $0.panel == old } }
+        }
+        .task {
+            let changes = NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification).map { _ in }
+            isElsewhere = RoutePicker.isElsewhere
+            for await _ in changes { isElsewhere = RoutePicker.isElsewhere }
         }
     }
+
+    private var hasWords: Bool { player.settings.hasButtonWords || textSize.isAccessibilitySize }
 
     private func strip(columns: Int) -> some View {
         StripLayout(columns: columns) {
             ForEach(StripPart.allCases, id: \.self) { part in
                 button(part)
                     .menuStyle(.button)
-                    .buttonStyle(StripButtonStyle(index: part.rawValue, isRow: columns == 1, height: compact ? 56 : 76,
+                    .buttonStyle(StripButtonStyle(index: part.rawValue, isRow: columns == 1, hasWords: hasWords,
                                                   isOn: part.isOn(speed: player.speed, boost: player.hasVoiceBoost, sleep: player.sleep,
-                                                                  open: panel)))
+                                                                  isElsewhere: isElsewhere, open: panel)))
                     .accessibilityFocused($focused, equals: part)
                     .accessibilityAddTraits(part.panel != nil && part.panel == panel ? .isSelected : [])
             }
@@ -71,11 +82,19 @@ struct PlayerStrip: View {
     @ViewBuilder private func button(_ part: StripPart) -> some View {
         switch part {
         case .speed: SpeedMenu(player: player, isLarge: true)
-        case .sleep: SleepButton(player: player) { toggle(.sleep) }
-        case .chapters: Button("Chapters", systemImage: PlayerPanel.chapters.symbol) { toggle(.chapters) }
-        case .bookmarks: Button("Bookmarks", systemImage: PlayerPanel.bookmarks.symbol) { toggle(.bookmarks) }
-        case .upNext: Button("Up Next", systemImage: PlayerPanel.upNext.symbol) { toggle(.upNext) }
+        case .sleep: SleepButton(player: player, hasWords: hasWords) { toggle(.sleep) }
+        case .chapters: list(.chapters)
+        case .upNext: list(.upNext)
+        case .airPlay:
+            // Drawn as the others, under the system's own button, which takes the tap.
+            Button("AirPlay", systemImage: "airplay.audio") {}
+                .accessibilityHidden(true)
+                .overlay { RoutePicker() }
         }
+    }
+
+    private func list(_ kind: PlayerPanel) -> some View {
+        Button(kind.title, systemImage: kind.symbol) { toggle(kind) }.accessibilityLabel(kind.title)
     }
 
     private func toggle(_ kind: PlayerPanel) { panel = panel == kind ? nil : kind }
@@ -118,7 +137,7 @@ struct StripLayout: Layout {
 struct StripButtonStyle: ButtonStyle {
     let index: Int
     let isRow: Bool
-    let height: CGFloat
+    let hasWords: Bool
     let isOn: Bool
     @Environment(\.accent) private var accent
     @Environment(\.colorScheme) private var look
@@ -126,12 +145,12 @@ struct StripButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .labelStyle(StripLabel(isRow: isRow))
+            .labelStyle(StripLabel(isRow: isRow, hasWords: hasWords))
             .foregroundStyle(isOn ? accent : .primary)
-            // As little as this: "Bookmarks" fills a fifth of the smallest iPhone.
+            // As little as this: "Chapters" in larger text fills a fifth of a folded Duo.
             .padding(.horizontal, isRow ? 20 : 1)
             .padding(.vertical, 6)
-            .frame(minWidth: 44, maxWidth: .infinity, minHeight: isRow ? 44 : height, maxHeight: .infinity)
+            .frame(minWidth: 44, maxWidth: .infinity, minHeight: isRow ? 44 : hasWords ? 62 : 48, maxHeight: .infinity)
             .background { fold }
             .overlay(alignment: isRow ? .top : .leading) {
                 if contrast == .increased, index > 0 {
@@ -152,16 +171,37 @@ struct StripButtonStyle: ButtonStyle {
 
 private struct StripLabel: LabelStyle {
     let isRow: Bool
+    let hasWords: Bool
 
     func makeBody(configuration: Configuration) -> some View {
-        let layout = isRow ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 5))
+        let layout = isRow ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(spacing: 3))
         layout {
             configuration.icon.font(isRow ? .caption : .title3).frame(minHeight: 24)
-            configuration.title.font(.caption)
+            if hasWords { configuration.title.font(.caption) }
         }
         .lineLimit(1)
         // Only in the narrowest window at the largest size: there is no layout left to go to.
         .minimumScaleFactor(isRow ? 0.7 : 1)
         .frame(maxWidth: isRow ? .infinity : nil, alignment: .leading)
+    }
+}
+
+/// The system's button for AirPlay and other outputs, as large as the part of the strip it lies on, which
+/// draws the symbol.
+struct RoutePicker: UIViewRepresentable {
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.prioritizesVideoDevices = false
+        view.tintColor = .clear
+        view.activeTintColor = .clear
+        return view
+    }
+
+    func updateUIView(_ view: AVRoutePickerView, context: Context) {}
+
+    static var isElsewhere: Bool { isElsewhere(AVAudioSession.sharedInstance().currentRoute.outputs.map(\.portType)) }
+
+    static func isElsewhere(_ outputs: [AVAudioSession.Port]) -> Bool {
+        outputs.contains { $0 != .builtInSpeaker && $0 != .builtInReceiver }
     }
 }

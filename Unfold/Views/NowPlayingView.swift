@@ -1,4 +1,3 @@
-import AVKit
 import SwiftUI
 import UnfoldKit
 
@@ -31,6 +30,8 @@ struct NowPlayingView: View {
     @State private var tint = CoverStore.unknownTint
     /// Whether the open list is in the cover's place, for the bar, which does not know the window's size.
     @State private var isListInPlace = false
+    /// Whether the system puts the bar's buttons at a side edge, as on a Duo. Not known before the first layout.
+    @State private var isBarAtSide: Bool?
     @Namespace private var fold
 
     init(player: Player, client: ABSClient, panel: PlayerPanel? = nil, toSidebar: (() -> Void)? = nil) {
@@ -80,7 +81,7 @@ struct NowPlayingView: View {
                             HStack(spacing: 0) { sideBySide(in: space.size) }
                         } else {
                             PlayerColumn(player: player, client: client, bookmarks: bookmarks, panel: $panel,
-                                         largestCover: width == .regular ? 800 : 360, fold: fold, listInPlace: listInPlace)
+                                         largestCover: 800, fold: fold, listInPlace: listInPlace, isMoreInBar: isMoreInBar)
                         }
                     }
                     // Over the tabs the player is drawn once without a size before it gets its shape: a list
@@ -105,6 +106,7 @@ struct NowPlayingView: View {
                 }
             }
             .onGeometryChange(for: Bool.self) { listInPlace(in: $0.size) != nil } action: { isListInPlace = $0 }
+            .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.leading + $0.safeAreaInsets.trailing > 0 } action: { isBarAtSide = $0 }
             // A pull at the top of the list would close the player, and refresh nothing.
             .interactiveDismissDisabled(isListInPlace)
             // Renaming a bookmark brings the keyboard, and the window would count as lying on its side.
@@ -115,7 +117,7 @@ struct NowPlayingView: View {
                 LinearGradient(colors: [tint, tint.mix(with: .black, by: 0.55)], startPoint: .top, endPoint: .bottom)
                     .ignoresSafeArea()
             }
-            .overlay(alignment: .topLeading) { if !hasRoomInBar { NightNotice(player: player, isInBar: false) } }
+            .overlay(alignment: .topLeading) { if isBarAtSide != nil, !hasRoomInBar { NightNotice(player: player, isInBar: false) } }
             .environment(\.colorScheme, .dark)
             // With no color picked the buttons take the window's, and that is the one for the system's look.
             .tint(accent)
@@ -136,9 +138,11 @@ struct NowPlayingView: View {
                     Button("Close", systemImage: "chevron.down") { dismiss() }
                 }
                 if hasRoomInBar { ToolbarItem(placement: .principal) { NightNotice(player: player) } }
-                // Beside the player an open panel reaches up to where this would lie on it.
-                if player.session != nil, panel == nil || isListInPlace {
-                    ToolbarItem(placement: .topBarTrailing) { RoutePicker(tint: .primary).frame(width: 36, height: 36) }
+                if player.session != nil, isMoreInBar {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        MoreMenu(player: player, client: client, bookmarks: bookmarks, panel: $panel, isInBar: true)
+                            .environment(\.closePlayer) { dismiss() }
+                    }
                 }
                 if width == .regular, let toSidebar {
                     ToolbarItem(placement: .topBarTrailing) {
@@ -175,8 +179,17 @@ struct NowPlayingView: View {
         }
     }
 
+    private var isUprightPhone: Bool { width == .compact && height == .regular }
+
+    /// On an ordinary phone. A folded Duo has only Close at the side: anything else in its bar would take a row
+    /// above the cover.
+    private var isMoreInBar: Bool { isUprightPhone && isBarAtSide == false }
+
     /// Whether the night timer's notice fits between the buttons of the bar, on the smallest phone.
-    private var hasRoomInBar: Bool { textSize <= .xLarge }
+    private var hasRoomInBar: Bool {
+        guard let isBarAtSide else { return false }
+        return textSize <= .xLarge && !(isUprightPhone && isBarAtSide)
+    }
 
     /// The cover on the left and the controls on the right, which scroll when they don't fit.
     @ViewBuilder private func sideBySide(in space: CGSize) -> some View {
@@ -224,8 +237,9 @@ struct PlayerColumn: View {
     let fold: Namespace.ID
     /// The panel in the cover's place; the cover is small then, beside the title.
     var listInPlace: PlayerPanel?
-    @State private var controlsHeight: CGFloat = 380
-    private static let gap: CGFloat = 12
+    var isMoreInBar = false
+    @State private var controlsHeight: CGFloat = 340
+    private static let gap: CGFloat = 4
 
     var body: some View {
         GeometryReader { space in
@@ -243,7 +257,9 @@ struct PlayerColumn: View {
                             .shadow(color: .black.opacity(0.45), radius: 20, y: 12)
                     }
                     PlayerControls(player: player, client: client, bookmarks: bookmarks, panel: $panel,
-                                   compact: space.size.height < 640, smallCover: listInPlace == nil ? nil : fold)
+                                   compact: space.size.height < 680, smallCover: listInPlace == nil ? nil : fold, isMoreInBar: isMoreInBar)
+                        // The system leaves a margin of its own at the bottom of most screens.
+                        .padding(.bottom, space.safeAreaInsets.bottom > 0 ? -12 : 0)
                         .matchedGeometryEffect(id: "controls", in: fold)
                         .frame(maxWidth: 640)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
@@ -255,7 +271,7 @@ struct PlayerColumn: View {
     }
 
     static func cover(in space: CGSize, beside controls: CGFloat, largest: CGFloat) -> CGFloat {
-        max(96, min(largest, space.width - 48, space.height - controls - 2 * gap))
+        max(96, min(largest, space.width - 32, space.height - controls - 2 * gap))
     }
 
     static func list(in space: CGSize, beside controls: CGFloat) -> CGFloat {
@@ -318,7 +334,7 @@ extension View {
     func playerTitle() -> some View { dynamicTypeSize(...DynamicTypeSize.accessibility2) }
 }
 
-/// Title, the book as a thin line, the slider of the chapter, transport, and the five large buttons.
+/// Title, the slider of the chapter with how far the book is, transport, and the strip of buttons.
 /// Rows that don't fit side by side, on a narrow screen or with large text, are laid out again to
 /// fit; no word is ever broken in two.
 struct PlayerControls: View {
@@ -329,15 +345,13 @@ struct PlayerControls: View {
     let compact: Bool
     /// Where the cover comes from, when it is small and beside the title.
     var smallCover: Namespace.ID?
+    var isMoreInBar = false
     @State private var scrub: Scrub?
     @GestureState private var isHeld = false
-    @State private var bookmarkProblem: String?
-    /// The button says so for a moment after a bookmark was added.
-    @State private var isBookmarked = false
     @Environment(AppModel.self) private var app
+    @Environment(\.horizontalSizeClass) private var width
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.dynamicTypeSize) private var textSize
-    @Environment(\.accent) private var accent
     @ScaledMetric(relativeTo: .largeTitle) private var playSize: CGFloat = 64
 
     /// A finger on the slider: the place under it, and the stretch the slider had when it was put
@@ -357,7 +371,7 @@ struct PlayerControls: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: height == .compact ? 8 : compact ? 12 : 20) {
+        VStack(alignment: .leading, spacing: height == .compact ? 8 : compact || width == .compact ? 12 : 20) {
             header
             // Above the controls, which can fill the rest of the screen.
             if let failure = player.session.flatMap({ player.failure(of: $0.libraryItemId) }) ?? app.playProblem {
@@ -368,86 +382,49 @@ struct PlayerControls: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
             MovedNotice(player: player)
-            if player.chapterSpan != nil { bookLine }
             scrubber
             transport
-            PlayerStrip(player: player, panel: $panel, compact: compact)
+            PlayerStrip(player: player, panel: $panel)
         }
         .onChange(of: player.session?.libraryItemId) { scrub = nil }
         .padding()
         // At its full height, or the times shrink to fit a screen that scrolls anyway.
         .fixedSize(horizontal: false, vertical: true)
         .sensoryFeedback(.success, trigger: bookmarks?.bookmarks.count ?? 0) { old, new in new > old }
-        .alert("Couldn't Add the Bookmark", isPresented: Binding(get: { bookmarkProblem != nil }, set: { if !$0 { bookmarkProblem = nil } })) {
-            Button("OK") {}
-        } message: {
-            Text(bookmarkProblem ?? "")
-        }
     }
 
-    /// What is playing, with the bookmark a tap away and the rest under More.
+    /// What is playing, with More beside it where the bar has no place for that.
     private var header: some View {
         let layout = textSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8))
             : AnyLayout(HStackLayout(alignment: .top, spacing: 4))
         return layout {
             if let smallCover, let id = player.session?.libraryItemId {
-                MovingCover(bookID: id, client: client, size: 50, places: smallCover)
+                MovingCover(bookID: id, client: client, size: 44, places: smallCover)
                     .padding(.trailing, 8)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(player.session?.displayTitle ?? "").font(compact ? .title3.bold() : .title2.bold())
-                if let id = player.session?.libraryItemId { SeriesLine(bookID: id) }
-                Text(player.session?.displayAuthor ?? "").foregroundStyle(.secondary)
+                Text(player.session?.displayTitle ?? "")
+                    .font(compact ? .title3.bold() : .title2.bold())
+                    .lineLimit(textSize.isAccessibilitySize ? nil : isShortPhone ? 1 : 2)
+                if let id = player.session?.libraryItemId {
+                    // The number stays when the name is too long.
+                    SeriesLine(bookID: id).lineLimit(isShortPhone && !textSize.isAccessibilitySize ? 1 : nil).truncationMode(.middle)
+                }
             }
             .playerTitle()
             .frame(maxWidth: .infinity, alignment: .leading)
-            HStack(spacing: 4) {
-                Button { Task { await addBookmark() } } label: {
-                    Label {
-                        Text(isBookmarked ? "Added" : "Add Bookmark")
-                    } icon: {
-                        // The system has no bookmark with a plus.
-                        Image(systemName: isBookmarked ? "checkmark" : "bookmark")
-                            .contentTransition(.symbolEffect(.replace))
-                            .overlay {
-                                if !isBookmarked {
-                                    Image(systemName: "plus").bold().scaleEffect(0.5).padding(.bottom, 3)
-                                }
-                            }
-                    }
-                }
-                .disabled(bookmarks == nil)
-                .frame(minWidth: 44, minHeight: 44)
-                MoreMenu(player: player, client: client, panel: $panel)
+            if !isMoreInBar {
+                MoreMenu(player: player, client: client, bookmarks: bookmarks, panel: $panel)
                     .frame(minWidth: 44, minHeight: 44)
+                    .labelStyle(.iconOnly)
+                    .font(.title3)
+                    .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
-            .labelStyle(.iconOnly)
-            .font(.title3)
-            .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         }
     }
 
-    /// How far the whole book is. It only shows: the chapter list is the way to go far.
-    private var bookLine: some View {
-        let place = scrub?.place ?? player.elapsed
-        let done = "\(Int(place / max(player.duration, 1) * 100))%"
-        let left = DurationText.length(player.timeLeft(from: place, to: player.duration)) + " left"
-        return VStack(spacing: 6) {
-            ProgressView(value: min(place, player.duration), total: max(player.duration, 1)).tint(.secondary)
-            HStack {
-                Text(done)
-                Spacer()
-                Text(left)
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
-            .font(.footnote.monospacedDigit())
-            .foregroundStyle(.secondary)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Book")
-        .accessibilityValue("\(done), \(left)")
-    }
+    /// A folded Duo and the smallest iPhones, where each line comes off the cover.
+    private var isShortPhone: Bool { compact && width == .compact && height == .regular }
 
     /// The slider goes over the chapter playing, or over the whole book when it has no chapters.
     /// What is left is told at the listener's speed.
@@ -455,10 +432,9 @@ struct PlayerControls: View {
         let isChapter = scrub?.isChapter ?? (player.chapterSpan != nil)
         let span = scrub?.span ?? player.chapterSpan ?? 0...max(player.duration, 1)
         let here = min(max(scrub?.place ?? player.elapsed, span.lowerBound), span.upperBound)
+        let chapter = isChapter ? player.chapters.index(at: span.lowerBound).map { player.chapters[$0].title } : nil
         return VStack(alignment: .leading, spacing: 6) {
-            if isChapter, let chapter = player.chapters.index(at: span.lowerBound) {
-                Text(player.chapters[chapter].title).font(.subheadline.weight(.semibold)).playerTitle()
-            }
+            if !compact, let chapter { chapterLine(chapter) }
             // After a flick the slider glides on, and it doesn't always tell when that is over; at its
             // end it tells many times. So the player moves once the finger is off and the slider rests.
             // A locked bar only shows: no thumb to take hold of.
@@ -480,19 +456,70 @@ struct PlayerControls: View {
             .accessibilityAdjustableAction { direction in
                 if direction == .increment { player.skipForward() } else { player.skipBack() }
             }
-            HStack {
-                Text(DurationText.clock(here - span.lowerBound))
-                Spacer()
-                if player.settings.isBarLocked { Image(systemName: "lock.fill").accessibilityLabel("Progress bar locked") }
-                Spacer()
-                Text("-" + DurationText.clock(player.timeLeft(from: here, to: span.upperBound)))
-            }
-            .lineLimit(1)
-            .minimumScaleFactor(0.5)
-            .font(.footnote.monospacedDigit())
-            .foregroundStyle(.secondary)
+            times(from: DurationText.clock(here - span.lowerBound), to: "-" + DurationText.clock(player.timeLeft(from: here, to: span.upperBound)),
+                  chapter: compact ? chapter : nil, hasBook: compact || chapter == nil)
         }
     }
+
+    /// The chapter, and how far the whole book is: beside it, or below where the chapter's name is long.
+    private func chapterLine(_ chapter: String) -> some View {
+        let name = Text(chapter).font(.subheadline.weight(.semibold))
+        let book = Text("\(bookDone) · \(bookLeft)")
+            .font(.footnote.monospacedDigit())
+            .foregroundStyle(.secondary)
+            .accessibilityLabel("Book")
+            .accessibilityValue("\(bookDone), \(bookLeft)")
+        return ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) {
+                name
+                Spacer()
+                book
+            }
+            .lineLimit(1)
+            VStack(alignment: .leading, spacing: 4) {
+                name
+                book
+            }
+        }
+        .playerTitle()
+    }
+
+    /// Under the slider. In a low window how far the book is stands between the times, or below them when that
+    /// is too long; so it does for a book without chapters.
+    private func times(from start: String, to end: String, chapter: String?, hasBook: Bool) -> some View {
+        let lock = Image(systemName: "lock.fill").accessibilityLabel("Progress bar locked")
+        let book = Text([chapter, "\(bookDone) of book"].compactMap(\.self).joined(separator: " · "))
+            .accessibilityLabel([chapter, "Book"].compactMap(\.self).joined(separator: ", "))
+            .accessibilityValue("\(bookDone), \(bookLeft)")
+        return ViewThatFits(in: .horizontal) {
+            HStack {
+                Text(start)
+                Spacer(minLength: 0)
+                if player.settings.isBarLocked { lock }
+                if hasBook { book }
+                Spacer(minLength: 0)
+                Text(end)
+            }
+            .lineLimit(1)
+            VStack(alignment: .leading, spacing: 4) {
+                HStack {
+                    Text(start)
+                    Spacer()
+                    if player.settings.isBarLocked { lock }
+                    Spacer()
+                    Text(end)
+                }
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
+                if hasBook { book.playerTitle() }
+            }
+        }
+        .font(.footnote.monospacedDigit())
+        .foregroundStyle(.secondary)
+    }
+
+    private var bookDone: String { "\(Int((scrub?.place ?? player.elapsed) / max(player.duration, 1) * 100))%" }
+    private var bookLeft: String { DurationText.length(player.timeLeft(from: scrub?.place ?? player.elapsed, to: player.duration)) + " left" }
 
     private func letGo() {
         guard let scrub else { return }
@@ -528,39 +555,8 @@ struct PlayerControls: View {
         .sensoryFeedback(.selection, trigger: player.chapterIndex)
     }
 
-    private func addBookmark() async {
-        guard let bookmarks else { return }
-        let title = BookmarksModel.defaultTitle(at: player.elapsed, chapters: player.chapters)
-        guard await bookmarks.add(at: player.elapsed, title: title) else {
-            bookmarkProblem = bookmarks.error?.message
-            return
-        }
-        AccessibilityNotification.Announcement("Bookmark added").post()
-        isBookmarked = true
-        try? await Task.sleep(for: .seconds(2))
-        isBookmarked = false
-    }
-
     private func spoken(_ seconds: Double, of total: Double) -> String {
         let style = Duration.UnitsFormatStyle(allowedUnits: [.hours, .minutes], width: .wide)
         return "\(Duration.seconds(seconds).formatted(style)) of \(Duration.seconds(total).formatted(style))"
-    }
-}
-
-/// AirPlay and other outputs, in the colour of the buttons beside it: left alone it is the system's blue.
-struct RoutePicker: UIViewRepresentable {
-    /// Nil for the accent.
-    var tint: Color?
-    @Environment(\.accent) private var accent
-
-    func makeUIView(context: Context) -> AVRoutePickerView {
-        let view = AVRoutePickerView()
-        view.prioritizesVideoDevices = false
-        return view
-    }
-
-    func updateUIView(_ view: AVRoutePickerView, context: Context) {
-        view.tintColor = UIColor(tint ?? accent)
-        view.activeTintColor = UIColor(accent)
     }
 }
