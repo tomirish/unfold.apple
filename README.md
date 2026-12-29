@@ -281,8 +281,7 @@ python3 scripts/record_fixtures.py http://127.0.0.1:13378 "$PWD/build/abs-books"
 - `UnfoldWidgets/`: the widgets.
 - `UnfoldTests/`: the app's tests. The package's are in `UnfoldKit/Tests/`.
 - `Rough/`: the rough run, see [docs/rough-run.md](docs/rough-run.md).
-- `docs/icon/`: the icon's source drawings. `scripts/make_icons.py` draws the icons in the other colors
-  from them.
+- `docs/icon/`: the icon's source drawings. `scripts/make_icons.py` draws every icon from them.
 
 ## License
 

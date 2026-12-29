@@ -176,7 +176,7 @@ struct ColorSourceTests {
 
     /// Run `scripts/make_icons.py` when this fails.
     @Test(arguments: AppColor.icons.filter { $0 != .unfold }) func theIconHasTheColorOfTheTable(color: AppColor) throws {
-        let name = try #require(color.iconName), dark = try #require(color.shades?.dark)
+        let name = try #require(color.iconName), light = try #require(color.shades?.light)
         for file in ["AppIcon.png", "AppIcon-dark.png"] {
             let url = root.appending(path: "Unfold/Icons.xcassets/\(name).appiconset/\(file)")
             let source = try #require(CGImageSourceCreateWithURL(url as CFURL, nil)), icon = try #require(CGImageSourceCreateImageAtIndex(source, 0, nil))
@@ -184,10 +184,10 @@ struct ColorSourceTests {
             var pixel = [UInt8](repeating: 0, count: 4)
             let context = try #require(CGContext(data: &pixel, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
                                                  space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
-            // Halfway down the tall bar left of the fold, halfway between a fifth lighter and 18% darker.
-            context.draw(icon, in: CGRect(x: -452, y: -512, width: 1024, height: 1024))
-            for (seen, part) in zip(pixel, [dark.red, dark.green, dark.blue]) {
-                let expected = (Double(part) + (255 - Double(part)) * 0.2 + Double(part) * 0.82) / 2
+            // Halfway down the tall bar left of the fold, halfway between 15% lighter and the color itself.
+            context.draw(icon, in: CGRect(x: -438, y: -512, width: 1024, height: 1024))
+            for (seen, part) in zip(pixel, [light.red, light.green, light.blue]) {
+                let expected = Double(part) + (255 - Double(part)) * 0.075
                 #expect(abs(Double(seen) - expected) < 4, "\(file): \(pixel)")
             }
         }
