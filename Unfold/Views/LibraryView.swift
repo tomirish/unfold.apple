@@ -41,24 +41,29 @@ struct LibraryView: View {
         }
     }
 
-    /// What was opened from the list, beside it, or the player, whose bar has the button for the list.
+    /// What was opened from the list, beside it, or the player. The button for the list is in the bar of each.
     @ViewBuilder private var chosen: some View {
         if let first = navigation.libraryPath.first {
             NavigationStack(path: rest) {
                 page(first)
                     .toolbar {
+                        // First, so it is in the same place as on the player.
+                        listButton
+                        ToolbarSpacer(.fixed, placement: .topBarLeading)
                         // Back to the player. The system has no button for it: this is the first page here.
                         NearListItem {
                             Button("Back", systemImage: "chevron.backward") { navigation.libraryPath = [] }
                         }
                     }
-                    .navigationDestination(for: LibraryStop.self) { page($0) }
+                    .navigationDestination(for: LibraryStop.self) { page($0).toolbar { listButton } }
             }
             .id(first)
         } else {
             PlayerHalf(tools: tools { navigation.libraryPath = [$0] }, navigation: navigation)
         }
     }
+
+    private var listButton: SideListButton { SideListButton(isListAway: $navigation.isListHidden, isOnPage: true) }
 
     private func page(_ stop: LibraryStop) -> some View {
         LibraryStopPage(stop: stop, tools: tools { navigation.libraryPath.append($0) }, path: $navigation.libraryPath, openPlayer: openPlayer)

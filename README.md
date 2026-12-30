@@ -130,8 +130,8 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   Not Synced. Tap it for the books, the last sync and Try Again. What waits is sent by itself, every three minutes
   while Unfold is open.
 - A tapped book is pushed on a narrow screen, and opens beside the page on a wide one, lying or upright.
-- On a wide screen the list of the Library and the rows of Settings can be put away with
-  Hide List. The page beside them takes the whole width, and Show List brings them back where they were. Kept
+- On a wide screen the list of the Library, beside the player and every page opened from it, and the rows of Settings
+  can be put away with Hide List. The page beside them takes the whole width, and Show List brings them back where they were. Kept
   until it is changed, once for the Library and once for Settings. With the Library's list away, Back from a
   book goes to the player.
 - A series' page: its covers as one folded strip that opens at the current book and slides, from edge to

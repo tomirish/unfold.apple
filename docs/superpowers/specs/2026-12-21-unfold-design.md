@@ -187,7 +187,7 @@ One page since 2026-12-29, in place of Home, Library and Search.
   finished (`LibraryModel.turns`), and when Up Next changes. Never as a place moves on.
 - **A wide page** (since 2026-12-30) has the books on the left and the player on the right, `NowPlayingView` itself:
   there is one player, never a second arrangement. What is opened takes its place, with the small bar below, and Back
-  or the bar brings it back. The list put away, the same player has the whole page, cover and controls meeting at the
+  or the bar brings it back. Every page there has the list's button, first in its bar. The list put away, the same player has the whole page, cover and controls meeting at the
   open Duo's fold (`BookPlace`). Its lists take the cover's place beside the list, so no sheet lies over the fold.
   Nothing loaded, it shows the book heard last (`WaitingBook`) from what the library knows: no session, no sound,
   until Play. The other books in progress are **Also Started**, above all books. Stats and Settings keep the small
