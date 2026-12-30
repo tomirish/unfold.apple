@@ -12,7 +12,7 @@ struct NightTimerRows: View {
         Section("At Night") {
             Toggle(isOn: $isOn.animation()) {
                 Text("Start by Itself")
-                Text("When a book plays between these hours. Not with CarPlay. A car with only Bluetooth looks like a speaker: there it does start.")
+                Text("Starts between these hours. Not with CarPlay, but it does in a car that only has Bluetooth.")
             }
             if isOn {
                 time("From", $from)

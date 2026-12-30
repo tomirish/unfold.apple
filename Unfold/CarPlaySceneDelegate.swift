@@ -106,7 +106,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private func showUpNext() {
         guard let upNext = app.upNext, let library = app.library, let client = app.client else { return }
         let listing = CarListing.upNext(picked: upNext.picked, fromSeries: upNext.fromSeries, seriesName: upNext.seriesName,
-                                        progress: library.progress, limit: CPListTemplate.maximumItemCount,
+                                        progress: library.progress, speed: library.speed, limit: CPListTemplate.maximumItemCount,
                                         downloaded: Set(app.downloads.downloaded.map(\.id)), isOffline: library.error == .offline)
         show(listing, in: upNextTab, client)
     }
@@ -115,7 +115,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     private func showLibrary(_ library: LibraryModel, _ client: ABSClient) {
         let most = CPListTemplate.maximumItemCount
-        show(CarListing.continueListening(library.continueListening, progress: library.progress, limit: most), in: continueTab, client)
+        show(CarListing.continueListening(library.continueListening, progress: library.progress, speed: library.speed, limit: most), in: continueTab, client)
         show(CarListing.library(library.books, limit: most, sectionLimit: CPListTemplate.maximumSectionCount), in: libraryTab, client)
     }
 

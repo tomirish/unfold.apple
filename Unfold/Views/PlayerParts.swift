@@ -28,7 +28,7 @@ enum PlayerPanel: String, CaseIterable, Identifiable {
     }
 
     /// Whether it can take the cover's place in a window of this size that stands up. The buttons need some
-    /// 410 points, more at the largest text sizes. Details are a text to read, which wants the whole height.
+    /// 350 points, more at the largest text sizes. Details are a text to read, which wants the whole height.
     func fitsCoversPlace(in space: CGSize, textSize: DynamicTypeSize) -> Bool {
         self != .details && space.height >= space.width && space.height >= 740 && !textSize.isAccessibilitySize
     }
@@ -73,27 +73,30 @@ struct MovedNotice: View {
     }
 }
 
+/// How the book plays: its speed, and Voice Boost.
 struct SpeedMenu: View {
     let player: Player
-    /// With a symbol, for the player's strip.
+    /// With its name, for the player's strip.
     var isLarge = false
 
     var body: some View {
         Menu {
+            Toggle("Voice Boost", systemImage: "waveform", isOn: Binding(get: { player.hasVoiceBoost }, set: { player.setVoiceBoost($0) }))
             Picker("Speed", selection: Binding(get: { player.speed }, set: { player.setSpeed($0) })) {
                 ForEach(BookSpeeds.choices, id: \.self) { value in
                     Text(Self.label(value)).tag(value)
                 }
             }
+            .pickerStyle(.inline)
         } label: {
             if isLarge {
-                Label(Self.label(player.speed), systemImage: "gauge.with.dots.needle.67percent").monospacedDigit()
+                Label { Text("Speed") } icon: { Text(Self.label(player.speed)).fontWeight(.semibold).monospacedDigit() }
             } else {
                 Text(Self.label(player.speed)).font(.subheadline.weight(.semibold)).monospacedDigit()
             }
         }
         .accessibilityLabel("Speed")
-        .accessibilityValue(Self.label(player.speed))
+        .accessibilityValue(Self.label(player.speed) + (player.hasVoiceBoost ? ", Voice Boost" : ""))
     }
 
     static func label(_ value: Double) -> String {

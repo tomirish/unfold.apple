@@ -4,13 +4,13 @@ import Testing
 
 @MainActor
 struct PlaybackSettingsTests {
-    private let defaults = UserDefaults(suiteName: "unfold-settings-\(UUID().uuidString)")!
+    private let defaults = MemoryDefaults()
 
     @Test func beginsAsUnfoldAlwaysWas() {
         let settings = PlaybackSettings(defaults: defaults)
         #expect(settings.skipBack == 15 && settings.skipForward == 30)
         #expect(settings.newBookSpeed == 1)
-        #expect(settings.rewinds && !settings.isBarLocked)
+        #expect(settings.rewinds && !settings.isBarLocked && settings.hasButtonWords)
     }
 
     @Test func areKept() {
@@ -20,9 +20,10 @@ struct PlaybackSettingsTests {
         first.newBookSpeed = 1.25
         first.rewinds = false
         first.isBarLocked = true
+        first.hasButtonWords = false
         let again = PlaybackSettings(defaults: defaults)
         #expect(again.skipBack == 10 && again.skipForward == 45 && again.newBookSpeed == 1.25)
-        #expect(!again.rewinds && again.isBarLocked)
+        #expect(!again.rewinds && again.isBarLocked && !again.hasButtonWords)
     }
 
     /// A length with no symbol, or a speed the menu doesn't have, can only come from a damaged file.
@@ -91,7 +92,7 @@ struct NewBookSpeedTests {
     }
 
     @Test func aSpeedKeptFromBeforeStays() async {
-        let defaults = UserDefaults(suiteName: "unfold-speeds-\(UUID().uuidString)")!
+        let defaults = MemoryDefaults()
         defaults.set(["old": 1.75], forKey: "bookSpeeds")
         let speeds = BookSpeeds(defaults: defaults)
         #expect(speeds.speed(for: "old") == 1.75 && speeds.speed(for: "other") == 1)

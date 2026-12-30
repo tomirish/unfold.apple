@@ -20,6 +20,8 @@ final class AppModel {
     private(set) var finish: FinishModel?
     private(set) var upNext: UpNextModel?
     private(set) var ahead: AheadDownloads?
+    /// Whether the server has everything heard here.
+    private(set) var sync: SyncModel?
     /// The Library by series, author, narrator and list, and the search over all of it.
     private(set) var browse: BrowseModel?
     /// The rows of Home. Nil on the Mac and Apple TV, whose Home has none of them.
@@ -38,6 +40,8 @@ final class AppModel {
     var isAskingToSignIn = false
     /// Something asked for in the player that did not work, told over the tabs.
     var problem: String?
+    /// The failure the listener was told of.
+    private var seenFailure: PlayFailure?
     /// Signing out has begun: nothing of the account is shown outside the app from here on.
     private(set) var isSigningOut = false
     /// What says that CarPlay is connected: Unfold on the car's screen, or the sound going there.
@@ -140,7 +144,6 @@ final class AppModel {
         await library?.catchUp()
         await keepUp()
         await home?.refreshLists()
-        if home?.layout[.thisWeek] == true { await stats?.open() }
     }
 
     /// What follows from the books and the places: Up Next, and what is downloaded for it.
@@ -162,6 +165,12 @@ final class AppModel {
         await sendOfflineListening()
         if library?.error != nil { await library?.load() }
         ahead?.check()
+    }
+
+    /// Try Again in the sheet of the sync sign.
+    func trySyncAgain() async {
+        await sync?.tryAgain()
+        if library?.error != nil { await library?.load() }
     }
 
     /// Sends listening done with no connection.
@@ -214,6 +223,7 @@ final class AppModel {
         finish = nil
         upNext = nil
         ahead = nil
+        sync = nil
         browse = nil
         home = nil
         stats = nil
@@ -226,6 +236,34 @@ final class AppModel {
         serverVersion = nil
         signInNeeded = false
         isAskingToSignIn = false
+    }
+
+    /// Why the book asked for last did not play, with its name where the screen is about another one.
+    func failure(on bookID: String?) -> String? {
+        guard let failed = player?.failed else { return nil }
+        return failed.bookID == bookID ? failed.reason : failed.told(of: title(of: failed.bookID))
+    }
+
+    /// The same for a book that is not the one in the player, until it was read.
+    var playProblem: String? {
+        guard let player, let failed = player.failed, failed != seenFailure, failed.bookID != player.session?.libraryItemId else { return nil }
+        return failure(on: player.session?.libraryItemId)
+    }
+
+    func forgetPlayProblem() { seenFailure = player?.failed }
+
+    /// What a mark needs to know of a book shown anywhere.
+    func book(toMark id: String) -> MarkedBook {
+        if let book = library?.books.first(where: { $0.id == id }) ?? downloads.downloaded.first(where: { $0.id == id })?.summary {
+            return MarkedBook(id: id, title: book.title, author: book.author, duration: book.duration)
+        }
+        let next = upNext?.books.first { $0.id == id }
+        return MarkedBook(id: id, title: next?.title ?? "", author: next?.author ?? "", duration: next?.duration ?? 0)
+    }
+
+    private func title(of bookID: String) -> String? {
+        library?.books.first { $0.id == bookID }?.title ?? downloads.downloaded.first { $0.id == bookID }?.title
+            ?? upNext?.books.first { $0.id == bookID }?.title
     }
 
     private func signInWasRefused() {
@@ -249,7 +287,10 @@ final class AppModel {
         player.history = PlaybackHistory(store: downloadStore)
         let library = LibraryModel(api: client)
         let places = downloadStore
-        library.onProgress = { places.noteServerPlaces($0, for: saved.userID) }
+        library.onProgress = {
+            places.noteServerPlaces($0, for: saved.userID)
+            Task { await offline.heardFromServer() }
+        }
         library.placeHere = { places.place(of: $0) }
         let upNext = UpNextModel(client: client, library: library, store: downloadStore)
         let ahead = AheadDownloads(upNext: upNext, library: library, downloads: downloads, store: downloadStore, client: client)
@@ -266,15 +307,21 @@ final class AppModel {
             Task { await browse?.load() }
             Task { await self?.home?.refreshLists() }
         }
-        player.onSent = { [weak self, weak library] in
+        let sync = SyncModel(playback: offline)
+        let gotThrough = { [weak self, weak library] in
             if library?.error != nil { Task { await self?.serverMayBeBack() } }
         }
+        player.onSent = gotThrough
+        sync.onSent = gotThrough
         self.offline = offline
+        self.sync = sync
         self.client = client
         self.credentials = saved
         self.library = library
         self.player = player
-        self.finish = FinishModel(player: player, playback: offline)
+        let finish = FinishModel(player: player, playback: offline)
+        ahead.undoable = { [weak finish] in finish?.marked?.bookID }
+        self.finish = finish
         self.upNext = upNext
         self.ahead = ahead
         self.browse = browse
@@ -305,6 +352,8 @@ final class AppModel {
                 guard let self else { return }
                 await self.player?.tick()
                 self.bridge?.refresh()
+                // With the sign-in refused nothing gets through, and signing in again sends it.
+                if !self.signInNeeded { self.sync?.tick() }
             }
         }
     }

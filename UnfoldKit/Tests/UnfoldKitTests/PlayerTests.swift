@@ -15,9 +15,11 @@ final class FakeAudioEngine: AudioEngine {
     var playing = false
     var seeks: [TrackPosition] = []
     var rate: Double = 1
+    var isBoosted = false
     var onEvent: ((AudioEngineEvent) -> Void)?
 
     func setRate(_ rate: Double) { self.rate = rate }
+    func setVoiceBoost(_ isOn: Bool) { isBoosted = isOn }
     /// What the volume was sent to, with how long it takes and whether there was sound.
     var volumes: [(to: Double, over: Double, heard: Bool)] = []
     var volume: Double { volumes.last?.to ?? 1 }
@@ -108,7 +110,7 @@ final class FakePlaybackAPI: PlaybackAPI, LocalSessionAPI, @unchecked Sendable {
 
     func sendLocal(_ session: LocalSession) async throws { lock.withLock { startAt = session.currentTime } }
     func place(of bookID: String) async throws -> MediaProgress? { nil }
-    func markFinished(_ bookID: String) async throws {}
+    func markFinished(_ bookID: String, at date: Double?) async throws {}
     func markUnfinished(_ bookID: String) async throws {}
 
     func trackURL(session: PlaybackSession, track: AudioTrack) -> URL {
@@ -125,18 +127,20 @@ struct PlayerRig {
     let settings = noRewind()
     let shake = FakeShakeSensor()
     let speeds: BookSpeeds
+    let boosts: BookBoosts
     let sleep: SleepSettings
 
-    init() {
-        let defaults = UserDefaults(suiteName: "unfold-player-\(UUID().uuidString)")!
+    init(defaults: UserDefaults = MemoryDefaults()) {
         speeds = BookSpeeds(defaults: defaults)
+        boosts = BookBoosts(defaults: defaults)
         sleep = SleepSettings(defaults: defaults)
     }
 
     func player(engine other: FakeAudioEngine? = nil, syncEvery: Double = 15) -> Player {
         let clock = self.clock
         let playback = OfflinePlayback(remote: api, local: api, store: tempStore(), now: { clock.date })
-        return Player(api: playback, engine: other ?? engine, device: testDevice, syncEvery: syncEvery, speeds: speeds, settings: settings,
+        return Player(api: playback, engine: other ?? engine, device: testDevice, syncEvery: syncEvery, speeds: speeds, boosts: boosts,
+                      settings: settings,
                       sleepSettings: sleep, shake: shake,
                       uptime: { clock.seconds }, now: { clock.date })
     }
@@ -473,6 +477,20 @@ struct ListeningControlsTests {
         let again = rig.player(engine: FakeAudioEngine())
         await again.play("book")
         #expect(again.speed == 1.5)
+    }
+
+    @Test func voiceBoostIsOffUntilSetAndKeptPerBook() async {
+        let player = await playing()
+        #expect(!player.hasVoiceBoost && !engine.isBoosted)
+        player.setVoiceBoost(true)
+        #expect(player.hasVoiceBoost && engine.isBoosted && player.isPlaying && engine.loads == 1 && engine.seeks.isEmpty)
+        await player.play("other")
+        #expect(!player.hasVoiceBoost && !engine.isBoosted)
+        await player.play("book")
+        #expect(player.hasVoiceBoost && engine.isBoosted)
+        let again = FakeAudioEngine()
+        await rig.player(engine: again).play("book")
+        #expect(again.isBoosted)
     }
 
     @Test func timeLeftIsDividedBySpeed() async {

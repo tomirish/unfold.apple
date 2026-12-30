@@ -108,6 +108,39 @@ struct UpNextAppTests {
         try await expect(try panel(app), of: app, says: ["reach the server"])
     }
 
+    /// The bar said "No connection" under the title of the book that had played.
+    @Test func whatDidNotPlayIsNamed() async throws {
+        let (app, _, _) = try await open()
+        let player = try #require(app.player), client = try #require(app.client), library = try #require(app.library)
+        await player.play("n1")
+        server.loseSignal()
+        await app.play("n2")
+        #expect(player.session?.libraryItemId == "n1" && player.isPlaying)
+        #expect(app.playProblem == "Couldn't play “Book n2”. No connection. Downloaded books play without one.")
+        try await expect(PlayerControls(player: player, client: client, bookmarks: nil, panel: .constant(nil), compact: true), of: app,
+                         says: ["Book n1", "Couldn't play", "Book n2"])
+        try await expect(PlayerNotice(), of: app, says: ["Couldn't play", "Book n2", "No connection"])
+        try await expect(CurrentBookBar(library: library, player: player, client: client) { _ in }, of: app, says: ["Book n1", "left"], not: ["connection"])
+        // The page of the book that failed says why, and no other one.
+        server.loseSignal(false)
+        try await expect(BookView(bookID: "n2", player: player, client: client) {}, of: app, says: ["Book n2", "No connection"])
+        try await expect(BookView(bookID: "n3", player: player, client: client) {}, of: app, says: ["Book n3"], not: ["connection"])
+        app.forgetPlayProblem()
+        #expect(app.playProblem == nil && player.failure(of: "n2") != nil)
+        await player.stop()
+    }
+
+    @Test func withNoConnectionTheDetailsSayWhy() async throws {
+        let (app, _, _) = try await open()
+        let player = try #require(app.player), client = try #require(app.client)
+        await player.play("n1")
+        server.loseSignal()
+        try await expect(PanelView(panel: .details, player: player, client: client, bookmarks: nil) {}, of: app, says: ["Can't Load", "reach the server", "Try Again"])
+        server.loseSignal(false)
+        try await expect(PanelView(panel: .details, player: player, client: client, bookmarks: nil) {}, of: app, says: ["Ben Example", "10 h 0 min"], not: ["Try Again"])
+        await player.stop()
+    }
+
     @Test func theFirstSettingsAreThoseAgreed() async throws {
         for key in [AheadDownloads.aheadKey, AheadDownloads.mobileKey, AheadDownloads.removeKey, UpNextModel.continuesKey] {
             UserDefaults.standard.removeObject(forKey: key)

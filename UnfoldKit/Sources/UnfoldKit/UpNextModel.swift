@@ -129,6 +129,9 @@ public final class UpNextModel {
         Task { await refresh() }
     }
 
+    /// A book was begun, finished or no longer is, which changes what is left of its series.
+    func placesTurned() { settle() }
+
     // MARK: The listener's changes
 
     /// Not the book playing, nor one that is a pick already.
@@ -367,7 +370,8 @@ public final class UpNextModel {
 
     private func heardLast(where fits: (BookSummary) -> Bool) -> (id: String, at: Double)? {
         library.books.compactMap { book -> (id: String, at: Double)? in
-            guard let place = library.progress[book.id], place.isFinished || place.currentTime > 0, fits(book) else { return nil }
+            // One marked as finished with no place was heard elsewhere, whenever that was.
+            guard let place = library.progress[book.id], place.currentTime > 0, fits(book) else { return nil }
             return (book.id, place.lastUpdate ?? 0)
         }.max { $0.at < $1.at }
     }

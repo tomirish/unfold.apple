@@ -2,13 +2,13 @@ import Foundation
 
 /// A row on Home.
 public enum HomeRow: Hashable, Sendable {
-    case continueListening, upNext, continueSeries, recentlyAdded, discover, listenAgain, downloaded, thisWeek
+    case continueListening, upNext, continueSeries, recentlyAdded, discover, listenAgain, downloaded
     /// A collection or playlist the listener chose.
     case list(BookList.ID)
 
     /// Every row there is but the lists, in the order Home has them at first.
-    static let all: [HomeRow] = [.continueListening, .upNext, .continueSeries, .recentlyAdded, .discover, .listenAgain, .downloaded, .thisWeek]
-    var isOnAtFirst: Bool { ![.listenAgain, .downloaded, .thisWeek].contains(self) }
+    static let all: [HomeRow] = [.continueListening, .upNext, .continueSeries, .recentlyAdded, .discover, .listenAgain, .downloaded]
+    var isOnAtFirst: Bool { ![.listenAgain, .downloaded].contains(self) }
 
     /// What it is kept under.
     var key: String { if case .list(let id) = self { Self.listKey + id } else { "\(self)" } }
@@ -74,24 +74,8 @@ public struct HomeLayout: Equatable, Sendable {
 }
 
 extension HomeRow {
-    /// Rows two by two, for a wide page. This Week is a line of text and has one to itself, after the pair it
-    /// would have broken up.
+    /// Rows two by two, for a wide page.
     public static func pairs(_ rows: [HomeRow]) -> [[HomeRow]] {
-        var lines: [[HomeRow]] = [], half: HomeRow?, isWeekWaiting = false
-        for row in rows {
-            if row == .thisWeek {
-                if half == nil { lines.append([row]) } else { isWeekWaiting = true }
-            } else if let first = half {
-                lines.append([first, row])
-                half = nil
-                if isWeekWaiting { lines.append([.thisWeek]) }
-                isWeekWaiting = false
-            } else {
-                half = row
-            }
-        }
-        if let half { lines.append([half]) }
-        if isWeekWaiting { lines.append([.thisWeek]) }
-        return lines
+        stride(from: 0, to: rows.count, by: 2).map { Array(rows[$0..<min($0 + 2, rows.count)]) }
     }
 }

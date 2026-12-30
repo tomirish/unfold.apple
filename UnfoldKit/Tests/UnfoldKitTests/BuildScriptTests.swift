@@ -24,6 +24,19 @@ struct BuildScriptTests {
         }
     }
 
+    /// A new file with no row would have a release run every test, and a new test file would run in no release.
+    @Test func everyFileIsInTheTableOfTests() throws {
+        let picker = URL(filePath: #filePath).appending(path: "../../../../scripts/pick_tests.py").standardizedFileURL
+        let check = Process(), answer = Pipe()
+        check.executableURL = URL(filePath: "/usr/bin/env")
+        check.arguments = ["python3", picker.path(percentEncoded: false), "check"]
+        (check.standardOutput, check.standardError) = (answer, answer)
+        try check.run()
+        let words = String(decoding: answer.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+        check.waitUntilExit()
+        #expect(check.terminationStatus == 0, "scripts/tests_for.txt: \(words)")
+    }
+
     @Test func aBareCallIsFound() throws {
         for line in ["xcodebuild build", "if ! swift test --package-path X || ! scripts/test_app.sh; then", "A=1 xcodebuild archive",
                      "/usr/bin/xcodebuild test", "x=$(xcodebuild -version)", "  swift build", "env -u OP_SERVICE_ACCOUNT_TOKEN true; swift run"] {

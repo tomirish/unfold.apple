@@ -10,12 +10,17 @@ struct Screen {
 
     init(text: String) { self.text = text }
 
-    @MainActor init(_ window: UIWindow) throws {
+    @MainActor init(_ window: UIWindow) throws { text = try Self.lines(of: window).map(\.text).joined(separator: "\n") }
+
+    /// Each line that is read, with where it is in the window.
+    @MainActor static func lines(of window: UIWindow) throws -> [(text: String, place: CGRect)] {
         let picture = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
         let reading = VNRecognizeTextRequest()
         reading.usesLanguageCorrection = false
         try VNImageRequestHandler(cgImage: try #require(picture.cgImage)).perform([reading])
-        text = (reading.results ?? []).compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+        return (reading.results ?? []).compactMap { line in
+            line.topCandidates(1).first.map { ($0.string, VNImageRectForNormalizedRect(line.boundingBox, Int(window.bounds.width), Int(window.bounds.height))) }
+        }
     }
 
     /// Allows for what recognition gets wrong, all of it seen in a test of a right page: a space that is

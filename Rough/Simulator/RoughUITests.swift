@@ -145,13 +145,15 @@ final class RoughUITests: XCTestCase {
             case 8: press("Next Chapter")
             case 9: press("Previous Chapter")
             case 10, 11: press(roll(2) == 0 ? "Pause" : "Play")
-            case 12: press(["Chapters", "Bookmarks", "Sleep Timer", "Up Next"][roll(4)])
+            case 12: press(["Chapters", "Sleep Timer", "Up Next"][roll(3)])
             case 13: press("Done")
             case 14 where roll(2) == 0: press(["Home", "Library", "Stats", "Profile"][roll(4)])
             case 14:
                 leave()
                 app.activate()
-            default: press("Add Bookmark")
+            default:
+                press("More")
+                press(roll(2) == 0 ? "Add Bookmark" : "Bookmarks")
             }
             if app.buttons["OK"].exists { press("OK") }
             guard app.state == .runningForeground || app.wait(for: .runningForeground, timeout: 10) else { return }

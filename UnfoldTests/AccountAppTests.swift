@@ -61,6 +61,7 @@ final class SmallServer: HTTPTransport, @unchecked Sendable {
             if let now = body?["currentTime"] as? Double { lock.withLock { place = now } }
             return ok("{}")
         }
+        if path == "/api/session/local" { return ok("{}") }
         if path == "/api/libraries" { return ok(#"{"libraries":[{"id":"lib","name":"Audiobooks","mediaType":"book"}]}"#) }
         let item = #"{"id":"b1","media":{"metadata":{"title":"Three Parts","authorName":"Ben Example"},"duration":36000}}"#
         if path.hasSuffix("/items") { return ok(#"{"results":[\#(item)],"total":1}"#) }
@@ -69,6 +70,7 @@ final class SmallServer: HTTPTransport, @unchecked Sendable {
             return ok(#"{"mediaProgress":[{"libraryItemId":"b1","currentTime":\#(savedPlace),"duration":36000,"isFinished":false}],"bookmarks":[]}"#)
         }
         if path == "/api/items/b1" { return ok(item) }
+        if path == "/api/items/b2" { return ok(#"{"id":"b2","media":{"metadata":{"title":"Another Book"},"duration":36000}}"#) }
         return HTTPResponse(status: 404, body: Data())
     }
 }
@@ -89,6 +91,7 @@ final class SilentEngine: AudioEngine {
     }
     func seek(to new: TrackPosition) { place = new }
     func setRate(_ rate: Double) {}
+    func setVoiceBoost(_ isOn: Bool) {}
     func setVolume(_ volume: Double, over seconds: Double) {}
     /// The audio has reached this many seconds.
     func reach(_ seconds: Double) { place.offset = seconds }

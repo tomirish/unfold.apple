@@ -22,6 +22,10 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 - Chapters: the one playing, previous and next, and a list that jumps.
 - Speed from 0.8x to 3x, kept per book on the phone. Time left is shown at that speed.
+- Voice Boost, in the speed menu: quiet narrators louder and clearer, loud parts held. Off until
+  turned on, and kept per book as the speed is; the next book of a series takes it over. Turned on or
+  off while a book plays, it is silent for up to half a second and goes on where it was. On iPhone, iPad
+  and Mac.
 - A sleep timer (5 to 60 minutes, or the end of the chapter) that counts only while playing. The last
   30 seconds get softer. A shake in the last two minutes, also with the phone locked, brings the sound
   back and adds five minutes. The next Play goes back 30 seconds. On iPhone and iPad it also takes a time of
@@ -31,10 +35,13 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   player says so for eight seconds. Turned off, it stays off until the next night. A timer you set is never
   replaced. It does not start with CarPlay; a car with only Bluetooth looks like a speaker, and there it
   does. On iPhone and iPad.
-- Bookmarks: add at the current place, rename, delete, jump.
+- Bookmarks, under More in the player: add at the current place, rename, delete, jump.
 - Library filter (in progress, not started, finished) and sort (title, author, recently added, length).
 - The Library by book, series, author, narrator and list, each as a list or as covers; one search over all of it.
   A book's row names its narrator too. "(Unabridged)" at the end of a title is left out.
+- The player: a cover as large as fits, title and series, the chapter's slider with how far the book is, and one
+  strip of buttons: Speed, Sleep, Chapters, Up Next and AirPlay, which is in the accent color while the sound
+  goes to another output. The author is in Book Details.
 - Unfolded and held wide: Now Playing fills the screen, cover on the left; Details, Chapters and Bookmarks open
   on the right with the player beside them, and the list left open is there again the next time. Or the player
   moves to a left sidebar with the library on the right.
@@ -110,9 +117,12 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   and Discover (books of nothing begun yet, new ones each day). A row's title opens all of its books. With no
   connection and no library loaded, what is on the device.
 - A round play button starts and pauses its book where it is. The large button on a book's page opens the player.
-- The button on top of Home chooses the rows and their order, and has more: Listen Again, Downloaded, This
-  Week, and any collection or playlist. Kept on the device.
+- The button on top of Home chooses the rows and their order, and has more: Listen Again, Downloaded,
+  and any collection or playlist. Kept on the device.
 - Home shows two rows side by side on an unfolded phone held wide and on a wide iPad.
+- The sign on top of Home says whether your server has everything you heard: a check, how much is still on the
+  device, No Server, or a book it won't take. Tap it for the books, the last sync and Try Again. What waits is
+  sent by itself, every three minutes while Unfold is open.
 - Library: the list pushes the book on a narrow screen, and has it alongside on a wide one, lying or
   upright.
 - On a wide screen the list of the Library and the rows of Profile can be put away with the button at their
@@ -164,6 +174,8 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Shake for 5 More Minutes: on or off. Go Back After Sleep: off, or 10 seconds to 5 minutes. After sleep
   the longer of the two rewinds counts, never both.
 - Lock the Progress Bar: it only shows, in the player, on the Lock Screen and in the car.
+- Words Under the Player's Buttons: on at first. Off, the strip shows its symbols alone and the cover is larger.
+  At the largest text sizes the words stay.
 
 ## Up Next and Downloads
 
@@ -181,8 +193,10 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Playback History: each jump in this book, each sleep, and each time another device's place was taken,
   for 30 days and on this device alone. Tap a line to go back there.
 - Mark as Finished asks first and stops the book. Undo shows for a few seconds and brings the place back.
+  Any other book is marked on its page, or by holding its cover, with no question. Mark as Not Finished is in
+  the same places, and puts the book at its beginning.
 - Remove from Continue Listening keeps the place. The book returns when it is played again.
-- Book Details, and Download.
+- Add Bookmark and Bookmarks, Book Details, and Download.
 
 ## The Lock Screen, Control Center and the car
 
@@ -228,7 +242,9 @@ Needs Xcode 26 or later and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
 swift test --package-path UnfoldKit   # the client, player and models (runs on the Mac, no simulator)
 scripts/test_app.sh                   # generates Unfold.xcodeproj and runs the app's tests on a simulator
 DEVICE=iPad scripts/test_app.sh       # the same on an iPad simulator
+SIMULATORS=2 scripts/test_app.sh      # the same, split over two simulators at once
 scripts/test_all.sh                   # the package's and the app's tests, on a clean commit
+scripts/test_changed.sh               # only those that the changes since the last commit that passed need
 scripts/rough_run.sh                  # hours of rough use, to find crashes, freezes and lost places (docs/rough-run.md)
 scripts/build_mac.sh                  # builds the Mac app
 scripts/build_tv.sh                   # builds the Apple TV app
@@ -266,8 +282,7 @@ python3 scripts/record_fixtures.py http://127.0.0.1:13378 "$PWD/build/abs-books"
 - `UnfoldWidgets/`: the widgets.
 - `UnfoldTests/`: the app's tests. The package's are in `UnfoldKit/Tests/`.
 - `Rough/`: the rough run, see [docs/rough-run.md](docs/rough-run.md).
-- `docs/icon/`: the icon's source drawings. `scripts/make_icons.py` draws the icons in the other colors
-  from them.
+- `docs/icon/`: the icon's source drawings. `scripts/make_icons.py` draws every icon from them.
 
 ## License
 

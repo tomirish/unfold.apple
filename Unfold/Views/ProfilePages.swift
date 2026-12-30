@@ -66,6 +66,10 @@ private struct PlaybackPage: View {
                 Text("Lock the Progress Bar")
                 Text("In Unfold, on the Lock Screen and in the car. The skip buttons still work.")
             }
+            Toggle(isOn: $settings.hasButtonWords) {
+                Text("Words Under the Player's Buttons")
+                Text("Off shows only the symbols")
+            }
         }
     }
 
@@ -78,13 +82,20 @@ private struct PlaybackPage: View {
 
 private struct AccountPage: View {
     @Environment(AppModel.self) private var app
+    @State private var asksToSignOut = false
 
     var body: some View {
         PlainRows {
             Section {
                 LabeledContent("Name", value: app.credentials?.username ?? "")
                 LabeledContent("Server", value: app.credentials?.server.host ?? "")
-                Button("Sign Out", role: .destructive) { Task { await app.signOut() } }
+                Button("Sign Out", role: .destructive) { asksToSignOut = true }
+                    .confirmationDialog("Sign out?", isPresented: $asksToSignOut, titleVisibility: .visible) {
+                        Button("Sign Out", role: .destructive) { Task { await app.signOut() } }
+                    } message: {
+                        Text("Your downloads stay on this device until someone else signs in on it. "
+                            + "Listening your server does not have yet stays too, and is sent when you sign in again.")
+                    }
             }
             Section {
                 LabeledContent("Unfold", value: Self.version)

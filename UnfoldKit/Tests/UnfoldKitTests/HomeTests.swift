@@ -47,24 +47,20 @@ struct HomeLayoutTests {
     @Test func whatIsKeptComesBack() {
         var layout = HomeLayout()
         layout[.discover] = false
-        layout[.thisWeek] = true
-        layout.move(from: [7], to: 1)
+        layout[.listenAgain] = true
+        layout.move(from: [6], to: 1)
         #expect(HomeLayout(kept: layout.kept) == layout)
     }
 
     @Test func aWidePageHasThemTwoByTwo() {
         #expect(HomeRow.pairs([.continueListening, .upNext, .discover]) == [[.continueListening, .upNext], [.discover]])
-        // The line about the week breaks up no pair.
-        #expect(HomeRow.pairs([.continueListening, .thisWeek, .upNext, .discover]) == [[.continueListening, .upNext], [.thisWeek], [.discover]])
-        #expect(HomeRow.pairs([.thisWeek, .continueListening]) == [[.thisWeek], [.continueListening]])
-        #expect(HomeRow.pairs([.continueListening, .thisWeek]) == [[.continueListening], [.thisWeek]])
         #expect(HomeRow.pairs([]).isEmpty)
     }
 
     /// Kept by another version of Unfold: one row it doesn't know, one twice, and some it never heard of.
     @Test func aStrangeListStillHasEveryRowOnce() {
-        let layout = HomeLayout(kept: ["-discover", "somethingNew", "upNext", "-upNext", "-continueListening"])
-        #expect(layout.rows == [.discover, .upNext, .continueListening, .continueSeries, .recentlyAdded, .listenAgain, .downloaded, .thisWeek])
+        let layout = HomeLayout(kept: ["-discover", "somethingNew", "thisWeek", "upNext", "-upNext", "-continueListening"])
+        #expect(layout.rows == [.discover, .upNext, .continueListening, .continueSeries, .recentlyAdded, .listenAgain, .downloaded])
         #expect(!layout[.discover] && layout[.upNext] && layout[.continueListening] && layout[.recentlyAdded] && !layout[.downloaded])
     }
 }
@@ -83,6 +79,18 @@ struct HomeShelvesTests {
     @Test func aSeriesWithABookInProgressOrHeardOutStaysAway() {
         #expect(rows(three, ["n1": done(), "n2": begun, "s1": done(), "s2": done()]).continueSeries.isEmpty)
         #expect(rows(three, ["n1": begun]).continueSeries.isEmpty)
+    }
+
+    /// Book 3 was tapped by accident and book 2 is the next one all the same.
+    @Test func aFewSecondsOfABookPutAwayDoNotHideTheSeries() {
+        func heard(_ time: Double, isHidden: Bool?) -> MediaProgress {
+            MediaProgress(libraryItemId: nil, currentTime: time, duration: 100, isFinished: false, lastUpdate: 9, isHidden: isHidden)
+        }
+        #expect(rows(three, ["n1": done(at: 1), "n2": heard(7, isHidden: true)]).continueSeries.map(\.id) == ["n2"])
+        #expect(rows(three, ["n1": done(at: 1), "n3": heard(20, isHidden: true)]).continueSeries.map(\.id) == ["n2"])
+        // Still in Continue Listening, or really begun.
+        #expect(rows(three, ["n1": done(at: 1), "n2": heard(7, isHidden: nil)]).continueSeries.isEmpty)
+        #expect(rows(three, ["n1": done(at: 1), "n2": heard(60, isHidden: true)]).continueSeries.isEmpty)
     }
 
     @Test func aBookInUpNextIsInNoOtherRow() {
@@ -177,7 +185,7 @@ struct HomeModelTests {
         let shelves = FakeShelves(FakeServer(TestClock()))
         for n in 1...3 { shelves.addBook("n\(n)", series: [("North", "\(n)")]) }
         for n in 1...3 { shelves.addBook("s\(n)", series: [("South", "\(n)")]) }
-        let defaults = UserDefaults(suiteName: "unfold-tests-\(UUID().uuidString)")!
+        let defaults = MemoryDefaults()
         let library = LibraryModel(api: shelves, defaults: defaults), browse = BrowseModel(library: library, api: FakeBrowseAPI(), defaults: defaults)
         let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "unfold-tests-\(UUID().uuidString)"))
         let upNext = UpNextModel(api: shelves, library: library, store: store, defaults: defaults)
@@ -211,6 +219,18 @@ struct HomeModelTests {
         #expect(all.library.turns == turns)
         all.library.note(place("n1", 100, finished: true))
         #expect(all.library.turns == turns + 1)
+    }
+
+    /// Played after all, it is in Continue Listening and nowhere else.
+    @Test func aBookPutAwayAndPlayedLeavesContinueSeries() async {
+        let all = await open()
+        all.library.note(place("n1", 100, finished: true))
+        all.library.recall("n2", told: MediaProgress(libraryItemId: "n2", currentTime: 7, duration: 100, isFinished: false, lastUpdate: 2, isHidden: true))
+        await all.home.settled()
+        #expect(all.home.continueSeries.map(\.id) == ["n2"])
+        all.library.note(place("n2", 8, at: 3))
+        await all.home.settled()
+        #expect(all.home.continueSeries.isEmpty && all.library.continueListening.map(\.id) == ["n2"])
     }
 
     @Test func whatIsUpNextIsNotInContinueSeries() async {
@@ -252,7 +272,7 @@ struct HomeModelTests {
         all.home.choose(classics)
         await all.home.settled()
         // After the last row that is on.
-        #expect(all.home.rows.last == row && all.home.layout.rows.last == .thisWeek)
+        #expect(all.home.rows.last == row && all.home.layout.rows.last == .downloaded)
         #expect(all.home.list("c1")?.books.map(\.id) == ["n2", "s1"])
         #expect(all.lists.calls.isEmpty)
         all.home.choose(classics)

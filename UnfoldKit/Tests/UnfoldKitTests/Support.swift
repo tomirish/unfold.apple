@@ -15,6 +15,36 @@ enum Fixture {
     }
 }
 
+/// Settings of a test's own, gone with it. A suite of UserDefaults leaves a file in ~/Library/Preferences each
+/// time, and tens of thousands of them made every setting on the Mac slow.
+final class MemoryDefaults: UserDefaults, @unchecked Sendable {
+    private let lock = NSLock()
+    private var values: [String: Any] = [:]
+
+    init() { super.init(suiteName: nil)! }
+
+    override func object(forKey name: String) -> Any? { lock.withLock { values[name] } }
+
+    override func removeObject(forKey name: String) { lock.withLock { values[name] = nil } }
+
+    /// There and back as a property list, as in a file: what can't be kept fails here too, and a number is any number.
+    override func set(_ value: Any?, forKey name: String) {
+        guard let value else { return removeObject(forKey: name) }
+        do {
+            let data = try PropertyListSerialization.data(fromPropertyList: [name: value], format: .binary, options: 0)
+            let kept = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+            lock.withLock { values[name] = kept?[name] }
+        } catch {
+            fatalError("\(name) can't be kept in the settings: \(error)")
+        }
+    }
+
+    override func set(_ value: Int, forKey name: String) { set(value as Any?, forKey: name) }
+    override func set(_ value: Double, forKey name: String) { set(value as Any?, forKey: name) }
+    override func set(_ value: Float, forKey name: String) { set(value as Any?, forKey: name) }
+    override func set(_ value: Bool, forKey name: String) { set(value as Any?, forKey: name) }
+}
+
 /// A stand-in for the network: answers each request with `handler`, and keeps what it was sent.
 final class FakeTransport: HTTPTransport, @unchecked Sendable {
     private let lock = NSLock()
@@ -137,7 +167,7 @@ final class StubbornStore: SecretStore, @unchecked Sendable {
 /// themselves, and `RewindTests` turns it on.
 @MainActor
 func noRewind() -> PlaybackSettings {
-    let settings = PlaybackSettings(defaults: UserDefaults(suiteName: "unfold-settings-\(UUID().uuidString)")!)
+    let settings = PlaybackSettings(defaults: MemoryDefaults())
     settings.rewinds = false
     return settings
 }

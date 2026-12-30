@@ -39,6 +39,7 @@ struct BookView: View {
     let openPlayer: () -> Void
     @Environment(AppModel.self) private var app
     @State private var page = BookPage()
+    @State private var asksToFinish = false
 
     /// The library hears of every place as it is reached, so the page keeps up while a book plays.
     private var place: MediaProgress? { app.library?.progress[bookID] }
@@ -46,12 +47,12 @@ struct BookView: View {
     var body: some View {
         ScrollView {
             if let book = page.book {
-                details(title: book.title, byline: byline(book), length: book.duration, progress: place,
+                details(title: book.title, author: book.author, byline: byline(book), length: book.duration, progress: place,
                         summary: book.summary) {
                     DownloadControl(book: book, downloads: app.downloads, client: client)
                 }
             } else if page.failure != nil, let saved = app.downloads.downloaded.first(where: { $0.id == bookID }) {
-                details(title: saved.title, byline: saved.author, length: saved.duration, progress: place, summary: "") {
+                details(title: saved.title, author: saved.author, byline: saved.author, length: saved.duration, progress: place, summary: "") {
                     Label("Downloaded", systemImage: "arrow.down.circle.fill").font(.subheadline).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
@@ -73,7 +74,7 @@ struct BookView: View {
 
     private func load() async { await page.load(bookID, from: client, library: app.library) }
 
-    private func details(title: String, byline: String, length: Double, progress: MediaProgress?, summary: String,
+    private func details(title: String, author: String, byline: String, length: Double, progress: MediaProgress?, summary: String,
                          @ViewBuilder download: () -> some View) -> some View {
         VStack(spacing: 10) {
             CoverView(bookID: bookID, client: client, size: 260)
@@ -82,7 +83,7 @@ struct BookView: View {
             Text(title).font(.title2.bold()).multilineTextAlignment(.center)
             SeriesLine(bookID: bookID).multilineTextAlignment(.center)
             Text(byline).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Text(lengthLine(length, progress)).font(.subheadline).foregroundStyle(.secondary)
+            Text(DurationText.lengthAndLeft(duration: length, progress: progress, speed: app.library?.speed(of: bookID) ?? 1)).font(.subheadline).foregroundStyle(.secondary)
             Button {
                 Task {
                     await player.play(bookID)
@@ -100,7 +101,11 @@ struct BookView: View {
                 if let upNext = app.upNext { UpNextButton(bookID: bookID, upNext: upNext) }
             }
             BookButtonsNote(bookID: bookID)
-            if let failure = player.failure {
+            FinishButton(bookID: bookID, asksToFinish: $asksToFinish,
+                         book: MarkedBook(id: bookID, title: title, author: author, duration: length))
+                .font(.subheadline)
+                .finishQuestion(isPresented: $asksToFinish) { await app.finish?.markFinished() }
+            if let failure = player.failure(of: bookID) {
                 Text(failure).font(.footnote).foregroundStyle(.red)
             }
             if !summary.isEmpty {
@@ -116,14 +121,10 @@ struct BookView: View {
         book.narrator.isEmpty ? book.author : "\(book.author) · Read by \(book.narrator)"
     }
 
-    private func lengthLine(_ length: Double, _ progress: MediaProgress?) -> String {
-        "\(DurationText.length(length)) · \(DurationText.left(duration: length, progress: progress))"
-    }
-
     private func actionTitle(_ progress: MediaProgress?) -> String {
         if player.session?.libraryItemId == bookID, player.isPlaying { return "Now Playing" }
         guard let progress else { return "Play" }
-        return progress.isFinished ? "Listen Again" : "Resume"
+        return progress.isFinished ? "Listen Again" : progress.currentTime > 0 ? "Resume" : "Play"
     }
 
     private func startsAt(_ progress: MediaProgress?) -> String {
@@ -225,7 +226,7 @@ struct DownloadControl: View {
                     cancelButton
                 }
             case .downloaded:
-                Button { confirmRemove = true } label: { HalfLabel(title: "Remove Download", symbol: "arrow.down.circle.fill") }
+                Button { confirmRemove = true } label: { HalfLabel(title: "Remove Download", symbol: "trash") }
                     .confirmationDialog("Remove the download?", isPresented: $confirmRemove) {
                         Button("Remove Download", role: .destructive) { downloads.delete(book.id) }
                     } message: {

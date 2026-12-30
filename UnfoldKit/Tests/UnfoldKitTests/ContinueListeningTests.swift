@@ -16,7 +16,7 @@ struct ContinueListeningTests {
         server.addBook("book", tracks: [72000])
         server.set(1000, in: "book")
         phone = Phone(server, clock)
-        let library = LibraryModel(api: Shelf(server: server), defaults: UserDefaults(suiteName: "unfold-row-\(UUID().uuidString)")!)
+        let library = LibraryModel(api: Shelf(server: server), defaults: MemoryDefaults())
         self.library = library
         let store = phone.store
         library.onProgress = { store.noteServerPlaces($0, for: "u1") }
@@ -32,7 +32,7 @@ struct ContinueListeningTests {
         #expect(here != nil && library.mayHave(book("book", in: here)) && library.mayHave(book("book", in: nil)))
         #expect(!library.mayHave(book("gone", in: here)) && !library.mayHave(book("gone", in: nil)))
         #expect(library.mayHave(book("other", in: "another library")))
-        let unread = LibraryModel(api: Shelf(server: server), defaults: UserDefaults(suiteName: "unfold-row-\(UUID().uuidString)")!)
+        let unread = LibraryModel(api: Shelf(server: server), defaults: MemoryDefaults())
         #expect(unread.mayHave(book("gone", in: nil)))
     }
 

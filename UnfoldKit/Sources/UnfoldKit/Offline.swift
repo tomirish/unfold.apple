@@ -16,7 +16,8 @@ public protocol LocalSessionAPI: Sendable {
     func sendLocal(_ session: LocalSession) async throws
     /// The server's place in a book, or nil when it has none.
     func place(of bookID: String) async throws -> MediaProgress?
-    func markFinished(_ bookID: String) async throws
+    /// `date` is when that was, in milliseconds since 1970. Without one it is now.
+    func markFinished(_ bookID: String, at date: Double?) async throws
     /// Takes the mark off again. The server then puts the book at its beginning.
     func markUnfinished(_ bookID: String) async throws
 }
@@ -58,8 +59,8 @@ extension ABSClient: LocalSessionAPI {
     }
 
     /// Only the flag: a place sent with it can turn the book back to unfinished.
-    public func markFinished(_ bookID: String) async throws {
-        _ = try await send("PATCH", "api/me/progress/\(bookID)", body: ["isFinished": true])
+    public func markFinished(_ bookID: String, at date: Double?) async throws {
+        _ = try await send("PATCH", "api/me/progress/\(bookID)", body: FinishBody(isFinished: true, finishedAt: date))
     }
 
     /// Only the flag here too: the server throws away a place that comes with it.
@@ -92,6 +93,10 @@ public actor OfflinePlayback {
         /// The server's clock has been compared with this device's during this play.
         var knowsClock = false
         var isReadingClock = false
+        /// What was heard went to /api/session/local and no answer came, so the server may have it. Until
+        /// it answers, everything goes there again: it knows the record and counts it once. The open session
+        /// would count it once more.
+        var isLocalUnanswered = false
     }
 
     /// Another device moved the book. The player goes there and says so with `land`.
@@ -124,6 +129,16 @@ public actor OfflinePlayback {
     private var plays: [String: Play] = [:]
     private var running: [String: Task<Void, Never>] = [:]
     private var closings: [String: Task<Void, Never>] = [:]
+    /// The records begun since Unfold opened whose sending has not failed. They are on their way, and don't
+    /// count as waiting.
+    private var untried: Set<String> = []
+    /// How many rounds of sending the sign may show.
+    private var rounds = 0
+    /// The last call that sends listening got no answer from the server.
+    private var isAway = false
+    /// One element when what `report` tells may have changed.
+    nonisolated let changes: AsyncStream<Void>
+    private let changed: AsyncStream<Void>.Continuation
 
     /// `patience` is how long a book on this device waits for the server before it plays anyway.
     public init(remote: any PlaybackAPI, local: any LocalSessionAPI, store: DownloadStore,
@@ -140,7 +155,10 @@ public actor OfflinePlayback {
         self.listening = store.listening
         self.patience = patience
         self.now = now
+        (changes, changed) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
     }
+
+    deinit { changed.finish() }
 
     // MARK: Opening
 
@@ -160,13 +178,30 @@ public actor OfflinePlayback {
         // Playing it again is no longer calling it finished.
         dropFinishMark(of: bookID)
         plays[play.record.id] = play
+        untried.insert(play.record.id)
         return play.session
+    }
+
+    /// Why a book can't be opened now, asked without touching any play. Nil when it can, as far as anyone
+    /// knows, and for a book on this device.
+    func refusal(of bookID: String) async -> ABSError? {
+        guard store.book(bookID) == nil else { return nil }
+        do {
+            _ = try await local.place(of: bookID)
+            return nil
+        } catch let error as ABSError where [.offline, .signedOut, .server(403), .server(404)].contains(error) {
+            return error
+        } catch {
+            return nil
+        }
     }
 
     /// Another play of the book has taken over from this one. Until then this one keeps the place: the
     /// new one may still fail to open.
     public func release(_ session: PlaybackSession) {
-        if let id = id(of: session) { plays[id] = nil }
+        guard let id = id(of: session) else { return }
+        plays[id] = nil
+        nowWaits(id)
     }
 
     private func openOnServer(_ bookID: String, device: DeviceInfo) async throws -> Play {
@@ -234,7 +269,9 @@ public actor OfflinePlayback {
 
     /// Lets go of a play that lost to a later tap, before anything was heard.
     public func discard(_ session: PlaybackSession) {
-        guard let id = id(of: session), let play = plays.removeValue(forKey: id), !play.isLocal else { return }
+        guard let id = id(of: session), let play = plays.removeValue(forKey: id) else { return }
+        nowWaits(id)
+        guard !play.isLocal else { return }
         let remote = self.remote
         Task { try? await remote.close(play.session) }
     }
@@ -310,7 +347,7 @@ public actor OfflinePlayback {
             }
         }
         guard let play = plays[id], play.record.hasNews else { return nil }
-        guard !play.isLocal, play.record.isPlaceUnsent, isFresh(play.record) else {
+        guard !play.isLocal, !play.isLocalUnanswered, play.record.isPlaceUnsent, isFresh(play.record) else {
             try await sendLocal(id)
             return nil
         }
@@ -426,7 +463,9 @@ public actor OfflinePlayback {
             next.base = old.isPlaceUnsent ? KnownPlace(time: old.session.currentTime, updatedAt: 0, isFinished: false) : old.base
             next.follow(old)
             play.record = next
+            play.isLocalUnanswered = false
             plays[id] = nil
+            untried.insert(next.id)
         }
         play.record.unchecked = 0
         plays[play.record.id] = play
@@ -449,7 +488,9 @@ public actor OfflinePlayback {
             try? await self.alone(session.libraryItemId) { try await self.closeNow(id, isFresh: isFresh) }
             self.closings[id] = nil
             self.plays[id] = nil
+            self.nowWaits(id)
         }
+        changed.yield()
     }
 
     /// Waits until every play that ended has been closed on the server, or could not be.
@@ -462,7 +503,7 @@ public actor OfflinePlayback {
         if play.record.unchecked != nil { try await sendHeld(of: play.record.bookID, except: id) }
         if play.isLocal {
             try await sendLocal(id)
-        } else if play.record.isPlaceUnsent, isFresh, play.record.unchecked == nil {
+        } else if play.record.isPlaceUnsent, isFresh, play.record.unchecked == nil, !play.isLocalUnanswered {
             do {
                 try await remote.close(play.session, currentTime: play.record.session.currentTime,
                                        timeListened: play.record.unsent)
@@ -480,36 +521,55 @@ public actor OfflinePlayback {
 
     // MARK: Marked as finished, and not after all
 
-    /// The listener calls a book finished whose play has just ended at `place`.
-    func finish(_ session: PlaybackSession, at place: Double, device: DeviceInfo) {
-        hold(mark: true, session, at: place, device: device)
-        listening.noteTaken(place, isFinished: true, of: session.libraryItemId)
+    /// The newest place known here for a book, or nil when it was never begun.
+    nonisolated func lastPlace(of bookID: String) -> KnownPlace? { listening.lastPlace(of: bookID) }
+
+    /// Where a book was that is marked as finished here only: the server has it there still.
+    nonisolated func placeUnderMark(of bookID: String) -> Double? { listening.finishMark(of: bookID)?.session.currentTime }
+
+    /// The listener calls a book finished, whose play has just ended at `place` or which is not playing at
+    /// all. `date` is for one that was finished before: when that was.
+    func finish(_ book: MarkedBook, at place: Double, on date: Double? = nil, device: DeviceInfo) {
+        // Taken off a moment ago, and perhaps not on the server yet.
+        for record in listening.records() where record.bookID == book.id && record.mark == false {
+            change(record.id) {
+                $0.mark = nil
+                $0.isPlaceUnsent = false
+            }
+        }
+        hold(mark: true, book, at: place, on: date, device: device)
+        listening.noteTaken(place, isFinished: true, of: book.id)
     }
 
-    /// Not finished after all: the book is where it was. The server is told both, one after the other,
-    /// also when it never heard of the mark: its answer to that may have got lost.
-    func unfinish(_ session: PlaybackSession, at place: Double, device: DeviceInfo) {
-        dropFinishMark(of: session.libraryItemId)
-        hold(mark: false, session, at: place, device: device)
+    /// Not finished after all: the book is where it was, and with no `place` as if never begun. The server is
+    /// told both, one after the other, also when it never heard of the mark: its answer to that may have got lost.
+    func unfinish(_ book: MarkedBook, at place: Double?, device: DeviceInfo) {
+        dropFinishMark(of: book.id)
+        hold(mark: false, book, at: place, device: device)
     }
 
     /// Sends what is held of one book, once its last play is closed.
     func deliver(_ bookID: String) async {
         await closed()
+        rounds += 1
+        defer { rounds -= 1 }
         await send(listening.records().filter { $0.bookID == bookID })
+        nothingGotThrough(for: bookID)
     }
 
-    private func hold(mark: Bool, _ session: PlaybackSession, at place: Double, device: DeviceInfo) {
-        let bookID = session.libraryItemId
+    private func hold(mark: Bool, _ book: MarkedBook, at place: Double?, on date: Double? = nil, device: DeviceInfo) {
+        let bookID = book.id
         var record = ListeningRecord(session: LocalSession(
-            libraryItemId: bookID, displayTitle: session.displayTitle ?? "", displayAuthor: session.displayAuthor ?? "",
-            duration: session.duration, startTime: place, now: now(), device: device))
+            libraryItemId: bookID, displayTitle: book.title, displayAuthor: book.author,
+            duration: book.duration, startTime: place ?? 0, now: now(), device: device))
         // After what was heard before it, also within the same moment: the oldest is sent first.
         let last = listening.records().filter { $0.bookID == bookID }.map(\.session.updatedAt).max() ?? 0
         record.session.updatedAt = max(record.session.updatedAt, last + 1)
         record.mark = mark
+        record.finishedAt = date
         record.isPlaceUnsent = !mark
-        record.base = KnownPlace(time: place, updatedAt: 0, isFinished: true)
+        record.base = place.map { KnownPlace(time: $0, updatedAt: 0, isFinished: true) }
+        untried.insert(record.id)
         try? listening.save(record)
     }
 
@@ -522,17 +582,35 @@ public actor OfflinePlayback {
         if isFinished {
             // What was heard before it has gone already, the oldest first: a place after the mark
             // would take it off again.
-            try await local.markFinished(bookID)
+            try await local.markFinished(bookID, at: record.finishedAt)
+            listening.noteSynced(now())
+            // The place read before may have been the one without the mark.
+            if listening.record(record.id)?.mark == true { listening.noteTaken(record.session.currentTime, isFinished: true, of: bookID) }
             change(record.id) { $0.mark = nil }
             return
         }
+        let wasBegun = record.base != nil
         var there = try await read(bookID)
-        if there?.isFinished == true {
+        if let marked = there, marked.isFinished {
+            // The mark left the place as it was, and another device may have got further than was known here.
+            // The beginning may be what an undo cut short has left there: that is no place to go to.
+            if marked.currentTime > 0, !wasBegun || record.session.currentTime > 0 {
+                change(record.id) { $0.session.currentTime = marked.currentTime }
+            }
             try await local.markUnfinished(bookID)
             there = try await read(bookID)
         }
+        guard let held = listening.record(record.id), held.mark == false else { return }
+        let place = there?.currentTime ?? 0
+        // It is where it belongs. A book meant to be at its beginning, and begun elsewhere by now, stays there.
+        let isThere = held.session.currentTime == 0 || abs(place - held.session.currentTime) <= 0.01
+        if isThere {
+            listening.noteTaken(place, isFinished: false, of: bookID)
+            listening.noteSynced(now())
+        }
         change(record.id) {
             $0.mark = nil
+            if isThere { $0.isPlaceUnsent = false }
             // The beginning is where the server puts a book that is no longer finished: nobody went there.
             if let there, there.currentTime == 0 { $0.base = KnownPlace(there) }
         }
@@ -542,16 +620,23 @@ public actor OfflinePlayback {
 
     /// Sends what the server is missing. Called when Unfold opens and comes to the front. What the
     /// server keeps refusing goes once a day, or when its book is played.
+    ///
+    /// `isRetry` for the round every few minutes: nobody sees it, and it leaves out what the server said no
+    /// to even once. Three of those, a few minutes apart, would put a book off for a day.
     @discardableResult
-    public func sendPending() async -> Int {
+    public func sendPending(isRetry: Bool = false) async -> Int {
         let time = Self.milliseconds(now())
-        let waiting = Set(listening.records().filter { !$0.mayBeSent(at: time) }.map(\.bookID))
+        let waiting = Set(listening.records().filter { !$0.mayBeSent(at: time) || (isRetry && $0.refusals ?? 0 > 0) }.map(\.bookID))
+        if !isRetry { rounds += 1 }
+        defer { if !isRetry { rounds -= 1 } }
         return await send(listening.records().filter { !waiting.contains($0.bookID) })
     }
 
     /// Oldest first: each play went on from where the one before it ended.
     @discardableResult
     private func send(_ records: [ListeningRecord]) async -> Int {
+        changed.yield()
+        defer { changed.yield() }
         var sent = 0
         var held: Set<String> = []
         for record in records.reversed() where !held.contains(record.bookID) {
@@ -559,7 +644,7 @@ public actor OfflinePlayback {
                 if try await alone(record.bookID, { try await self.sendLocal(record.id) }) { sent += 1 }
             } catch ABSError.offline {
                 break
-            } catch ABSError.server(let status) where [400, 403, 404, 500].contains(status) {
+            } catch ABSError.server(let status) where Self.refusing.contains(status) {
                 change(record.id) {
                     $0.refusals = ($0.refusals ?? 0) + 1
                     $0.refusedAt = Self.milliseconds(now())
@@ -572,6 +657,9 @@ public actor OfflinePlayback {
         return sent
     }
 
+    /// The answers that are a no to what was sent, and not a server in trouble.
+    private static let refusing: Set<Int> = [400, 403, 404, 500]
+
     private func sendBeforeOpening(_ bookID: String) async throws {
         await closed()
         try await alone(bookID) { try await self.sendHeld(of: bookID) }
@@ -580,10 +668,14 @@ public actor OfflinePlayback {
     /// Sends what is held for one book. Throws when the server didn't answer; what it refuses stays
     /// and stands in nobody's way.
     private func sendHeld(of bookID: String, except id: String? = nil) async throws {
-        for record in listening.records().reversed() where record.bookID == bookID && record.id != id {
+        // A play that is closing may have been called finished meanwhile, and that comes after it.
+        let began = id.flatMap { plays[$0]?.record.session.startedAt } ?? .infinity
+        for record in listening.records().reversed()
+        where record.bookID == bookID && record.id != id && (record.mark == nil || record.session.startedAt < began) {
             do {
                 try await sendLocal(record.id)
             } catch ABSError.server {
+                untried.remove(record.id)
                 return
             }
         }
@@ -599,7 +691,7 @@ public actor OfflinePlayback {
         guard let held = plays[id]?.record ?? listening.record(id), held.hasNews else { return false }
         if let mark = held.mark {
             try await sendMark(mark, held)
-            if mark { return true }
+            if mark || listening.record(id) == nil { return true }
         }
         // A play going on here has the server's stamp already, from the last time.
         let known = plays[id].flatMap {
@@ -620,7 +712,15 @@ public actor OfflinePlayback {
         }
         guard isOwners else { throw ABSError.signedOut }
         noteSent(record, stamp: sending.updatedAt)
-        try await local.sendLocal(sending)
+        // A no says nothing about an earlier try that got no answer.
+        let wasUnanswered = plays[id]?.isLocalUnanswered ?? false
+        plays[id]?.isLocalUnanswered = true
+        do {
+            try await local.sendLocal(sending)
+        } catch ABSError.server(let status) where Self.refusing.contains(status) {
+            plays[id]?.isLocalUnanswered = wasUnanswered
+            throw ABSError.server(status)
+        }
         if known != nil {
             taken(record, locally: true, stamp: sending.updatedAt)
             return true
@@ -644,6 +744,9 @@ public actor OfflinePlayback {
     /// the record.
     private func taken(_ sent: ListeningRecord, locally: Bool, stamp: Double? = nil, isOurs: Bool = true) {
         let time = sent.session.currentTime
+        plays[sent.id]?.isLocalUnanswered = false
+        if plays[sent.id] != nil { untried.insert(sent.id) }
+        listening.noteSynced(now())
         change(sent.id) {
             $0.refusals = nil
             $0.unsent = max(0, $0.unsent - sent.unsent)
@@ -655,13 +758,64 @@ public actor OfflinePlayback {
             }
             $0.noteAnswered(time)
         }
-        if isOurs { listening.noteTaken(time, isFinished: sent.reachedEnd, of: sent.bookID) }
+        guard isOurs else { return }
+        listening.noteTaken(time, isFinished: sent.reachedEnd, of: sent.bookID)
+        // To what was heard here after it, this place is not another device's.
+        for later in plays.values.map(\.record) + listening.records() where later.bookID == sent.bookID && later.session.updatedAt > sent.session.updatedAt {
+            change(later.id) { $0.base = KnownPlace(time: time, updatedAt: stamp ?? 0, isFinished: sent.reachedEnd) }
+        }
     }
 
     /// The server never calls a book finished by itself when it had no place for it.
     private func finish(_ sent: ListeningRecord, _ progress: MediaProgress?) async throws {
         guard let progress, !progress.isFinished, sent.session.duration - progress.currentTime <= KnownPlace.nearEnd else { return }
-        try await local.markFinished(sent.bookID)
+        try await local.markFinished(sent.bookID, at: nil)
+    }
+
+    // MARK: What the server is missing, told
+
+    /// What is not on the server yet, and whether it is being sent. The book playing goes out every 15
+    /// seconds and is left out until that fails, or the sign on Home would come and go.
+    func report() -> SyncReport {
+        let records = listening.records()
+        let refused = Set(records.filter(\.isRefused).map(\.bookID))
+        func books(_ isIn: (ListeningRecord) -> Bool) -> [UnsentBook] {
+            var books: [UnsentBook] = []
+            for record in records where isIn(record) {
+                if let i = books.firstIndex(where: { $0.id == record.bookID }) {
+                    books[i].seconds += record.unsent
+                } else {
+                    books.append(UnsentBook(id: record.bookID, title: record.session.displayTitle, seconds: record.unsent))
+                }
+            }
+            return books
+        }
+        let isSending = records.contains {
+            closings[$0.id] != nil
+                || (rounds > 0 && !refused.contains($0.bookID) && (plays[$0.id] == nil || !untried.contains($0.id)))
+        }
+        return SyncReport(waiting: books { !refused.contains($0.bookID) && !untried.contains($0.id) },
+                          refused: books { refused.contains($0.bookID) }, isSending: isSending, isAway: isAway,
+                          lastSynced: listening.lastSynced)
+    }
+
+    /// The server just told every place: with nothing waiting here, both have the same.
+    public func heardFromServer() {
+        guard listening.records().isEmpty else { return }
+        listening.noteSynced(now())
+        changed.yield()
+    }
+
+    /// A call for this book failed, or was the last one: what is left of it waits from here on.
+    private func nothingGotThrough(for bookID: String) {
+        for record in listening.records() where record.bookID == bookID { untried.remove(record.id) }
+        changed.yield()
+    }
+
+    /// The play is over: what the server has not got of it waits.
+    private func nowWaits(_ id: String) {
+        untried.remove(id)
+        changed.yield()
     }
 
     // MARK: Helpers
@@ -686,12 +840,31 @@ public actor OfflinePlayback {
         try? listening.save(record)
     }
 
+    /// No answer, or one from what stands before the server.
+    private static func isAway(after error: any Error) -> Bool {
+        switch error {
+        case ABSError.offline, ABSError.server(502...504): true
+        default: false
+        }
+    }
+
     /// One call at a time for each book, so no second is sent twice and no place overtakes another.
     /// A call that has started
     /// runs on even if whoever asked stops waiting.
     private func alone<T: Sendable>(_ bookID: String, _ work: @escaping @Sendable () async throws -> T) async throws -> T {
         while let other = running[bookID] { await other.value }
-        let task = Task { try await work() }
+        let task = Task {
+            do {
+                let answer = try await work()
+                self.isAway = false
+                self.changed.yield()
+                return answer
+            } catch {
+                self.isAway = Self.isAway(after: error)
+                self.nothingGotThrough(for: bookID)
+                throw error
+            }
+        }
         running[bookID] = Task {
             _ = await task.result
             self.running[bookID] = nil

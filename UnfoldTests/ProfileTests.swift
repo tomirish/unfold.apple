@@ -171,15 +171,17 @@ struct ProfileTests {
         let shown = try await show(await start(playback: settings), page: .playback)
         defer { shown.window.isHidden = true }
         try await expect(shown.window, says: ["Skip Back", "45 Seconds", "Skip Forward", "60 Seconds", "Speed for New Books", "1.5", "Rewind When You Come Back",
-                                              "5 to 30 seconds", "after a longer break", "Continue the Series", "Lock the Progress Bar", "skip buttons still work"])
+                                              "5 to 30 seconds", "after a longer break", "Continue the Series", "Lock the Progress Bar", "skip buttons still work",
+                                              "Words Under the Player's Buttons"])
         let toggles = switches(on: shown)
-        // The one between is of Up Next.
-        try #require(toggles.count == 3)
-        #expect(toggles[0].isOn && !toggles[2].isOn)
-        for toggle in [toggles[0], toggles[2]] { try await flip(toggle) }
-        #expect(!settings.rewinds && settings.isBarLocked)
+        // The second is of Up Next.
+        try #require(toggles.count == 4)
+        let own = [toggles[0], toggles[2], toggles[3]]
+        #expect(own.map(\.isOn) == [true, false, true])
+        for toggle in own { try await flip(toggle) }
+        #expect(!settings.rewinds && settings.isBarLocked && !settings.hasButtonWords)
         let next = PlaybackSettings(defaults: defaults)
-        #expect(!next.rewinds && next.isBarLocked && next.skipBack == 45)
+        #expect(!next.rewinds && next.isBarLocked && !next.hasButtonWords && next.skipBack == 45)
     }
 
     @Test func everySettingOfSleepIsThereAndWorks() async throws {
@@ -190,7 +192,7 @@ struct ProfileTests {
         let shown = try await show(await start(), page: .sleep)
         defer { shown.window.isHidden = true }
         try await expect(shown.window, says: ["Start by Itself", "Always", "Shake for 5 More Minutes", "last two minutes", "Go Back After Sleep", "2 Minutes",
-                                              "the longer of the two"])
+                                              "goes back further", "only has Bluetooth"])
         try await flip(try #require(switches(on: shown).last))
         #expect(!settings.isShakeOn && !settings.isNightOn)
     }
@@ -204,7 +206,7 @@ struct ProfileTests {
         // Each in one place: what plays next, and what is kept on this device.
         let ofUpNext = ["Continue the Series", "end of a chapter"]
         let ofDownloads = ["Download Ahead", "Next 3", "5 GB", "Use Mobile Data", "Remove When Finished", "finished on this device"]
-        for (page, here, elsewhere, all, mine) in [(ProfilePage.playback, ofUpNext, ofDownloads, 3, 1...1), (.downloads, ofDownloads, ofUpNext, 2, 0...1)] {
+        for (page, here, elsewhere, all, mine) in [(ProfilePage.playback, ofUpNext, ofDownloads, 4, 1...1), (.downloads, ofDownloads, ofUpNext, 2, 0...1)] {
             let shown = try await show(app, page: page)
             defer { shown.window.isHidden = true }
             try await expect(shown.window, says: here, not: elsewhere, "\(page)")
@@ -215,10 +217,43 @@ struct ProfileTests {
         #expect(!upNext.continuesSeries && ahead.usesMobileData && !ahead.removesFinished)
     }
 
+    /// The value began a little to the right of the words above it.
+    @Test(arguments: [(ProfilePage.sleep, "Go Back After Sleep", "2 Minutes"), (.downloads, "Download Ahead", "Next 3")])
+    func aValueBelowItsWordsBeginsWhereTheyDo(page: ProfilePage, title: String, value: String) async throws {
+        let app = await start()
+        let sleep = SleepSettings(), ahead = try #require(app.ahead), before = (sleep.rewind, ahead.ahead)
+        defer { (sleep.rewind, ahead.ahead) = before }
+        (sleep.rewind, ahead.ahead) = (120, .three)
+        let shown = try await show(app, page: page)
+        defer { shown.window.isHidden = true }
+        try await expect(shown.window, says: [title, value])
+        let lines = try Screen.lines(of: shown.window)
+        let words = try #require(lines.first { $0.text.hasPrefix(title) }), below = try #require(lines.first { $0.text.hasPrefix(value) })
+        #expect(abs(words.place.minX - below.place.minX) < 5, "\(words.place), \(below.place)")
+    }
+
+    @Test func signingOutAsksFirst() async throws {
+        let app = await start()
+        let shown = try await show(app, page: .account)
+        defer { shown.window.isHidden = true }
+        try await expect(shown.window, says: ["Sign Out"])
+        let list = try #require(subviews(UICollectionView.self, in: shown.window).last { $0.numberOfItems(inSection: 0) == 3 })
+        list.delegate?.collectionView?(list, performPrimaryActionForItemAt: IndexPath(item: 2, section: 0))
+        func question() -> UIAlertController? {
+            var top = shown.window.rootViewController
+            while let next = top?.presentedViewController { top = next }
+            return top as? UIAlertController
+        }
+        #expect(try await becomes { question() != nil })
+        #expect(app.client != nil && !app.isSigningOut)
+        let words = question()?.message ?? ""
+        #expect(words.contains("downloads stay on this device until someone else signs in") && words.contains("sent when you sign in again"), "\(words)")
+    }
+
     @Test func theOtherPagesHaveWhatSettingsHad() async throws {
         let app = await start(isAdmin: true)
         let expected: [(ProfilePage, [String])] = [
-            (.downloads, ["No Downloads", "Settings", "Books on This Device", "Room Left"]),
+            (.downloads, ["No Downloads", "Settings", "Books on This Device", "Space Used", "Space Left"]),
             (.recent, ["Book b1", "42 min"]),
             (.account, ["Name", "demo", "Server", "books.example.com", "Sign Out", "Unfold", "Audiobookshelf", "2.39.0", "independent app"]),
             (.users, ["Users"]),
@@ -259,7 +294,7 @@ struct ProfileTests {
     @Test func heldWideTheRowsAndThePageAreSideBySide() async throws {
         let app = await start()
         var shown = try await show(app, isWide: true)
-        try await expect(shown.window, says: ["Room Left"])
+        try await expect(shown.window, says: ["Space Used", "Space Left"])
         shown.window.isHidden = true
         shown = try await show(app, page: .playback, isWide: true)
         defer { shown.window.isHidden = true }
@@ -284,12 +319,12 @@ struct ProfileTests {
         let place = rows.contentOffset
         #expect(place.y > 100)
         shown.navigation.areProfileRowsHidden = true
-        try await expect(shown.window, says: ["Skip Back"], not: ["Appearance"])
+        try await expect(shown.window, says: ["Skip Back"], not: ["Recent Listening"])
         #expect(bars().map(\.buttonNames) == [[], ["Show List"]])
         let page = try #require(bars().last)
         #expect(page.convert(CGPoint.zero, to: nil).x == 0 && page.bounds.width == 900)
         shown.navigation.areProfileRowsHidden = false
-        try await expect(shown.window, says: ["Appearance", "Skip Back"])
+        try await expect(shown.window, says: ["Recent Listening", "Skip Back"])
         #expect(rows.window != nil && rows.contentOffset == place)
     }
 

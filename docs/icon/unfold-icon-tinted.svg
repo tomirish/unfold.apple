@@ -1,18 +1,18 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
 <defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1a1a1a"/><stop offset="1" stop-color="#050505"/></linearGradient>
 <radialGradient id="gl" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity="0.06"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
-<linearGradient id="pl" gradientUnits="userSpaceOnUse" x1="228" y1="0" x2="516" y2="0"><stop offset="0" stop-color="#5a5a5a"/><stop offset="1" stop-color="#4a4a4a"/></linearGradient>
-<linearGradient id="pr" gradientUnits="userSpaceOnUse" x1="508" y1="0" x2="796" y2="0"><stop offset="0" stop-color="#3e3e3e"/><stop offset="1" stop-color="#4c4c4c"/></linearGradient>
-<linearGradient id="wv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f2f2f2"/><stop offset="1" stop-color="#d0d0d0"/></linearGradient>
+<linearGradient id="pl" gradientUnits="userSpaceOnUse" x1="228" y1="0" x2="516" y2="0"><stop offset="0" stop-color="#fafafa"/><stop offset="1" stop-color="#e4e4e4"/></linearGradient>
+<linearGradient id="pr" gradientUnits="userSpaceOnUse" x1="508" y1="0" x2="796" y2="0"><stop offset="0" stop-color="#c8c8c8"/><stop offset="1" stop-color="#e2e2e2"/></linearGradient>
+<linearGradient id="wv" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5c5c5c"/><stop offset="1" stop-color="#3c3c3c"/></linearGradient>
 <radialGradient id="sh" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity="0.6"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
 </defs>
 <rect width="1024" height="1024" fill="url(#bg)"/>
 <circle cx="512" cy="500" r="430" fill="url(#gl)"/>
-<g transform="translate(512,512) scale(1.1) translate(-512,-512)">
+<g transform="translate(512,512) scale(1.36) translate(-512,-512)">
 <ellipse cx="512" cy="790" rx="330" ry="48" fill="url(#sh)"/>
 <g stroke-linejoin="round" stroke-width="44">
-<polygon points="250,300 494,338 494,690 250,724" fill="#222" stroke="#222" transform="translate(0,20)"/>
-<polygon points="530,338 774,300 774,724 530,690" fill="#222" stroke="#222" transform="translate(0,20)"/>
+<polygon points="250,300 494,338 494,690 250,724" fill="#8f8f8f" stroke="#8f8f8f" transform="translate(0,20)"/>
+<polygon points="530,338 774,300 774,724 530,690" fill="#8f8f8f" stroke="#8f8f8f" transform="translate(0,20)"/>
 <polygon points="250,300 494,338 494,690 250,724" fill="url(#pl)" stroke="url(#pl)"/>
 <polygon points="530,338 774,300 774,724 530,690" fill="url(#pr)" stroke="url(#pr)"/>
 </g>

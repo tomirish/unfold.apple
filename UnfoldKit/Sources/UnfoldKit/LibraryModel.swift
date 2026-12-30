@@ -48,6 +48,9 @@ public final class LibraryModel {
     public private(set) var books: [BookSummary] = []
     public private(set) var continueListening: [BookSummary] = []
     public private(set) var progress: [String: MediaProgress] = [:]
+    /// The finished books. It changes only when one is finished or no longer is, so what hangs on it is not
+    /// drawn again while a book plays.
+    public private(set) var finished: Set<String> = []
     /// Counts each time the places were read again, or a book was begun or finished here. A place that only
     /// moves on is not counted, so what hangs on this is not worked out again while a book plays.
     public private(set) var turns = 0
@@ -72,6 +75,8 @@ public final class LibraryModel {
 
     private let api: any LibraryAPI
     private let defaults: UserDefaults
+    private let keptSpeeds: BookSpeeds
+    private var speeds: [String: Double]
     private var loads = 0
     private var loadedAt: Date?
     /// The books heard on this device that the server's answers don't have yet, the last one last.
@@ -85,6 +90,8 @@ public final class LibraryModel {
     public init(api: any LibraryAPI, defaults: UserDefaults = .standard) {
         self.api = api
         self.defaults = defaults
+        keptSpeeds = BookSpeeds(defaults: defaults)
+        speeds = keptSpeeds.all
         self.filter = ProgressFilter(rawValue: defaults.string(forKey: Self.filterKey) ?? "") ?? .all
         self.sort = BookSort(rawValue: defaults.string(forKey: Self.sortKey) ?? "") ?? .title
     }
@@ -133,8 +140,14 @@ public final class LibraryModel {
     }
 
     public func leftText(for book: BookSummary) -> String {
-        DurationText.left(duration: book.duration, progress: progress[book.id])
+        DurationText.left(duration: book.duration, progress: progress[book.id], speed: speed(of: book.id))
     }
+
+    /// The speed a book is heard at on this device.
+    public func speed(of id: String) -> Double { speeds[id] ?? 1 }
+
+    /// The player set a speed.
+    func readSpeeds() { speeds = keptSpeeds.all }
 
     public func load() async {
         await counted {
@@ -247,6 +260,8 @@ public final class LibraryModel {
         // The server knows, and brings a book back when another device plays it.
         hidden = hidden.filter { places[$0]?.hideFromContinueListening != true }
         progress = places
+        let finished = Set(places.filter(\.value.isFinished).keys)
+        if finished != self.finished { self.finished = finished }
         turns += 1
         onProgress?(places)
         for id in heard {
@@ -278,14 +293,20 @@ public final class LibraryModel {
         put(place, of: id)
         guard place.isFinished || continueListening.first?.id != id,
               let book = books.first(where: { $0.id == id }) else { return }
+        let wasThere = continueListening.contains { $0.id == id }
         continueListening.removeAll { $0.id == id }
-        if !place.isFinished { continueListening.insert(book, at: 0) }
+        // A book that is at its beginning and was not in the list is one never begun.
+        if place.isBegun || (wasThere && !place.isFinished) { continueListening.insert(book, at: 0) }
     }
 
     private func put(_ place: MediaProgress, of id: String) {
         let before = progress[id]
         progress[id] = place
-        if before?.isFinished ?? false != place.isFinished || before?.isBegun ?? false != place.isBegun { turns += 1 }
+        if place.isFinished != finished.contains(id) {
+            if place.isFinished { finished.insert(id) } else { finished.remove(id) }
+        }
+        if before?.isFinished ?? false != place.isFinished || before?.isBegun ?? false != place.isBegun
+            || before?.isPutAway ?? false != place.isPutAway { turns += 1 }
     }
 }
 

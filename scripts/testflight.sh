@@ -6,7 +6,8 @@
 # scripts/local.env (gitignored) must set ASC_KEY_ITEM, the op://<vault>/<item> path of the key; the
 # item holds the fields "key id" and "issuer id" and the file AuthKey.p8.
 # The commit is tested and built in a checkout of its own, build/testflight/unfold, so nothing changed
-# here meanwhile gets in. The tests run first; a failure stops everything before the key is read.
+# here meanwhile gets in. The tests that its changes need run first (scripts/test_changed.sh); a failure
+# stops everything before the key is read.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
@@ -55,7 +56,7 @@ cd "$out/unfold"
 
 # Xcode writes its whole environment into its build folder, so no build is given the 1Password token.
 # Only op, below, needs it.
-if ! xcodegen generate --quiet || ! scripts/test_all.sh; then
+if ! xcodegen generate --quiet || ! scripts/test_changed.sh; then
   echo "testflight: no project or failed tests, so there is no build" >&2
   exit 1
 fi

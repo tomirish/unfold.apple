@@ -18,6 +18,8 @@ struct ListeningRecord: Codable, Sendable, Equatable, Identifiable {
     var unchecked: Double?
     /// The listener called the book finished, or not finished after all, and the server is still to be told.
     var mark: Bool?
+    /// When a book marked as finished again was finished before, in milliseconds since 1970.
+    var finishedAt: Double?
 
     /// This much heard is somebody listening here: it then counts as newer than what another
     /// device did meanwhile. Less, and the server's place wins.
@@ -54,8 +56,10 @@ struct ListeningRecord: Codable, Sendable, Equatable, Identifiable {
         guard let base else { return !server.isFinished }
         // A finished book being played again, when its place could not be read as it opened.
         if server.isFinished, base.updatedAt == 0, base.time == 0 { return false }
-        // The very number this device sent last may be another one's by now: the time tells.
-        if let sent = base.sent, abs(server.currentTime - sent.place) <= 0.01, !sent.isWhat(server) { return true }
+        // The very number this device sent last may be another one's by now: the time tells. Unless the book was
+        // taken off Continue Listening since: that gives the row a new time, and no other place.
+        let isOnlyHidden = server.hideFromContinueListening == true && !server.isFinished
+        if let sent = base.sent, abs(server.currentTime - sent.place) <= 0.01, !sent.isWhat(server), !isOnlyHidden { return true }
         // The server gives back the very place it was sent, so any other place is another device's.
         return server.lastUpdate != base.updatedAt && abs(server.currentTime - base.time) > 0.01
     }
@@ -83,6 +87,10 @@ struct KnownPlace: Codable, Sendable, Equatable {
     var isFinished: Bool
     /// Set for a place this device sent, and the server took.
     var sent: SentPlace?
+    /// The server has the book off Continue Listening.
+    var isHidden: Bool?
+    /// When the book was finished, if the server told.
+    var finishedAt: Double?
 
     /// Where to start: here, or at the beginning when the book was finished or all but finished.
     func start(in duration: Double) -> Double { isAtEnd(of: duration) ? 0 : time }
@@ -198,7 +206,15 @@ struct ListeningStore: Sendable {
     func note(_ new: [String: KnownPlace]) {
         Self.lock.withLock {
             var all = places()
-            for (bookID, place) in new where place.updatedAt > all[bookID]?.updatedAt ?? -1 { all[bookID] = place }
+            for (bookID, place) in new {
+                let here = all[bookID]
+                if place.updatedAt > here?.updatedAt ?? -1 {
+                    all[bookID] = place
+                } else if place.updatedAt == here?.updatedAt, here?.isFinished == true, here?.finishedAt == nil {
+                    // Written down before the date was kept.
+                    all[bookID]?.finishedAt = place.finishedAt
+                }
+            }
             try? write(all, to: placesURL)
         }
     }
@@ -234,6 +250,11 @@ struct ListeningStore: Sendable {
     func onServersClock(_ time: Double) -> Double { time + clockAhead }
     private var clockURL: URL { folder.appending(path: "clock.json", directoryHint: .notDirectory) }
 
+    /// When the server last took something, or had nothing to take.
+    var lastSynced: Date? { read(Date.self, at: syncedURL) }
+    func noteSynced(_ date: Date) { try? write(date, to: syncedURL) }
+    private var syncedURL: URL { folder.appending(path: "synced.json", directoryHint: .notDirectory) }
+
     private var placesURL: URL { folder.appending(path: "places.json", directoryHint: .notDirectory) }
 
     private func url(of id: String) -> URL {
@@ -255,7 +276,8 @@ struct ListeningStore: Sendable {
 
 extension KnownPlace {
     init(_ progress: MediaProgress) {
-        self.init(time: progress.currentTime, updatedAt: progress.lastUpdate ?? 0, isFinished: progress.isFinished)
+        self.init(time: progress.currentTime, updatedAt: progress.lastUpdate ?? 0, isFinished: progress.isFinished,
+                  isHidden: progress.hideFromContinueListening, finishedAt: progress.finishedAt)
     }
 }
 
@@ -269,7 +291,8 @@ extension DownloadStore {
     /// The last place known here for a book: what it starts at with no connection.
     public func place(of bookID: String) -> MediaProgress? {
         listening.lastPlace(of: bookID).map {
-            MediaProgress(libraryItemId: bookID, currentTime: $0.time, duration: nil, isFinished: $0.isFinished, lastUpdate: $0.updatedAt)
+            MediaProgress(libraryItemId: bookID, currentTime: $0.time, duration: nil, isFinished: $0.isFinished, lastUpdate: $0.updatedAt,
+                          finishedAt: $0.finishedAt)
         }
     }
 
@@ -292,6 +315,7 @@ extension DownloadStore {
 
 extension MediaProgress {
     init(_ place: KnownPlace) {
-        self.init(libraryItemId: nil, currentTime: place.time, duration: nil, isFinished: place.isFinished, lastUpdate: place.updatedAt)
+        self.init(libraryItemId: nil, currentTime: place.time, duration: nil, isFinished: place.isFinished, lastUpdate: place.updatedAt,
+                  isHidden: place.isHidden)
     }
 }

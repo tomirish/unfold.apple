@@ -172,13 +172,16 @@ final class FakeShelves: UpNextAPI, LibraryAPI, @unchecked Sendable {
             }
         }
     }
-    func itemsInProgress() async throws -> [BookSummary] { [] }
+    func itemsInProgress() async throws -> [BookSummary] {
+        try await allBooks(in: "a", pageSize: 200).filter { server.row($0.id).map { !$0.isFinished && $0.time > 0 } ?? false }
+    }
     func progress() async throws -> [String: MediaProgress] {
         lock.withLock {
             var all: [String: MediaProgress] = [:]
             for id in catalogue.map(\.book.id) {
                 if let row = server.row(id) {
-                    all[id] = MediaProgress(libraryItemId: id, currentTime: row.time, duration: nil, isFinished: row.isFinished, lastUpdate: row.updatedAt)
+                    all[id] = MediaProgress(libraryItemId: id, currentTime: row.time, duration: nil, isFinished: row.isFinished, lastUpdate: row.updatedAt,
+                                            finishedAt: row.finishedAt)
                 }
             }
             return all
@@ -191,7 +194,7 @@ final class FakeShelves: UpNextAPI, LibraryAPI, @unchecked Sendable {
 final class ListeningPhone {
     let phone: Phone
     let shelves: FakeShelves
-    private let defaults = UserDefaults(suiteName: "unfold-upnext-\(UUID().uuidString)")!
+    private let defaults = MemoryDefaults()
     private(set) var library: LibraryModel
     private(set) var upNext: UpNextModel
     var player: Player { phone.player }
@@ -381,6 +384,16 @@ struct UpNextTests {
         #expect(here.list == ["s3", "s4"])
     }
 
+    /// The last book of another series was heard elsewhere, and is called finished here with nothing playing.
+    @Test func aBookOnlyMarkedAsFinishedWasNotHeard() async throws {
+        shelves.addBook("w1", series: [("wood", "1")])
+        server.set(40, in: "s2")
+        clock.advance(60)
+        try await FakeConnection(server: server, user: "u1").markFinished("w1", at: nil)
+        await here.load()
+        #expect(here.list == ["s3", "s4"])
+    }
+
     /// A pick between two books of a series, or one chosen outright, leads back to it.
     @Test func aBookOutsideAnySeriesLeadsBackToTheSeries() async {
         server.set(40, in: "s2")
@@ -491,6 +504,23 @@ struct UpNextTests {
         #expect(here.playing == "s3" && here.player.speed == 1)
     }
 
+    @Test func theNextOfASeriesTakesVoiceBoost() async {
+        await here.load()
+        await here.play("s1")
+        here.player.setVoiceBoost(true)
+        await here.upNext.add(["p1"])
+        await here.hearTheEnd()
+        #expect(here.playing == "p1" && !here.player.hasVoiceBoost)
+        await here.hearTheEnd()
+        #expect(here.playing == "s2" && here.player.hasVoiceBoost && here.phone.engine.isBoosted)
+        // Off is a choice of its own, which stays.
+        here.player.setVoiceBoost(false)
+        await here.play("s1")
+        #expect(here.player.hasVoiceBoost)
+        await here.play("s2")
+        #expect(!here.player.hasVoiceBoost)
+    }
+
     // MARK: From a playlist
 
     @Test func aPlaylistPlaysOnFromTheBookTapped() async throws {
@@ -594,7 +624,9 @@ struct UpNextTests {
         #expect(here.playing == nil && !here.player.isPlaying && !here.player.isMovingOn)
     }
 
-    @Test func aBookTappedAsOneEndsIsTheOneThatPlays() async {
+    /// The next book may have been asked for before the tap. It must not play. Should its question reach the
+    /// server last, that ends the session of the book tapped, and still nothing heard is lost.
+    @Test(arguments: [false, true]) func aBookTappedAsOneEndsIsTheOneThatPlays(losesItsSession: Bool) async {
         await here.load()
         await here.play("s1")
         here.player.seek(to: 99)
@@ -602,9 +634,13 @@ struct UpNextTests {
         while !here.player.isMovingOn { await Task.yield() }
         await here.player.play("p1")
         await ending.value
-        // On a busy Mac the next book may have been asked for before the tap. It must not play.
-        #expect(here.playing == "p1" && here.player.isPlaying && server.playsOpened.last == "p1", "\(server.playsOpened)")
+        #expect(here.playing == "p1" && here.player.isPlaying)
         #expect(server.row("s1")?.isFinished == true)
+        if losesItsSession { server.restart() }
+        await here.phone.hear(30)
+        await here.player.pause()
+        #expect(here.playing == "p1" && server.time(in: "p1") == 30 && server.listened == 30, "\(server.playsOpened)")
+        #expect(server.row("s2") == nil)
     }
 
     @Test func aBookFinishedOnAnotherDeviceIsPassedOver() async {

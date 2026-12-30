@@ -14,6 +14,7 @@ CarPlay Audio on.
 ## Commands
 
 - `swift test --package-path UnfoldKit`: the package tests (Swift Testing). Fast, no simulator.
+  A test keeps settings in `MemoryDefaults()`: a suite of `UserDefaults` leaves a file on the Mac each time.
 - `scripts/test_app.sh`: `xcodegen generate`, then the app tests on a simulator. `SIMULATOR` (a
   name or UDID) picks one; `scripts/local.env` (gitignored) may set it on the Mac. Every debug build
   in a simulator plays muted (`AVQueueAudioEngine`); `-sound YES` at launch lets it be heard. The rough run
@@ -26,8 +27,13 @@ CarPlay Audio on.
 - `scripts/rough_run.sh`: hours of rough use before a build goes out, and what counts as a fault
   (`docs/rough-run.md`). `package` needs no simulator; `simulator` uses the real app for minutes: run it
   after any change to the player's controls or its menu, whose slow presses only it tests.
-- `scripts/test_all.sh`: the package's and the app's tests on a clean commit. It notes the files that passed, and the
-  upload does not test the same files again.
+- `scripts/test_all.sh`: the package's and the app's tests on a clean commit (`scripts/run_tests.sh`), the
+  app's on `SIMULATORS` simulators at once: `SIMULATOR` and "<its name> 2" and so on, which `scripts/test_app_split.py`
+  makes when they are not there and shuts down when it started them. It notes what passed.
+- `scripts/test_changed.sh`: what an upload runs: the tests that the changes since the last commit that passed need
+  (`~/.local/share/unfold/tested-commit`). `scripts/tests_for.txt` says which test files a source file needs. A new
+  file gets a row there (`BuildScriptTests`), and `all` when many pages share it. `scripts/pick_tests.py pick BASE`
+  only shows what would run. `scripts/test_all.sh` runs every test.
 - `scripts/testflight.sh`: the TestFlight upload, from main's newest commit only. Needs
   `ASC_KEY_ITEM` in `scripts/local.env`.
 - `scripts/check_profiles.sh`: whether the App Store profiles for the app and its widgets are on this
@@ -53,6 +59,9 @@ CarPlay Audio on.
 - Exact times (`AVURLAssetPreferPreciseDurationAndTimingKey`) are for files on the device only: on
   a stream they fetch the whole file before the first sound (72 MB of 72 MB, measured 2026-12-22).
   Nor for an MP3 smaller than its first frame says: the player goes on in silence to that length.
+- Voice Boost's tap names its track. A tap on the mix of all tracks (no track named) comes after the
+  volume: it would work against the sleep timer's fade (measured 2026-12-25). `VoiceBoost.process` and the
+  tap's callbacks run on the audio thread: no allocation, lock or object there.
 - Redirects are followed only for a GET on the same scheme, host and port (`URLSessionTransport`).
 - App Store Connect refuses an upload that calls a "required reason" API missing from
   `Unfold/PrivacyInfo.xcprivacy` (UserDefaults, `systemUptime` and disk
@@ -78,8 +87,10 @@ CarPlay Audio on.
   `scripts/make_icons.py`; the default's are in `AccentColor` too (tests compare both). In a view use
   `.tint`, or `\.accent` where a `Color` is needed: `Color.accentColor` never follows the pick. With no color
   picked `.tint` is the window's, in the window's mode: a part with a `colorScheme` of its own sets `.tint` itself.
-- The player's slider covers the chapter, and the thin line above it the whole book
-  (`Player.chapterSpan`, `Player.slide`). Far moves go through the chapter list.
+- The player's slider covers the chapter (`Player.chapterSpan`, `Player.slide`); how far the whole book is stands
+  in words beside the chapter, or under the slider in a low window. Far moves go through the chapter list.
+- On a folded Duo only Close goes in the player's bar: the system puts that at the side, and anything else in a
+  row above the cover. The night timer's notice lies over the cover there.
 - iOS leaves the keyboard out of screenshots while a password field has the focus: a Sign In picture
   without a keyboard may still have one up.
 - The system offers to save a password that is still in its field when the form goes away. Forget it
@@ -90,10 +101,10 @@ CarPlay Audio on.
 ## Departures from the repo standard and the iOS style guide
 
 - **GitHub app CI.** The standard says a family app's test gate is `scripts/testflight.sh` on the
-  Mac with no GitHub app CI. Unfold is public, so GitHub's Mac runners cost nothing: `test.yml`
-  runs on every PR and by hand (`gh workflow run test.yml`), not on a push to main: GitHub is short of
-  Macs, and the tests on the Mac decide (2026-12-23). `secrets.yml` runs gitleaks on every push to main and every PR. `scripts/testflight.sh`
-  uploads nothing that has not passed every test (`scripts/test_all.sh`).
+  Mac with no GitHub app CI. `test.yml`
+  runs by hand only (`gh workflow run test.yml`) until Unfold is in the App Store: don't start it while building
+  (Tom, 2026-12-26). `secrets.yml` runs gitleaks on every push to main and every PR. `scripts/testflight.sh`
+  uploads nothing that has not passed the tests its changes need (`scripts/test_changed.sh`).
 - **Minimum iOS 26.0, not 27.1, for now.** GitHub's newest runner image has Xcode 26.6 (2026-12).
   When the runners have Xcode 27, move to iOS 27.1: `project.yml`, `UnfoldKit/Package.swift`
   (macOS 27 too), `test.yml`'s `DEVELOPER_DIR`, and drop this line (decided 2026-12-21).

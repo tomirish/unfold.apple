@@ -88,7 +88,7 @@ final class WidgetBridge {
         if let session = player.session {
             return .book(WidgetBook(id: session.libraryItemId, title: session.displayTitle ?? "", author: session.displayAuthor ?? "",
                                     place: player.elapsed, duration: player.duration, speed: player.speed,
-                                    isPlaying: player.isPlaying, written: now(), failure: reason(for: session.libraryItemId, player.failure),
+                                    isPlaying: player.isPlaying, written: now(), failure: reason(for: session.libraryItemId, player.failure(of: session.libraryItemId)),
                                     next: next(after: session.libraryItemId)))
         }
         if let book = library.continueListening.first {

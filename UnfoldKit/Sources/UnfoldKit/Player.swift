@@ -26,6 +26,8 @@ public protocol AudioEngine: AnyObject {
     func pause()
     func seek(to position: TrackPosition)
     func setRate(_ rate: Double)
+    /// Voice Boost, for what is loaded and what will be. Off, the sound is the file's own.
+    func setVoiceBoost(_ isOn: Bool)
     /// Goes evenly from the volume now to this one (0 to 1), at once when `seconds` is 0. It stays so
     /// whatever is loaded, played or paused.
     func setVolume(_ volume: Double, over seconds: Double)
@@ -57,9 +59,31 @@ public struct BookSpeeds: @unchecked Sendable {
     /// Nil for a book whose speed was never set.
     func remembered(for bookID: String) -> Double? { defaults.dictionary(forKey: key)?[bookID] as? Double }
 
+    /// Every speed that was set, by book.
+    var all: [String: Double] { (defaults.dictionary(forKey: key) ?? [:]).compactMapValues { $0 as? Double } }
+
     public func set(_ speed: Double, for bookID: String) {
         var all = defaults.dictionary(forKey: key) ?? [:]
         all[bookID] = speed
+        defaults.set(all, forKey: key)
+    }
+}
+
+/// Which books play with Voice Boost, kept on this device as the speeds are.
+public struct BookBoosts: @unchecked Sendable {
+    private let defaults: UserDefaults
+    private let key = "bookVoiceBoosts"
+
+    public init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+    }
+
+    /// Nil for a book it was never set for.
+    func remembered(for bookID: String) -> Bool? { defaults.dictionary(forKey: key)?[bookID] as? Bool }
+
+    func set(_ isOn: Bool, for bookID: String) {
+        var all = defaults.dictionary(forKey: key) ?? [:]
+        all[bookID] = isOn
         defaults.set(all, forKey: key)
     }
 }
@@ -80,8 +104,10 @@ public final class Player {
     /// Playing was asked for and there is no sound yet. None of this counts as listening.
     public private(set) var isWaiting = false
     public private(set) var elapsed: Double = 0 { didSet { followSleep() } }
-    public private(set) var failure: String?
+    /// The book that did not play, which need not be the one loaded.
+    public private(set) var failed: PlayFailure?
     public private(set) var speed: Double = 1
+    public private(set) var hasVoiceBoost = false
     public private(set) var sleep = SleepTimer.off {
         didSet {
             if sleep == .off, nightStart != nil { nightStart = nil }
@@ -104,11 +130,13 @@ public final class Player {
     public private(set) var finished: PlaybackSession?
     /// Told each place once it is written down, so the library is up to date with no call to the server.
     @ObservationIgnored public var onPlace: ((MediaProgress) -> Void)?
+    /// Told when the listener set a book's speed.
+    @ObservationIgnored public var onSpeed: (() -> Void)?
     /// Told each time listening got through to the server.
     @ObservationIgnored public var onSent: (() -> Void)?
     /// Told each book once it is loaded.
     @ObservationIgnored public var onOpen: ((String) -> Void)?
-    /// Asked, for a book with no speed of its own, which book of the series was heard before it.
+    /// Asked, for a book with no speed or Voice Boost of its own, which book of the series was heard before it.
     @ObservationIgnored public var bookBefore: ((String) -> String?)?
     /// Asked at the end of a book which one plays next, if any, with the sleep timer as it stands.
     @ObservationIgnored public var nextBook: ((SleepTimer) -> String?)?
@@ -120,6 +148,11 @@ public final class Player {
     @ObservationIgnored public var background: (any BackgroundTime)?
     /// Told each move of the place, and each sleep.
     @ObservationIgnored public var history: PlaybackHistory?
+
+    public var failure: String? { failed?.reason }
+
+    /// Why this book did not play. Nil when another one failed.
+    public func failure(of bookID: String) -> String? { failed?.bookID == bookID ? failed?.reason : nil }
 
     public var duration: Double { timeline.duration }
     public var chapters: [Chapter] { session?.chapters ?? [] }
@@ -140,6 +173,7 @@ public final class Player {
     let device: DeviceInfo
     private let syncEvery: Double
     private let speeds: BookSpeeds
+    private let boosts: BookBoosts
     public let settings: PlaybackSettings
     private let sleepSettings: SleepSettings
     private let sleepWatch: SleepWatch
@@ -158,6 +192,8 @@ public final class Player {
     private var sinceReopened: Double = 0
     /// Counts what the listener asks for, so an answer that comes after a later tap is dropped.
     private var turn = 0
+    /// The same for the book to play next, while another one is still loaded and the server is asked for it.
+    private var wish = 0
     /// How many plays are being opened now.
     private var beingOpened = 0
     /// The turn of the last play opened.
@@ -196,12 +232,14 @@ public final class Player {
     private var endings = 0
     /// The changes of book so far. One whose time ran out has nothing more to say.
     private var changes = 0
+    /// The book that follows the one that ended, while `isMovingOn`.
+    private var following: String?
     /// What the engine was given for each track: the server's streams, or the files on this device.
     private var audio: [URL] = []
 
     /// `uptime` is a clock, in seconds, that stands still while the device is asleep.
     public init(api: OfflinePlayback, engine: any AudioEngine, device: DeviceInfo, syncEvery: Double = 15,
-                speeds: BookSpeeds = BookSpeeds(), settings: PlaybackSettings = PlaybackSettings(),
+                speeds: BookSpeeds = BookSpeeds(), boosts: BookBoosts = BookBoosts(), settings: PlaybackSettings = PlaybackSettings(),
                 sleepSettings: SleepSettings = SleepSettings(), shake: (any ShakeSensor)? = nil,
                 uptime: @escaping @MainActor () -> Double = { ProcessInfo.processInfo.systemUptime },
                 now: @escaping @MainActor () -> Date = { Date() }) {
@@ -210,6 +248,7 @@ public final class Player {
         self.device = device
         self.syncEvery = syncEvery
         self.speeds = speeds
+        self.boosts = boosts
         self.settings = settings
         self.sleepSettings = sleepSettings
         sleepWatch = SleepWatch(engine: engine, shake: shake, settings: sleepSettings)
@@ -222,8 +261,23 @@ public final class Player {
         sleepWatch.onShake = { [weak self] in self?.addSleepTime() }
     }
 
-    /// Plays a book from where its session says, closing any other book first.
-    public func play(_ bookID: String) async { await play(bookID, isPressed: true) }
+    /// Plays a book from where its session says, closing any other book first. The other one stays, and
+    /// plays on, when this one can't be had: opening a play ends the one before on the server, so it is
+    /// only asked for the book until then.
+    public func play(_ bookID: String) async {
+        wish += 1
+        let mine = wish
+        if let session, session.libraryItemId != bookID {
+            failed = nil
+            let refusal = await api.refusal(of: bookID)
+            guard mine == wish else { return }
+            if let refusal {
+                failed = PlayFailure(bookID: bookID, error: refusal)
+                return
+            }
+        }
+        await play(bookID, isPressed: true)
+    }
 
     private func play(_ bookID: String, isPressed: Bool) async {
         if session?.libraryItemId == bookID {
@@ -231,19 +285,22 @@ public final class Player {
             return
         }
         await end()
-        failure = nil
+        failed = nil
         reopened = false
         await open(bookID, isPressed: isPressed)
     }
 
     /// Goes on with the book. After more than `longPause` the server is asked first, in case another
     /// device has moved the book on; with no answer it plays from here.
-    public func resume() async { await goOn(isPressed: true) }
+    public func resume() async {
+        wish += 1
+        await goOn(isPressed: true)
+    }
 
     /// `isPressed` when the listener asked for it, and not the system after a call, nor the book before.
     private func goOn(isPressed: Bool) async {
         guard let current = session, !isPlaying else { return }
-        failure = nil
+        failed = nil
         isPlaying = true
         isWaiting = true
         if isBroken {
@@ -374,7 +431,7 @@ public final class Player {
                 await api.discard(opened)
                 isPlaying = false
                 isWaiting = false
-                failure = "This book has no audio."
+                failed = PlayFailure(bookID: bookID, reason: "This book has no audio.")
                 return
             }
             load(opened, isPressed: isPressed)
@@ -387,7 +444,7 @@ public final class Player {
             isPlaying = false
             isWaiting = false
             if error is CancellationError { return }
-            failure = error as? ABSError == .offline ? "No connection. Downloaded books play without one." : "Couldn't play this book."
+            failed = PlayFailure(bookID: bookID, error: error)
         }
     }
 
@@ -499,10 +556,18 @@ public final class Player {
 
     /// Sets this book's speed and remembers it for next time.
     public func setSpeed(_ value: Double) {
+        defer { onSpeed?() }
         let clamped = min(max(value, 0.5), 3)
         speed = clamped
         engine.setRate(clamped)
         if let id = session?.libraryItemId { speeds.set(clamped, for: id) }
+    }
+
+    /// Turns Voice Boost on or off for this book and remembers it for next time.
+    public func setVoiceBoost(_ isOn: Bool) {
+        hasVoiceBoost = isOn
+        engine.setVoiceBoost(isOn)
+        if let id = session?.libraryItemId { boosts.set(isOn, for: id) }
     }
 
     private func followSleep() { sleepWatch.follow(secondsToSleep, isPlaying: isPlaying) }
@@ -617,7 +682,7 @@ public final class Player {
                 noteStop()
                 isPlaying = false
                 isWaiting = false
-                failure = "The audio file ends early: part of this book is missing. Your place is kept."
+                failed = PlayFailure(bookID: open.libraryItemId, reason: "The audio file ends early: part of this book is missing. Your place is kept.")
                 await save()
             }
         case .failed, .cannotPlay:
@@ -631,7 +696,7 @@ public final class Player {
                 noteStop()
                 isPlaying = false
                 isWaiting = false
-                failure = reason(for: event)
+                failed = PlayFailure(bookID: open.libraryItemId, reason: reason(for: event))
                 return
             }
             reopened = true
@@ -648,6 +713,7 @@ public final class Player {
     /// Ends a book heard out and plays the next, unless the listener did something in between.
     private func moveOn(to next: String) async {
         isMovingOn = true
+        following = next
         changes += 1
         let mine = changes
         let ending = turn + 1
@@ -678,7 +744,7 @@ public final class Player {
         default: nil
         }
         let isUnusual = track?.mimeType.map { !PlayRequest.supportedMimeTypes.contains($0) } ?? false
-        guard isFormat(event) || isUnusual else { return "Couldn't play this book." }
+        guard isFormat(event) || isUnusual else { return PlayFailure.cannotPlay }
         let name = track?.typeName.map { " (\($0))" } ?? ""
         return "This device can't play this book's type of audio file\(name). MP3 and M4B files play."
     }
@@ -731,6 +797,11 @@ public final class Player {
             }
         }
         speed = speeds.speed(for: opened.libraryItemId)
+        if boosts.remembered(for: opened.libraryItemId) == nil,
+           let taken = bookBefore?(opened.libraryItemId).flatMap(boosts.remembered) {
+            boosts.set(taken, for: opened.libraryItemId)
+        }
+        hasVoiceBoost = boosts.remembered(for: opened.libraryItemId) ?? false
         loadAudio()
         onOpen?(opened.libraryItemId)
     }
@@ -738,6 +809,7 @@ public final class Player {
     private func loadAudio() {
         guard let session else { return }
         audio = api.trackURLs(of: session)
+        engine.setVoiceBoost(hasVoiceBoost)
         engine.load(audio, at: timeline.locate(elapsed))
         engine.setRate(speed)
     }
@@ -775,6 +847,7 @@ public final class Player {
     private func halt(silent: Bool = false, asleep: Bool = false) async {
         guard session != nil else { return }
         turn += 1
+        wish += 1
         listen()
         if !silent { engine.pause() }
         isPlaying = false
@@ -802,6 +875,7 @@ public final class Player {
     /// A move that the server was not asked about yet must not pass for one made just now.
     private func end(reachedEnd: Bool = false) async {
         turn += 1
+        if !reachedEnd { wish += 1 }
         guard let open = session else { return }
         if !reachedEnd { listen() }
         engine.pause()
@@ -914,7 +988,7 @@ extension Player {
         changes += 1
         isMovingOn = false
         sleep = .off
-        failure = "The next book took too long to open."
+        failed = following.map { PlayFailure(bookID: $0, reason: "The next book took too long to open.") }
     }
 }
 

@@ -3,6 +3,7 @@
 # DEVICE is iPhone (the default) or iPad. SIMULATOR names one, by name or UDID (default: the newest
 # available DEVICE). On the Mac, scripts/local.env may set it instead; on CI the newest runtime's last
 # matching simulator is used. Arguments go to xcodebuild: -only-testing:UnfoldTests/StatsPageTests.
+# SIMULATORS=2 splits the tests over so many at once (scripts/test_app_split.py); only suites can be named then.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 DEVICE="${DEVICE:-iPhone}"
@@ -21,6 +22,7 @@ for runtime in reversed(runtimes):
         print(phones[-1]["udid"]); break
 ')
 fi
+if [[ -n "${SIMULATORS:-}" ]]; then exec scripts/test_app_split.py "$SIMULATOR" "$SIMULATORS" "$@"; fi
 if [[ "$SIMULATOR" =~ ^[0-9A-F-]{36}$ ]]; then where="id=${SIMULATOR}"; else where="name=${SIMULATOR}"; fi
 echo "Testing on ${DEVICE} simulator ${SIMULATOR}"
 # An app launched while its simulator is still starting fails with "No such process". If this doesn't

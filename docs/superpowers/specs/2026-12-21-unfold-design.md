@@ -35,6 +35,18 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
 - Audio streams from the token-free public session route; no token in any URL or log.
 - Time listened is time played. Progress syncs every 15 s of listening, on pause and on stop; a
   failed sync carries its time into the next.
+- What waits on the device goes out when the network is back, on opening, and every three minutes while Unfold
+  is open and something waits (`SyncModel.tick`). That retry leaves out a book the server said no to: three
+  times no puts a book off for a day, and it must not use them up by itself.
+- A record without an answer from `/api/session/local` goes there again until one comes: the server knows it by
+  its id and counts it once. On the open session it would count twice.
+- The sync sign (`SyncModel`, `SyncSign`) knows five states: sending, waiting, no server, refused, all there, in this order. The
+  book playing counts as waiting only once a send of it failed, and Sending shows only after a second, so the
+  sign doesn't flicker. The retry shows nothing. The last sync is when the server last took something, or
+  told every place with nothing waiting here (`synced.json`). Home shows nothing when all is
+  there, else Syncing…, Offline or Waiting in gray (with no signal nothing is wrong) or Not Synced in red; a
+  green check is in Profile only, as a check on a cover means finished. `SteadySign` keeps it from flickering:
+  Syncing… after 1.5 seconds and for one at least, Offline after three.
 - The place heard last wins, by the server's stamp, as Audiobookshelf itself decides it. A place on the
   server counts as this device's own only when it was taken as this device sent it: the same number at
   another time is somebody else's.
@@ -112,6 +124,10 @@ Play they are looked at in this order, and the first that moves the place rules 
 - **Heard again:** a book that was finished when it was opened means the series is heard again, and
   its finished books count too, until a book not yet finished is opened. Only the device knows this.
 - **Speed:** a book with no speed of its own takes that of the book before it in the series.
+- **Voice Boost:** one switch in the speed menu, kept and handed on as the speed is; no equalizer and no
+  levels. `VoiceBoost` (UnfoldKit) cuts rumble, adds a little presence, lifts quiet speech by about 8 dB and
+  loud speech by 1 to 2, and holds every sample under -1 dB. It works in an audio tap on the track
+  (`VoiceBoostTap`), before speed and volume, so the sleep timer's fade is as it was. Off, there is no tap.
 - **Picks:** a pick leaves the list when it begins to play. A finished book can be picked and plays
   from its start.
 - **Continue the series:** one switch, on at first. Off, only the picks play on.
@@ -152,13 +168,14 @@ Play they are looked at in this order, and the first that moves the place rules 
   a book is begun or finished (`LibraryModel.turns`), and when Up Next changes. Never as a place moves on.
 - **Up Next** is what plays by itself after this book. **Continue Series** has the next book of each other series
   a book was finished of, the last heard first. A series with a book in progress stays out, and so does any
-  book in Up Next while that row is on.
+  book in Up Next while that row is on. A book heard for less than a minute and taken off Continue Listening
+  counts as not begun here.
 - **Discover** has books that were not started, of a series the first one only, and none of a series that was
   begun. Their order comes from the day and the book's id, so it holds for a day.
 - **The rows and their order** (`HomeLayout`) are the device's. A row with nothing in it stays away.
 - **A collection or playlist** is kept with the downloads. The server answers with every detail of its books, so
   only one that is on is asked for, at most once an hour, whether or not it got through. One the server no
-  longer has leaves Home and says so in Customize Home. This Week uses the record Stats keeps for ten minutes.
+  longer has leaves Home and says so in Customize Home.
 - **Two rows side by side** from 800 points on, not at the largest text sizes. The left one ends at the open
   Duo's fold (`BookPlace`), so no cover lies on it.
 

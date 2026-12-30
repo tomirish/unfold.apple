@@ -12,15 +12,25 @@ extension EnvironmentValues {
 struct MoreMenu: View {
     let player: Player
     let client: ABSClient
+    let bookmarks: BookmarksModel?
     @Binding var panel: PlayerPanel?
+    /// In the player's bar, where the button is round already.
+    var isInBar = false
     @Environment(AppModel.self) private var app
     @Environment(\.closePlayer) private var closePlayer
     @Environment(\.openSeries) private var openSeries
     @State private var asksToFinish = false
     @State private var problem: String?
+    @State private var bookmarkProblem: String?
+    /// The button says so for a moment after a bookmark was added.
+    @State private var isBookmarked = false
 
     var body: some View {
-        Menu("More", systemImage: "ellipsis.circle") {
+        Menu("More", systemImage: (isBookmarked ? "checkmark" : "ellipsis") + (isInBar ? "" : ".circle")) {
+            Button("Add Bookmark", systemImage: "bookmark.fill") { Task { await addBookmark() } }
+                .disabled(bookmarks == nil)
+            Button(PlayerPanel.bookmarks.title, systemImage: PlayerPanel.bookmarks.symbol) { toggle(.bookmarks) }
+            Divider()
             Button(PlayerPanel.history.title, systemImage: PlayerPanel.history.symbol) { toggle(.history) }
             series
             Button("Book Details", systemImage: PlayerPanel.details.symbol) { toggle(.details) }
@@ -31,24 +41,36 @@ struct MoreMenu: View {
                 Button("Remove from Continue Listening", systemImage: "minus.circle") { Task { await remove(id) } }
             }
         }
-        .confirmationDialog("Mark as finished?", isPresented: $asksToFinish, titleVisibility: .visible) {
-            Button("Mark as Finished") {
-                Task {
-                    await app.finish?.markFinished()
-                    closePlayer()
-                }
-            }
-        } message: {
-            Text("The book stops. You can undo it for a few seconds.")
+        .finishQuestion(isPresented: $asksToFinish) {
+            await app.finish?.markFinished()
+            closePlayer()
         }
         .alert("Couldn't Do That", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK") {}
         } message: {
             Text(problem ?? "")
         }
+        .alert("Couldn't Add the Bookmark", isPresented: Binding(get: { bookmarkProblem != nil }, set: { if !$0 { bookmarkProblem = nil } })) {
+            Button("OK") {}
+        } message: {
+            Text(bookmarkProblem ?? "")
+        }
     }
 
     private func toggle(_ kind: PlayerPanel) { panel = panel == kind ? nil : kind }
+
+    private func addBookmark() async {
+        guard let bookmarks else { return }
+        let title = BookmarksModel.defaultTitle(at: player.elapsed, chapters: player.chapters)
+        guard await bookmarks.add(at: player.elapsed, title: title) else {
+            bookmarkProblem = bookmarks.error?.message
+            return
+        }
+        AccessibilityNotification.Announcement("Bookmark added").post()
+        isBookmarked = true
+        try? await Task.sleep(for: .seconds(2))
+        isBookmarked = false
+    }
 
     @ViewBuilder private var series: some View {
         let places = player.session.flatMap { app.browse?.series(of: $0.libraryItemId) } ?? []
@@ -88,50 +110,5 @@ struct MoreMenu: View {
         if let error = await app.library?.removeFromContinueListening(id, player: player, client: client) {
             app.problem = "Couldn't remove it from Continue Listening. " + error.message
         }
-    }
-}
-
-/// What came of something done from the player's menu, over the tabs for a few seconds: a book marked
-/// as finished, with Undo, or why a book is still in Continue Listening.
-struct PlayerNotice: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        if let marked = app.finish?.marked {
-            box {
-                Text("“\(marked.title)” is marked as finished").lineLimit(2)
-                Spacer()
-                Button("Undo") { Task { await app.finish?.undo() } }.bold()
-            }
-            .task(id: marked) { await afterAWhile { app.finish?.forget() } }
-        } else if let problem = app.problem ?? app.upNext?.problem {
-            box {
-                Text(problem)
-                Spacer()
-                Button("OK", action: forget).bold()
-            }
-            .task(id: problem) { await afterAWhile(forget) }
-        }
-    }
-
-    private func forget() {
-        app.problem = nil
-        app.upNext?.problem = nil
-    }
-
-    private func box(@ViewBuilder content: () -> some View) -> some View {
-        HStack(content: content)
-            .font(.subheadline)
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            .background(.regularMaterial, in: .rect(cornerRadius: 16))
-            .padding(.horizontal)
-            .padding(.bottom, 8)
-            .accessibilityElement(children: .contain)
-    }
-
-    private func afterAWhile(_ end: () -> Void) async {
-        try? await Task.sleep(for: .seconds(8))
-        if !Task.isCancelled { end() }
     }
 }
