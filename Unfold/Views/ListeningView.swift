@@ -71,7 +71,7 @@ struct CurrentBooks: View {
     private func strip(_ cards: [String]) -> some View {
         ScrollView(.horizontal) {
             LazyHStack(alignment: .top, spacing: 0) {
-                ForEach(Array(cards.enumerated()), id: \.element) { place, id in
+                ForEach(Array(cards.enumerated()), id: \.element.asCard) { place, id in
                     CurrentCard(id: id, place: cards.count > 1 ? "\(place + 1) of \(cards.count)" : nil, isSeen: isSeen, tools: tools, navigation: navigation)
                         .padding(.horizontal)
                         // Room for the cover's shadow.
@@ -81,7 +81,7 @@ struct CurrentBooks: View {
             }
             .scrollTargetLayout()
         }
-        .scrollPosition(id: Binding(get: { navigation.deck.chosen }, set: { if let id = $0 { navigation.deck.show(id) } }))
+        .scrollPosition(id: Binding(get: { navigation.deck.chosen?.asCard }, set: { if let card = $0 { navigation.deck.show(card.book) } }))
         .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
         .scrollIndicators(.hidden)
         .scrollDisabled(cards.count < 2)
@@ -102,6 +102,15 @@ struct CurrentBooks: View {
                 .padding(.horizontal)
         }
     }
+}
+
+/// Not the book's id alone: the page goes back to the row it was left at by that id, and would take the cards along.
+private struct CardID: Hashable {
+    let book: String
+}
+
+private extension String {
+    var asCard: CardID { CardID(book: self) }
 }
 
 /// The system's dots. Of many books it draws as many as fit, and VoiceOver goes from one to the other with them.
@@ -305,7 +314,7 @@ private struct DiscoverRow: View {
             MoreTitle("Discover") { tools.open(.discover) }.padding(.horizontal)
             ScrollView(.horizontal) {
                 LazyHStack(alignment: .top, spacing: 16) {
-                    ForEach(books) { book in
+                    ForEach(books, id: \.id.asCard) { book in
                         Button { tools.open(.book(book.id)) } label: {
                             VStack(alignment: .leading, spacing: 2) {
                                 CoverView(bookID: book.id, client: tools.client, size: cover).shadow(radius: 6, y: 3).padding(.bottom, 4)
