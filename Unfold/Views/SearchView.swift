@@ -3,21 +3,22 @@ import UnfoldKit
 
 /// One field over the whole library, or what is on this device when it can't load. The answers come in
 /// groups: an author on top with their series and books below, then the narrators.
+/// It stands in the place of the page until it is cancelled.
 struct SearchView: View {
-    let library: LibraryModel
+    static let prompt = "Books, series, authors, narrators"
     @Bindable var browse: BrowseModel
-    let player: Player
-    let client: ABSClient
-    @Bindable var navigation: Navigation
-    let openPlayer: () -> Void
+    let tools: LibraryTools
+    let close: () -> Void
     /// The groups shown in full.
     @State private var opened: Set<String> = []
+    @FocusState private var isTyping: Bool
 
     private var isBlank: Bool { browse.query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         let _ = Redraws.count("SearchView")
-        NavigationStack(path: $navigation.searchPath) {
+        VStack(spacing: 0) {
+            field
             ScrollView {
                 if !isBlank {
                     LazyVStack(alignment: .leading, spacing: 0) {
@@ -39,22 +40,47 @@ struct SearchView: View {
                     ContentUnavailableView.search(text: browse.query)
                 }
             }
-            .navigationTitle("Search")
-            .toolbarTitleDisplayMode(.inlineLarge)
-            .navigationDestination(for: LibraryStop.self) { LibraryStopPage(stop: $0, tools: tools, path: $navigation.searchPath, openPlayer: openPlayer) }
-            // Always shown: left to the system, a folded Duo has no field from the second visit on.
-            .searchable(text: $browse.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Books, series, authors, narrators")
-            .onChange(of: browse.query) { opened = [] }
         }
+        // Back from a book, what was found is there, and no keyboard over it.
+        .onAppear { if isBlank { isTyping = true } }
+        .onChange(of: browse.query) { opened = [] }
     }
 
-    private var tools: LibraryTools {
-        LibraryTools(library: library, browse: browse, player: player, client: client) { navigation.searchPath.append($0) }
+    /// Not the system's: that one lives in a bar, and the page has none.
+    private var field: some View {
+        HStack(spacing: 12) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                TextField(Self.prompt, text: $browse.query)
+                    .plainEntry()
+                    .submitLabel(.search)
+                    .focused($isTyping)
+                    .accessibilityLabel("Search")
+                    .accessibilityAddTraits(.isSearchField)
+                if !browse.query.isEmpty {
+                    Button("Clear text", systemImage: "xmark.circle.fill") {
+                        browse.query = ""
+                        isTyping = true
+                    }
+                    .labelStyle(.iconOnly).foregroundStyle(.secondary).buttonStyle(.plain)
+                    .frame(width: 32, height: 44).contentShape(.rect)
+                }
+            }
+            .searchFieldShape()
+            Button("Cancel") {
+                browse.query = ""
+                close()
+            }
+            .buttonStyle(.borderless)
+            .frame(minHeight: 44)
+        }
+        .padding(.horizontal)
+        .padding(.vertical, 8)
     }
 
     private func shelves(_ title: String, _ shelves: [Shelf]) -> some View {
         group(title, shelves, first: 4) { shelf in
-            ShelfRow(picture: ShelfPicture(shelf: shelf, client: client, size: 56), name: shelf.name, detail: bookCount(shelf.count)) {
+            ShelfRow(picture: ShelfPicture(shelf: shelf, client: tools.client, size: 56), name: shelf.name, detail: bookCount(shelf.count)) {
                 tools.open(.shelf(shelf.id))
             }
         }
@@ -74,5 +100,15 @@ struct SearchView: View {
                     .font(.subheadline).buttonStyle(.borderless).padding(.vertical, 12)
             }
         }
+    }
+}
+
+extension View {
+    /// The field, and the button on the page that looks like it.
+    func searchFieldShape() -> some View {
+        padding(.horizontal, 14)
+            .frame(maxWidth: .infinity, minHeight: 46, alignment: .leading)
+            .background(Color(.secondarySystemBackground), in: .capsule)
+            .contentShape(.capsule)
     }
 }

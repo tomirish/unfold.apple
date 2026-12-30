@@ -92,7 +92,7 @@ struct TabsTests {
     }
 
     /// Each second of a playing book drew the whole menu again: a slow and warm phone.
-    @Test(arguments: [MainTab.home, .library, .stats, .profile, .search])
+    @Test(arguments: [MainTab.library, .stats, .profile])
     func onlyTheSmallBarFollowsABookThatPlays(tab: MainTab) async throws {
         let shown = try await show()
         defer { shown.window.isHidden = true }
@@ -111,14 +111,16 @@ struct TabsTests {
             try await Task.sleep(for: .milliseconds(40))
         }
         let redrawn = Redraws.counts.filter { $0.value != before[$0.key] }
-        #expect(Array(redrawn.keys) == ["CurrentBookBar"], "\(tab): \(redrawn), before \(before)")
-        #expect(Redraws.counts["CurrentBookBar", default: 0] - before["CurrentBookBar", default: 0] >= 50)
+        // On the Library's page the book's card says what the bar says elsewhere.
+        #expect(Set(redrawn.keys) == (tab == .library ? ["CardTime"] : ["CurrentBookBar"]), "\(tab): \(redrawn), before \(before)")
+        let follower = tab == .library ? "CardTime" : "CurrentBookBar"
+        #expect(Redraws.counts[follower, default: 0] - before[follower, default: 0] >= 50)
         await shown.player.stop()
     }
 
     /// Upright, an iPad has its menu at the top, over the inner corner of the player beside the pages.
     @Test(.enabled("only an iPad has its menu there") { await UIDevice.current.userInterfaceIdiom == .pad },
-          arguments: [MainTab.home, .library, .stats, .profile, .search])
+          arguments: [MainTab.library, .stats, .profile])
     func theMenuLiesOnNoButtonOfThePlayerBeside(tab: MainTab) async throws {
         let shown = try await show()
         defer { shown.window.isHidden = true }

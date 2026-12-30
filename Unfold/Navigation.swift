@@ -3,7 +3,7 @@ import UnfoldKit
 
 /// The tabs along the bottom, or along the top or side of a wide screen.
 enum MainTab: Hashable {
-    case home, library, stats, profile, search
+    case library, stats, profile
 }
 
 /// Where the person is: the tab, and what is open in each. One per signed-in window. The views are
@@ -11,19 +11,28 @@ enum MainTab: Hashable {
 @MainActor
 @Observable
 final class Navigation {
-    var tab = MainTab.home
-    /// What is open from Home, from Search, from Stats and in the Library, the last one on top.
-    var homePath: [LibraryStop] = [] { didSet { forgetStrips() } }
-    var searchPath: [LibraryStop] = [] { didSet { forgetStrips() } }
+    var tab = MainTab.library
+    /// What is open from Stats and in the Library, the last one on top.
     var statsPath: [LibraryStop] = [] { didSet { forgetStrips() } }
     var libraryPath: [LibraryStop] = [] { didSet { forgetStrips() } }
     @ObservationIgnored private var strips: [Shelf.ID: StripPlace] = [:]
     /// What is open from Profile.
     var profilePage: ProfilePage?
-    /// Books, Series, Authors, Narrators or Lists, as it was left.
-    var libraryPage: BookLayouts.Screen {
-        didSet { defaults.set(libraryPage.rawValue, forKey: Self.pageKey) }
+    /// The books, or the list in their place. Unfold starts with the books: the current one is above them.
+    var libraryPage = BookLayouts.Screen.books
+    /// The search is open, in the place of the page.
+    var isSearching = false
+    /// Which lists the Library shows, and in which order.
+    var lists: ListLayout {
+        didSet {
+            lists.keep(in: defaults)
+            if libraryPage != .books, !lists[libraryPage] { libraryPage = .books }
+        }
     }
+    /// The books in progress, and the one on the screen.
+    var deck = CardDeck()
+    /// Whether their cards are scrolled into view, where the page has them.
+    var areCardsInView = false
     /// Where the Library shows its list beside the page: the list is put away, for all its pages.
     var isListHidden: Bool {
         didSet { defaults.set(isListHidden, forKey: Self.listKey) }
@@ -36,8 +45,7 @@ final class Navigation {
     let layouts: BookLayouts
     let places = ScrollPlaces()
     private let defaults: UserDefaults
-    static let pageKey = "libraryPage", listKey = "libraryListHidden", rowsKey = "profileRowsHidden"
-    static let libraryPages: [BookLayouts.Screen] = [.books, .series, .authors, .narrators, .lists]
+    static let listKey = "libraryListHidden", rowsKey = "profileRowsHidden"
     /// Now Playing, over everything. This and `bookPage` are the only two things opened over the tabs,
     /// for the bar, a book's page and a tap on a widget alike, and never both at once.
     var nowPlaying: NowPlayingRequest?
@@ -51,10 +59,27 @@ final class Navigation {
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         layouts = BookLayouts(defaults: defaults)
-        let left = defaults.string(forKey: Self.pageKey).flatMap(BookLayouts.Screen.init)
+        lists = ListLayout(from: defaults)
         isListHidden = defaults.bool(forKey: Self.listKey)
         areProfileRowsHidden = defaults.bool(forKey: Self.rowsKey)
-        libraryPage = left.flatMap { Self.libraryPages.contains($0) ? $0 : nil } ?? .books
+    }
+
+    /// Shows the books or a list, from its box or its word in the line.
+    func go(to page: BookLayouts.Screen) {
+        isSearching = false
+        libraryPage = page
+    }
+
+    /// The button on a book's card: it plays or pauses, and the page stays as it is.
+    func resume(_ id: String, with player: Player) async {
+        deck.started(id)
+        if player.session?.libraryItemId == id { await player.toggle() } else { await player.play(id) }
+    }
+
+    /// Whether the card of this book, the one in the small bar, is on the screen: then the bar says nothing new.
+    /// `isWide` when the Library has its two halves: the cards are in the right one until something is opened there.
+    func showsCard(of bookID: String?, isWide: Bool) -> Bool {
+        tab == .library && libraryPath.isEmpty && areCardsInView && deck.chosen == bookID && (isWide || (libraryPage == .books && !isSearching))
     }
 
     /// Opens Now Playing, unless the player is on the screen already. A page over the tabs goes first.
@@ -107,7 +132,7 @@ final class Navigation {
     }
 
     private func forgetStrips() {
-        strips = strips.filter { id, _ in [homePath, searchPath, statsPath, libraryPath].contains { $0.contains(.shelf(id)) } }
+        strips = strips.filter { id, _ in [statsPath, libraryPath].contains { $0.contains(.shelf(id)) } }
     }
 
     func closeEverything() {
@@ -117,10 +142,10 @@ final class Navigation {
     }
 }
 
-/// Something opened from Home, the Library, Stats or a search: a book, a series, author or narrator, a list, the
-/// downloads, or all of a row on Home.
+/// Something opened from the Library, Stats or a search: a book, a series, author or narrator, a list, or all
+/// that is downloaded, up next or in Discover.
 enum LibraryStop: Hashable {
-    case book(String), shelf(Shelf.ID), list(BookList.ID), downloads, row(HomeRow)
+    case book(String), shelf(Shelf.ID), list(BookList.ID), downloads, upNext, discover
 }
 
 /// How far each page of the Library was scrolled, by what was at its top. Nothing is drawn again for it.
@@ -157,14 +182,24 @@ struct CurrentBook: Equatable {
     /// How much of the book was heard, 0 to 1.
     let heard: Double
 
+    /// The book the bar is about.
+    @MainActor static func id(player: Player, library: LibraryModel) -> String? {
+        player.session?.libraryItemId ?? library.continueListening.first?.id
+    }
+
     @MainActor init?(player: Player, library: LibraryModel) {
-        if let session = player.session {
-            id = session.libraryItemId
+        guard let id = Self.id(player: player, library: library) else { return nil }
+        self.init(id: id, player: player, library: library)
+    }
+
+    /// The same of any book in progress. Only the one in the player follows the player's time.
+    @MainActor init?(id: String, player: Player, library: LibraryModel) {
+        self.id = id
+        if let session = player.session, session.libraryItemId == id {
             title = session.displayTitle ?? ""
             left = DurationText.length(player.remainingAtSpeed) + " left"
             heard = min(1, player.elapsed / max(1, player.duration))
-        } else if let book = library.continueListening.first {
-            id = book.id
+        } else if let book = library.continueListening.first(where: { $0.id == id }) {
             title = book.title
             left = library.leftText(for: book)
             heard = min(1, (library.progress[book.id]?.currentTime ?? 0) / max(1, book.duration))

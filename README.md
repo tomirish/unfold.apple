@@ -11,7 +11,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 - Sign in to any Audiobookshelf 2.26 or later with a username and password, over https only (the
   home network too).
-- Your library: Continue Listening, every book, search, and a library switcher when you have more
+- Your library: the books in progress, every book, search, and a library switcher when you have more
   than one.
 - A book's page, and playing it from where you left off, with lock-screen and headphone controls
   and playback that keeps going with the phone locked.
@@ -106,29 +106,33 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - The cover sizes to the screen, folded or unfolded, and the play button grows with Dynamic Type.
 - Folding, unfolding or turning keeps the open panel: beside the player, in the cover's place or as a sheet.
   Layout changes animate, except with Reduce Motion on.
-- Unfolded, the right pane shows Continue Listening as big covers until a book is chosen.
+- Unfolded, the right pane is Listening until a book is chosen: the books in progress, the next one of the
+  series, and Up Next.
 
 ## The tabs
 
-- Home, Library, Stats, Profile and Search, where the system puts them: along the bottom of a phone
+- Library, Stats and Profile, where the system puts them: along the bottom of a phone
   and of an unfolded one held upright, down the side of a folded one and of an unfolded one held
   wide, along the top on iPad.
-- Home: Continue Listening, Up Next, Continue Series (the next book of your other series), Recently Added
-  and Discover (books of nothing begun yet, new ones each day). A row's title opens all of its books. With no
-  connection and no library loaded, what is on the device.
+- Library is one page and the first thing Unfold shows. On top the book in progress, with a wide button that
+  plays and pauses it there; with several, one card each, a swipe apart, the latest heard first. Under it the next
+  book of that series. Then the search, a box for each list with how many are in it (Series, Authors,
+  Narrators, Lists, Up Next, Downloads), and all books.
+- Scrolled down, search and boxes become one line that stays on top. A box and its word in the line do the same:
+  the page shows that list. Books goes back to the books.
+- The button at the top right filters and sorts the books, and has Customize Lists: which lists have a box and a
+  word, and in which order. Kept on the device. Holding a box can hide it too.
+- With nothing in progress there is Discover in place of the card: books of nothing begun yet, new ones each day.
+- With no connection and no library loaded, the page shows what is on the device and says why.
 - A round play button starts and pauses its book where it is. The large button on a book's page opens the player.
-- The button on top of Home chooses the rows and their order, and has more: Listen Again, Downloaded,
-  and any collection or playlist. Kept on the device.
-- Home shows two rows side by side on an unfolded phone held wide and on a wide iPad.
-- The sign on top of Home says whether your server has everything you heard: a check, how much is still on the
-  device, No Server, or a book it won't take. Tap it for the books, the last sync and Try Again. What waits is
-  sent by itself, every three minutes while Unfold is open.
-- Library: the list pushes the book on a narrow screen, and has it alongside on a wide one, lying or
-  upright.
-- On a wide screen the list of the Library and the rows of Profile can be put away with the button at their
-  top right, Hide List. The page takes the whole width, and Show List at its top left brings the list back
-  where it was. Kept until it is changed, once for all pages of the Library and once for Profile. With the
-  Library's list away, Back from a book goes to Continue Listening.
+- The sign on top of the page says when your server hasn't got everything you heard: Syncing, Offline, Waiting or
+  Not Synced. Tap it for the books, the last sync and Try Again. What waits is sent by itself, every three minutes
+  while Unfold is open.
+- A tapped book is pushed on a narrow screen, and opens beside the page on a wide one, lying or upright.
+- On a wide screen the list of the Library and the rows of Profile can be put away with
+  Hide List. The page beside them takes the whole width, and Show List brings them back where they were. Kept
+  until it is changed, once for the Library and once for Profile. With the Library's list away, Back from a
+  book goes to Listening.
 - A series' page: its covers as one folded strip that opens at the current book and slides, from edge to
   edge of the screen. The cover it stops on unfolds, a tap on a folded cover unfolds that one, and a tap
   on the open cover goes to the book. A line with a piece for each book, as long as the book is, marks the
@@ -138,7 +142,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - The series under a book's title, in the player and on the book's page, opens that page; so does
   View Series under More in the player.
 - The current book sits in a small bar with the tabs: the time left, how far it is, the skip back,
-  Play and Pause. Tap it for Now Playing. Before anything plays it is the book heard last, and a tap
+  Play and Pause. Tap it for Now Playing. It stays away while the same book's card is on the screen. Before anything plays it is the book heard last, and a tap
   shows its page: only Play starts the sound.
 - On a wide screen the player can stay in the left half, with the menu and its pages beside it.
 
@@ -179,11 +183,11 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 ## Up Next and Downloads
 
-- Up Next, a button in the player and a row on Home: your own picks, to drag and to swipe off, then the
+- Up Next, a button in the player and a list in the Library: your own picks, to drag and to swipe off, then the
   rest of the series. At the end of a book the first of them starts, unless the sleep timer is set to the
   end of a chapter. Add to Up Next is on a book's page; or hold a cover or a row.
 - Its setting, there and under Playback on Profile: Continue the Series.
-- Downloads, from Profile: by series in its order, with what is coming, paused, failed or waiting, why it
+- Downloads, in the Library and from Profile: by series in its order, with what is coming, paused, failed or waiting, why it
   waits, and the room taken and left. Remove one by a swipe, or a whole series at its name. Its
   settings are there too: Download Ahead (off, 1, 2, 3, 5 or all; 2 at first), Use Mobile Data (off at
   first) and Remove When Finished (on at first). The Mac has them under Up Next.

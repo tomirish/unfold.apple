@@ -24,8 +24,8 @@ final class AppModel {
     private(set) var sync: SyncModel?
     /// The Library by series, author, narrator and list, and the search over all of it.
     private(set) var browse: BrowseModel?
-    /// The rows of Home. Nil on the Mac and Apple TV, whose Home has none of them.
-    private(set) var home: HomeModel?
+    /// What to listen to while no book is in progress. Nil on the Mac and Apple TV, which don't show it.
+    private(set) var discover: DiscoverModel?
     /// The listening record, the same for Stats and Profile.
     private(set) var stats: StatsModel?
     private(set) var photo: ProfilePhoto?
@@ -143,7 +143,6 @@ final class AppModel {
         if let client { await downloads.resume(with: client, includingFailed: false) }
         await library?.catchUp()
         await keepUp()
-        await home?.refreshLists()
     }
 
     /// What follows from the books and the places: Up Next, and what is downloaded for it.
@@ -225,7 +224,7 @@ final class AppModel {
         ahead = nil
         sync = nil
         browse = nil
-        home = nil
+        discover = nil
         stats = nil
         photo = nil
         problem = nil
@@ -305,7 +304,6 @@ final class AppModel {
         library.onLoad = { [weak self, weak browse] in
             Task { await self?.keepUp() }
             Task { await browse?.load() }
-            Task { await self?.home?.refreshLists() }
         }
         let sync = SyncModel(playback: offline)
         let gotThrough = { [weak self, weak library] in
@@ -326,7 +324,7 @@ final class AppModel {
         self.ahead = ahead
         self.browse = browse
         #if os(iOS)
-        home = HomeModel(client: client, library: library, browse: browse, upNext: upNext, store: downloadStore)
+        discover = DiscoverModel(library: library, browse: browse, upNext: upNext)
         #endif
         self.stats = StatsModel(api: client)
         let photo = ProfilePhoto(account: saved.account, store: downloadStore)

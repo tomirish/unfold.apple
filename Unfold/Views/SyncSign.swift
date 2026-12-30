@@ -1,16 +1,14 @@
 import SwiftUI
 import UnfoldKit
 
-/// On top of Home while the server hasn't got everything heard on this device: a quiet word, and a tap says more.
+/// On top of the Library while the server hasn't got everything heard on this device: a quiet word, and a tap says more.
 /// At the largest text the word is in the sheet only.
 ///
-/// It comes and goes by fading itself, on glass of its own. The bar's animation takes the button beside it away
-/// for a third of a second too.
+/// It comes and goes by fading itself, on glass of its own.
 struct SyncSign: View {
     let sign: SyncModel.Sign
     let isLeaving: Bool
     let library: LibraryModel
-    /// Told from outside: a bar never says that the text is at its largest.
     let hasWords: Bool
     let open: () -> Void
     @Environment(AppModel.self) private var app
@@ -20,15 +18,16 @@ struct SyncSign: View {
         let _ = Redraws.count("SyncSign")
         if let sync = app.sync {
             Button(action: open) {
-                // No Label: a bar shows only the symbol of one.
                 HStack(spacing: 6) {
                     SyncSymbol(sign: sign)
-                    if hasWords { Text(sign.word).font(.subheadline.weight(.semibold)) }
+                    if hasWords { Text(sign.word).font(.subheadline.weight(.semibold)).fixedSize() }
                 }
+                .padding(.horizontal, hasWords ? 12 : 0)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(.capsule)
                 .foregroundStyle(sign.color)
             }
-            // As high as the round button beside it.
-            .frame(minWidth: 44, minHeight: 44)
+            .buttonStyle(.plain)
             .glassEffect(.regular.interactive(), in: .capsule)
             .animation(.easeInOut) { $0.opacity(isIn && !isLeaving ? 1 : 0) }
             .onAppear { isIn = true }
@@ -38,7 +37,7 @@ struct SyncSign: View {
     }
 }
 
-/// Tells Home which sign to show. A view of its own, so that Home is drawn again only for another sign.
+/// Tells the Library which sign to show. A view of its own, so that the page is drawn again only for another sign.
 struct SyncWatch: View {
     let library: LibraryModel
     @Binding var shown: SyncModel.Sign
@@ -67,7 +66,7 @@ struct SyncWatch: View {
     }
 }
 
-/// In Profile, at any time: all is there, or what Home says, with how much waits.
+/// In Profile, at any time: all is there, or what the Library says, with how much waits.
 struct SyncRow: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
@@ -149,24 +148,6 @@ extension SyncModel.Sign {
     }
 }
 
-/// A button on top of Home, a shape of its own. A folded Duo would put a round one at its side, and one with
-/// words at the bottom.
-struct HomeBarItem<Content: View>: ToolbarContent {
-    @ViewBuilder let content: Content
-
-    var body: some ToolbarContent {
-        #if compiler(>=6.4)
-        if #available(iOS 27.1, *) {
-            ToolbarItem(placement: .topBarTrailing) { content }.axisBehavior(.horizontalOnly)
-        } else {
-            ToolbarItem(placement: .topBarTrailing) { content }
-        }
-        #else
-        ToolbarItem(placement: .topBarTrailing) { content }
-        #endif
-    }
-}
-
 /// What the sign, the row in Profile and the sheet say.
 @MainActor
 struct SyncStatus {
@@ -177,7 +158,7 @@ struct SyncStatus {
     let isSignInNeeded: Bool
 
     init(app: AppModel, sync: SyncModel, library: LibraryModel) {
-        // The server that wants a new sign-in is there: the box on Home says so.
+        // The server that wants a new sign-in is there: the box on the page says so.
         let isAway = library.error != nil && !app.signInNeeded
         self.init(state: sync.state(isServerAway: isAway), sign: sync.sign(isServerAway: isAway, isSignInNeeded: app.signInNeeded),
                   waiting: sync.secondsWaiting, refused: sync.refused.count, isSignInNeeded: app.signInNeeded)
@@ -215,7 +196,7 @@ struct SyncStatus {
         case .sending: "What you heard on this \(Self.device) is on its way to your server."
         case .waiting where isSignInNeeded: "Safe on this \(Self.device). It goes once you sign in again."
         case .waiting: "Safe on this \(Self.device). It goes by itself as soon as your server answers."
-        case .noServer: "Nothing waits to be sent, but Home may be old. Pull down on Home to try again."
+        case .noServer: "Nothing waits to be sent, but your library may be old. Pull it down to try again."
         case .refused: "Everything else you heard on this \(Self.device) has arrived."
         }
     }
@@ -226,7 +207,7 @@ struct SyncStatus {
         case .allThere: "Everything you heard is on your server"
         case .sending: "Sending what you heard to your server"
         case .waiting: "\(waiting > 0 ? DurationText.spoken(waiting) : "Something") still to send to your server, safe on this \(Self.device)"
-        case .noServer: "Can't reach your server. Nothing waits to be sent, but Home may be old"
+        case .noServer: "Can't reach your server. Nothing waits to be sent, but your library may be old"
         case .refused: "Your server won't take the listening of \(refused == 1 ? "1 book" : "\(refused) books"), safe on this \(Self.device)"
         }
     }

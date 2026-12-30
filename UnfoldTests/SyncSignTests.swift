@@ -4,7 +4,7 @@ import UIKit
 @testable import Unfold
 @testable import UnfoldKit
 
-/// The sign on top of Home, the row in Profile, and their sheet.
+/// The sign on top of the Library, the row in Profile, and their sheet.
 @MainActor
 @Suite(.serialized)
 struct SyncSignTests {
@@ -50,41 +50,41 @@ struct SyncSignTests {
         return Shown(app: app, player: player, library: library, sync: try #require(app.sync), window: window)
     }
 
-    private func home(_ app: AppModel) throws -> Shown {
-        try show(app) { HomeView(library: $0, player: $1, client: $2, path: .constant([])) {}.environment(Navigation()) }
+    private func page(_ app: AppModel) throws -> Shown {
+        try show(app) { LibraryView(library: $0, browse: app.browse!, player: $1, client: $2, navigation: Navigation(), isWide: false) {} }
     }
 
     private func status(_ shown: Shown) -> SyncStatus { SyncStatus(app: shown.app, sync: shown.sync, library: shown.library) }
 
-    @Test func homeSaysOfflineAndThenNothing() async throws {
-        let shown = try home(try await start(unsent: [("b1", "Three Parts", 1080, 0), ("b1", "Three Parts", 420, 0)]))
+    @Test func thePageSaysOfflineAndThenNothing() async throws {
+        let shown = try page(try await start(unsent: [("b1", "Three Parts", 1080, 0), ("b1", "Three Parts", 420, 0)]))
         defer { shown.window.isHidden = true }
         #expect(try await becomes { status(shown).state == .waiting })
         #expect(status(shown).sign == .offline && status(shown).line(for: .offline) == "Offline · 25 min" && shown.sync.waiting.map(\.title) == ["Three Parts"])
         #expect(status(shown).spoken.hasPrefix("25 minutes still to send to your server"))
-        try await expect(shown.window, says: ["Home", "Offline"], not: ["25 min", "Check your connection"])
+        try await expect(shown.window, says: ["Audiobooks", "Offline"], not: ["25 min", "Check your connection"])
         server.loseSignal(false)
         await shown.app.trySyncAgain()
         #expect(try await becomes { status(shown).state == .allThere })
         #expect(shown.library.error == nil)
-        try await expect(shown.window, says: ["Home"], not: ["Offline", "Syncing", "All on your server"])
+        try await expect(shown.window, says: ["Audiobooks"], not: ["Offline", "Syncing", "All on your server"])
     }
 
     /// With the library still on screen, no box says it a second time.
     @Test func withNothingWaitingItSaysOfflineToo() async throws {
-        let shown = try home(try await start())
+        let shown = try page(try await start())
         defer { shown.window.isHidden = true }
         #expect(try await becomes { status(shown).state == .allThere && shown.sync.lastSynced != nil })
         server.loseSignal()
         await shown.library.load()
-        try await expect(shown.window, says: ["Offline", "Continue Listening"], not: ["Check your connection", "Try Again"])
+        try await expect(shown.window, says: ["Offline", "Resume"], not: ["Check your connection", "Try Again"])
         server.loseSignal(false)
         await shown.library.load()
-        try await expect(shown.window, says: ["Continue Listening"], not: ["Offline"])
+        try await expect(shown.window, says: ["Resume"], not: ["Offline"])
     }
 
     @Test func aRefusedSignInKeepsItsBox() async throws {
-        let shown = try home(try await start())
+        let shown = try page(try await start())
         defer { shown.window.isHidden = true }
         server.refuseSignIn()
         await shown.library.load()
@@ -95,7 +95,7 @@ struct SyncSignTests {
 
     /// The server is there: Offline would be wrong.
     @Test func whatWaitsForANewSignInIsWaiting() async throws {
-        let shown = try home(try await start(unsent: [("b1", "Three Parts", 1080, 0)]))
+        let shown = try page(try await start(unsent: [("b1", "Three Parts", 1080, 0)]))
         defer { shown.window.isHidden = true }
         server.loseSignal(false)
         server.refuseSignIn()
@@ -109,9 +109,9 @@ struct SyncSignTests {
         let app = try await start(unsent: [("b3", "A Lost Book", 60, 3)])
         server.loseSignal(false)
         await app.library?.load()
-        let shown = try home(app)
+        let shown = try page(app)
         defer { shown.window.isHidden = true }
-        try await expect(shown.window, says: ["Home", "Not Synced"], not: ["Offline"])
+        try await expect(shown.window, says: ["Audiobooks", "Not Synced"], not: ["Offline"])
     }
 
     /// Profile says it at any time, and at once.

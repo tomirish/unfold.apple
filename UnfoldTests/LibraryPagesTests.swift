@@ -9,14 +9,63 @@ import UIKit
 struct LibraryPlaceTests {
     private let defaults = UserDefaults(suiteName: "unfold-pages-\(UUID().uuidString)")!
 
-    @Test func thePageIsTheOneItWasLeftOn() {
+    /// The book in progress is above the books, and Unfold opens there.
+    @Test func itAlwaysStartsWithTheBooks() {
         let navigation = Navigation(defaults: defaults)
-        #expect(navigation.libraryPage == .books)
+        #expect(navigation.tab == .library && navigation.libraryPage == .books)
         navigation.libraryPage = .narrators
-        #expect(Navigation(defaults: defaults).libraryPage == .narrators)
-        // Downloads are no page of the Library.
-        defaults.set("downloads", forKey: Navigation.pageKey)
         #expect(Navigation(defaults: defaults).libraryPage == .books)
+    }
+
+    @Test func aBoxAndAWordShowTheSameList() {
+        let navigation = Navigation(defaults: defaults)
+        for list in navigation.lists.shown {
+            navigation.isSearching = true
+            navigation.go(to: list)
+            #expect(navigation.libraryPage == list && !navigation.isSearching)
+        }
+        navigation.go(to: .books)
+        #expect(navigation.libraryPage == .books)
+    }
+
+    /// One choice for the boxes and the line, kept on the device. A list put away while it is shown gives way to the books.
+    @Test func aHiddenListIsNoPageUntilItIsBack() {
+        let navigation = Navigation(defaults: defaults)
+        navigation.go(to: .authors)
+        navigation.lists[.series] = false
+        #expect(navigation.libraryPage == .authors)
+        navigation.lists[.authors] = false
+        #expect(navigation.libraryPage == .books && navigation.lists.shown == [.narrators, .lists, .upNext, .downloads])
+        #expect(Navigation(defaults: defaults).lists == navigation.lists)
+        // What leads to it from elsewhere still does.
+        navigation.lists[.downloads] = false
+        navigation.lists[.upNext] = false
+        navigation.libraryPath = [.downloads, .upNext, .shelf(Shelf.id(.author, "Ada Example"))]
+        #expect(navigation.libraryPath.count == 3 && navigation.libraryPage == .books)
+    }
+
+    /// The small bar is away only while the card of its own book is on the screen.
+    @Test func theBarGivesWayToItsOwnCardOnly() {
+        let navigation = Navigation(defaults: defaults)
+        navigation.deck.open(["b1", "n2"])
+        #expect(!navigation.showsCard(of: "b1", isWide: false))
+        navigation.areCardsInView = true
+        #expect(navigation.showsCard(of: "b1", isWide: false) && navigation.showsCard(of: "b1", isWide: true))
+        // Another card, a book on top, a list in the place of the books, the search, another tab.
+        navigation.deck.show("n2")
+        #expect(!navigation.showsCard(of: "b1", isWide: false))
+        navigation.deck.show("b1")
+        navigation.libraryPath = [.book("b1")]
+        #expect(!navigation.showsCard(of: "b1", isWide: false) && !navigation.showsCard(of: "b1", isWide: true))
+        navigation.libraryPath = []
+        navigation.go(to: .series)
+        #expect(!navigation.showsCard(of: "b1", isWide: false) && navigation.showsCard(of: "b1", isWide: true))
+        navigation.go(to: .books)
+        navigation.isSearching = true
+        #expect(!navigation.showsCard(of: "b1", isWide: false) && navigation.showsCard(of: "b1", isWide: true))
+        navigation.isSearching = false
+        navigation.tab = .stats
+        #expect(!navigation.showsCard(of: "b1", isWide: false) && !navigation.showsCard(of: "b1", isWide: true))
     }
 
     @Test func eachPageKeepsItsOwnPlace() {
@@ -118,7 +167,7 @@ struct LibraryPagesTests {
         let server = BigServer(count)
         let shown = try await show(server)
         defer { shown.window.isHidden = true }
-        for page in Navigation.libraryPages {
+        for page in [.books] + shown.navigation.lists.shown {
             for layout in BookLayout.allCases {
                 let longest = try await longestWait {
                     shown.navigation.layouts[page] = layout
@@ -161,7 +210,7 @@ struct LibraryPagesTests {
         defer { shown.window.isHidden = true }
         shown.window.traitOverrides.horizontalSizeClass = .regular
         try await Task.sleep(for: .seconds(1))
-        // The books, not the chips above them.
+        // The books, not the line above them.
         let list = try #require(subviews(UIScrollView.self, in: shown.window).first { $0.contentSize.height > 5000 })
         list.setContentOffset(CGPoint(x: 0, y: 1234), animated: false)
         try await Task.sleep(for: .seconds(1))

@@ -54,16 +54,11 @@ struct MainView: View {
 
     private var tabs: some View {
         TabView(selection: $navigation.tab) {
-            Tab("Home", systemImage: "house", value: MainTab.home) {
-                beside(.home) {
-                    HomeView(library: library, player: player, client: client, path: $navigation.homePath, openPlayer: openPlayer)
-                }
-            }
             Tab("Library", systemImage: "books.vertical", value: MainTab.library) {
                 beside(.library) {
                     if let browse = app.browse {
                         LibraryView(library: library, browse: browse, player: player, client: client, navigation: navigation,
-                                    isWide: isWide && !showsPlayerBeside, openPlayer: openPlayer)
+                                    isWide: isLibraryWide, openPlayer: openPlayer)
                     }
                 }
             }
@@ -86,17 +81,9 @@ struct MainView: View {
                     ProfileView(player: player, client: client, navigation: navigation, isWide: isWide && !showsPlayerBeside)
                 }
             }
-            Tab(value: MainTab.search, role: .search) {
-                beside(.search) {
-                    if let browse = app.browse {
-                        SearchView(library: library, browse: browse, player: player, client: client, navigation: navigation,
-                                   openPlayer: openPlayer)
-                    }
-                }
-            }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .currentBookBar(isShown: hasCurrentBook && !showsPlayerBeside) {
+        .currentBookBar(isShown: currentBook != nil && !showsPlayerBeside, isOnPage: navigation.showsCard(of: currentBook, isWide: isLibraryWide)) {
             CurrentBookBar(library: library, player: player, client: client) { show($0) }
                 .matchedTransitionSource(id: "player", in: playerZoom)
         }
@@ -129,7 +116,9 @@ struct MainView: View {
         }
     }
 
-    private var hasCurrentBook: Bool { player.session != nil || !library.continueListening.isEmpty }
+    private var isLibraryWide: Bool { isWide && !showsPlayerBeside }
+
+    private var currentBook: String? { CurrentBook.id(player: player, library: library) }
 
     private func openPlayer() { navigation.openPlayer(isWide: isWide) }
 
@@ -148,11 +137,11 @@ struct MainView: View {
 }
 
 private extension View {
-    /// The system's place for it, just above the tab bar. iOS 26.0 can't switch it off, so there it
-    /// comes with the first book.
-    @ViewBuilder func currentBookBar(isShown: Bool, @ViewBuilder content: () -> some View) -> some View {
+    /// The system's place for it, just above the tab bar. It goes while its book's card is on the page. iOS 26.0
+    /// can't switch it off, so there it comes with the first book and stays.
+    @ViewBuilder func currentBookBar(isShown: Bool, isOnPage: Bool, @ViewBuilder content: () -> some View) -> some View {
         if #available(iOS 26.1, *) {
-            tabViewBottomAccessory(isEnabled: isShown, content: content)
+            tabViewBottomAccessory(isEnabled: isShown && !isOnPage, content: content)
         } else if isShown {
             tabViewBottomAccessory(content: content)
         } else {

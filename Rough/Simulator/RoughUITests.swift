@@ -147,7 +147,7 @@ final class RoughUITests: XCTestCase {
             case 10, 11: press(roll(2) == 0 ? "Pause" : "Play")
             case 12: press(["Chapters", "Sleep Timer", "Up Next"][roll(3)])
             case 13: press("Done")
-            case 14 where roll(2) == 0: press(["Home", "Library", "Stats", "Profile"][roll(4)])
+            case 14 where roll(2) == 0: press(["Library", "Stats", "Profile"][roll(3)])
             case 14:
                 leave()
                 app.activate()
@@ -290,20 +290,25 @@ final class RoughUITests: XCTestCase {
     private func findAndPlay(_ title: String) -> Bool {
         guard isAlive() else { return false }
         let search = app.buttons.matching(NSPredicate(format: "label == 'Search'"))
-        for _ in 0..<3 where !search.allElementsBoundByIndex.contains(where: { $0.isHittable }) { back() }
-        press("Search")
+        func isThere() -> Bool { app.searchFields.firstMatch.isHittable || search.allElementsBoundByIndex.contains { $0.isHittable } }
+        for _ in 0..<4 where !isThere() {
+            press("Library")
+            sleep(1)
+            if !isThere() { back() }
+        }
+        if !app.searchFields.firstMatch.isHittable { press("Search") }
         sleep(1)
-        for _ in 0..<2 where !app.searchFields.firstMatch.isHittable { back() }
         let field = app.searchFields.firstMatch
         guard field.waitForExistence(timeout: 5), tap({ field.exists ? field : nil }) else {
             return miss("search")
         }
-        let clear = field.buttons["Clear text"]
-        if clear.exists { clear.tap() }
+        press("Clear text")
         // Return puts the keyboard away, which would cover the book's button.
         field.typeText(title + "\n")
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", title + ",")).firstMatch
         guard row.waitForExistence(timeout: 10), tap({ row.exists ? row : nil }) else { return miss("book") }
+        // On an open Duo the book takes the place of the card of another one, with its own wide button.
+        sleep(1)
         let start = app.buttons.matching(NSPredicate(format: "label IN {'Resume', 'Play', 'Listen Again', 'Now Playing'}"))
         guard start.firstMatch.waitForExistence(timeout: 20) else { return miss("book-page") }
         // The mini player has a Play of its own, a small one.
@@ -330,7 +335,7 @@ final class RoughUITests: XCTestCase {
     }
 
     private func back() {
-        for label in ["Done", "Close", "Cancel", "BackButton", "Back", "Search"] {
+        for label in ["Done", "Close", "Cancel", "BackButton", "Back"] {
             let found = app.buttons.matching(NSPredicate(format: "label == %@ OR identifier == %@", label, label)).firstMatch
             if found.exists, found.isHittable {
                 _ = tap { found.exists ? found : nil }

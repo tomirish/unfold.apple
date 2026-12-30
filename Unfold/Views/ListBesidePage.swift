@@ -6,13 +6,15 @@ import SwiftUI
 struct ListBesidePage<List: View, Page: View>: View {
     let isWide: Bool
     let isListAway: Bool
+    /// The two meet in the middle of the window, on an open Duo's fold. Else the list is no wider than it needs.
+    var isHalf = false
     @ViewBuilder let list: List
     @ViewBuilder let page: Page
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         GeometryReader { space in
-            let half = isWide ? min(400, space.size.width / 2) : space.size.width
+            let half = !isWide ? space.size.width : isHalf ? BookPlace(space.frame(in: .global)).crease : min(400, space.size.width / 2)
             HStack(spacing: 0) {
                 HStack(spacing: 0) {
                     list
@@ -30,20 +32,23 @@ struct ListBesidePage<List: View, Page: View>: View {
     }
 }
 
-/// Puts the list away, at the list's top right, and brings it back, at the page's top left.
+/// Puts the list away, at the list's top right, and brings it back, at the page's top left. With `isOnPage` it
+/// does both there.
 struct SideListButton: ToolbarContent {
     @Binding var isListAway: Bool
+    var isOnPage = false
+    private var isLeading: Bool { isListAway || isOnPage }
 
     var body: some ToolbarContent {
         #if compiler(>=6.4)
         if #available(iOS 27.1, *) {
             // On an open Duo held sideways the system puts the page's buttons at the right edge, away from the list.
-            ToolbarItem(placement: isListAway ? .topBarLeading : .topBarPinnedTrailing) { button }.axisBehavior(.horizontalOnly)
+            ToolbarItem(placement: isLeading ? .topBarLeading : .topBarPinnedTrailing) { button }.axisBehavior(.horizontalOnly)
         } else {
-            ToolbarItem(placement: isListAway ? .topBarLeading : .topBarTrailing) { button }
+            ToolbarItem(placement: isLeading ? .topBarLeading : .topBarTrailing) { button }
         }
         #else
-        ToolbarItem(placement: isListAway ? .topBarLeading : .topBarTrailing) { button }
+        ToolbarItem(placement: isLeading ? .topBarLeading : .topBarTrailing) { button }
         #endif
     }
 

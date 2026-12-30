@@ -13,19 +13,20 @@ struct WayToTheSeriesTests {
 
     @Test func thePlayerFoldsDownAndTheLibraryShowsTheSeries() {
         let navigation = Navigation(defaults: defaults)
-        navigation.homePath = [.book("n1")]
+        navigation.tab = .stats
+        navigation.statsPath = [.book("n1")]
         navigation.show("n1", isLoaded: true, isWide: false)
         navigation.openSeries(id)
         #expect(navigation.nowPlaying == nil && navigation.tab == .library && navigation.libraryPath == [north])
-        // Home is as it was.
-        #expect(navigation.homePath == [.book("n1")])
+        // Stats is as it was.
+        #expect(navigation.statsPath == [.book("n1")])
     }
 
     @Test func aBookOpenedFromStatsKeepsItsSeriesPagesThere() {
         let navigation = Navigation(defaults: defaults)
         navigation.statsPath = [.book("n1"), north]
         let strip = navigation.strip(of: id)
-        navigation.homePath = [.downloads]
+        navigation.libraryPath = [.downloads]
         #expect(navigation.strip(of: id) === strip)
         navigation.statsPath = []
         #expect(navigation.strip(of: id) !== strip)
@@ -63,7 +64,7 @@ struct WayToTheSeriesTests {
         navigation.libraryPath = [north]
         navigation.strip(of: id).go(to: 3, glides: false)
         navigation.libraryPath.append(.book("n2"))
-        navigation.homePath = [.downloads]
+        navigation.statsPath = [.downloads]
         #expect(navigation.strip(of: id).open == 3)
         navigation.libraryPath = []
         navigation.libraryPath = [north]
@@ -74,7 +75,7 @@ struct WayToTheSeriesTests {
         let navigation = Navigation(defaults: defaults)
         #expect(!navigation.isListHidden)
         navigation.isListHidden = true
-        for page in Navigation.libraryPages {
+        for page in [.books] + navigation.lists.shown {
             navigation.libraryPage = page
             #expect(navigation.isListHidden)
         }
@@ -258,7 +259,7 @@ struct SeriesAppTests {
         let open = halves(shown), width = shown.window.bounds.width
         try #require(open.count == 2)
         #expect(open[0].minX >= 0 && open[1].minX > 0)
-        #expect(buttons(shown) == [["Hide List"], []])
+        #expect(buttons(shown) == [[], ["Hide List", "Back"]])
         let player = try #require(shown.app.player)
         await player.play("n1")
         shown.navigation.isListHidden = true
@@ -284,7 +285,7 @@ struct SeriesAppTests {
         try await Task.sleep(for: .seconds(1))
         #expect(halves(shown) == away && buttons(shown) == [[], ["Show List"]])
         shown.navigation.isListHidden = false
-        #expect(try await becomes { halves(shown) == open && buttons(shown) == [["Hide List"], []] })
+        #expect(try await becomes { halves(shown) == open && buttons(shown) == [[], ["Hide List"]] })
         #expect(player.isPlaying && player.session?.libraryItemId == "n1")
         await player.stop()
     }

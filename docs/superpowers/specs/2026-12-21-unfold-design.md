@@ -43,7 +43,7 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
 - The sync sign (`SyncModel`, `SyncSign`) knows five states: sending, waiting, no server, refused, all there, in this order. The
   book playing counts as waiting only once a send of it failed, and Sending shows only after a second, so the
   sign doesn't flicker. The retry shows nothing. The last sync is when the server last took something, or
-  told every place with nothing waiting here (`synced.json`). Home shows nothing when all is
+  told every place with nothing waiting here (`synced.json`). The Library shows nothing when all is
   there, else Syncing…, Offline or Waiting in gray (with no signal nothing is wrong) or Not Synced in red; a
   green check is in Profile only, as a check on a cover means finished. `SteadySign` keeps it from flickering:
   Syncing… after 1.5 seconds and for one at least, Offline after three.
@@ -162,25 +162,30 @@ Play they are looked at in this order, and the first that moves the place rules 
   A download can be paused, stopped or tried again. Paused, it keeps the files that are here; the
   system may drop the part of a file it holds.
 
-## Home
-
-- **The rows are worked out on the device** (`HomeModel`, `HomeShelves`), beside the screen: after a load, when
-  a book is begun or finished (`LibraryModel.turns`), and when Up Next changes. Never as a place moves on.
-- **Up Next** is what plays by itself after this book. **Continue Series** has the next book of each other series
-  a book was finished of, the last heard first. A series with a book in progress stays out, and so does any
-  book in Up Next while that row is on. A book heard for less than a minute and taken off Continue Listening
-  counts as not begun here.
-- **Discover** has books that were not started, of a series the first one only, and none of a series that was
-  begun. Their order comes from the day and the book's id, so it holds for a day.
-- **The rows and their order** (`HomeLayout`) are the device's. A row with nothing in it stays away.
-- **A collection or playlist** is kept with the downloads. The server answers with every detail of its books, so
-  only one that is on is asked for, at most once an hour, whether or not it got through. One the server no
-  longer has leaves Home and says so in Customize Home.
-- **Two rows side by side** from 800 points on, not at the largest text sizes. The left one ends at the open
-  Duo's fold (`BookPlace`), so no cover lies on it.
-
 ## The Library
 
+One page since 2026-12-29, in place of Home, Library and Search.
+
+- **From the top:** the library's name with the sort button, the books in progress as cards, the next book of the
+  card's series, the search, a box for each list, all books. Unfold always opens here, on the books.
+- **The cards** (`CardDeck`) are the books in progress, the latest heard first. The finger decides which one is on
+  the screen: a book that starts moves none while they are looked at, and the order is made anew when the page
+  comes back. A book started elsewhere meanwhile is then the one shown. While any of them has a next book, the row for
+  it keeps its room, so nothing below jumps from card to card.
+- **Next in the series** follows the rule of Up Next (`BrowseModel.next`).
+- **The line on top** takes the place of search and boxes once they are scrolled away, and stands above every list.
+  It lies over the books and takes no room of its own, so nothing moves when it comes.
+- **Which lists, in which order** (`ListLayout`) is one choice for boxes and line, kept on the device. Hiding one
+  takes away its box and its word; what leads there from elsewhere still does.
+- **The small bar** is away only while the card of its own book is on the screen. Between shown and gone there is a
+  stretch where it stays as it was, so it can't flicker. On iOS 26.0 it always stays.
+- **Discover** (`DiscoverModel`) stands there with nothing in progress: books that were not started, of a series the
+  first one only, and none of a series that was begun. Their order comes from the day and the book's id, so it
+  holds for a day. It is worked out on the device, beside the screen: after a load, when a book is begun or
+  finished (`LibraryModel.turns`), and when Up Next changes. Never as a place moves on.
+- **A wide page** has the books on the left and Listening on the right: the cards, the next book, Up Next. What is
+  opened takes the place of Listening. The two meet at the open Duo's fold (`BookPlace`), and so do the two halves of
+  Listening with the list put away.
 - **Series, authors and narrators** are worked out on the device from the list of books, beside the
   screen (`BrowseModel`): what was there stays until the new is ready, and another library's is never
   shown. Offline the downloads stand in, with their own series and narrators. A series whose name has a
@@ -188,9 +193,8 @@ Play they are looked at in this order, and the first that moves the place rules 
 - **Search** looks in everything. An author stands on top, with their series and books below those
   found by their own name; one or two letters, or letters inside a name, bring the author alone.
 - **List or covers** is remembered by each screen (`BookLayouts`).
-- **The five pages** (Books, Series, Authors, Narrators, Lists) are one screen with a switch. It comes
-  back to the page, the order and the place it was left at, folded or open (`Navigation`,
-  `ScrollPlaces`). What is opened from it is one path, beside the page where there is room.
+- **Each list** comes back at the order and the place it was left at, folded or open (`ScrollPlaces`). What is
+  opened from it is one path, beside the page where there is room.
 - **Play on a row** starts the book and leaves the list. In a list of the server's, the books after it go
   to Up Next. **A series has one line that plays:** Start, Next, Carry On, or Listen Again, which asks first.
 - **Lists** are only shown and played. Making and changing them is still to come.

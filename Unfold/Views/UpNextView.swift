@@ -8,6 +8,8 @@ struct UpNextPanel: View {
     let upNext: UpNextModel
     let ahead: AheadDownloads
     let client: ABSClient
+    /// Shows a book. Nil in the player, where there is no page for one.
+    var open: ((String) -> Void)?
 
     var body: some View {
         PanelList {
@@ -38,7 +40,7 @@ struct UpNextPanel: View {
     private var picks: some View {
         Section {
             ForEach(upNext.picked) { book in
-                UpNextRow(book: book, client: client)
+                row(book)
                     .swipeActions {
                         Button("Take Off", systemImage: "minus.circle", role: .destructive) { remove(book) }.tint(.red)
                     }
@@ -61,7 +63,7 @@ struct UpNextPanel: View {
     private var series: some View {
         Section {
             ForEach(upNext.fromSeries) { book in
-                UpNextRow(book: book, client: client)
+                row(book)
                     .contextMenu {
                         playNow(book)
                         Button("Add to Your Picks", systemImage: "text.badge.plus") { Task { await upNext.add([book.id]) } }
@@ -76,6 +78,16 @@ struct UpNextPanel: View {
         Section {
             ContentUnavailableView("Nothing Up Next", systemImage: PlayerPanel.upNext.symbol,
                                    description: Text("Add a book from its page, or hold its cover. The rest of a series comes by itself."))
+        }
+    }
+
+    @ViewBuilder private func row(_ book: UpNextBook) -> some View {
+        if let open {
+            Button { open(book.id) } label: { UpNextRow(book: book, client: client).contentShape(.rect) }
+                .buttonStyle(.plain)
+                .accessibilityHint("Shows the book")
+        } else {
+            UpNextRow(book: book, client: client)
         }
     }
 

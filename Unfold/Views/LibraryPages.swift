@@ -1,104 +1,273 @@
 import SwiftUI
 import UnfoldKit
 
-/// Books, Series, Authors, Narrators and Lists, with the switch between them.
+/// The whole library on one page: the books, with what is being heard, the search and a box for each list above
+/// them. Scrolled down, search and boxes become one line on top, and a list stands in the place of the books
+/// with that line above it. Beside a page what is being heard is in the other half.
 struct LibraryPages: View {
     let tools: LibraryTools
     @Bindable var navigation: Navigation
     let isBesidePage: Bool
     /// What is open beside the page.
     let chosen: LibraryStop?
+    @Environment(AppModel.self) private var app
+    @State private var sign = SyncModel.Sign.allThere
+    @State private var isSignLeaving = false
+    @State private var showsSync = false
+    @State private var isCustomizing = false
 
     private var page: BookLayouts.Screen { navigation.libraryPage }
 
     var body: some View {
-        // Not a bar over the page: with one the system hid the switch and the top of the page behind its blur.
-        VStack(spacing: 0) {
-            PageSwitch(page: $navigation.libraryPage)
-            switch page {
-            case .series, .authors, .narrators: ShelvesPage(page: page, tools: tools, navigation: navigation, chosen: chosen)
-            case .lists: ListsPage(tools: tools, navigation: navigation, chosen: chosen)
-            case .books, .downloads: BooksPage(tools: tools, navigation: navigation, isBesidePage: isBesidePage, chosen: chosen)
-            }
-        }
-        .navigationTitle(tools.library.current?.name ?? "Library")
-        .toolbarTitleDisplayMode(.inlineLarge)
-        .toolbarTitleMenu {
-            ForEach(tools.library.libraries) { choice in
-                Button(choice.name) {
-                    navigation.libraryPath = []
-                    Task { await tools.library.choose(choice) }
+        Group {
+            if navigation.isSearching {
+                SearchView(browse: tools.browse, tools: tools) { navigation.isSearching = false }
+            } else if page == .books {
+                BooksPage(tools: tools, navigation: navigation, isBesidePage: isBesidePage, chosen: chosen) {
+                    LibraryHead(tools: tools, navigation: navigation, sign: sign, isSignLeaving: isSignLeaving, showsSync: $showsSync, isCustomizing: $isCustomizing)
+                }
+            } else {
+                // Not a bar over the page: with one the system hid the line and the top of the page behind its blur.
+                VStack(spacing: 0) {
+                    ListLine(navigation: navigation)
+                    list
                 }
             }
         }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Downloads", systemImage: "arrow.down.circle") { tools.open(.downloads) }
-            }
-            // Beside a page the bar has the button that puts the list away too. With a fifth thing in it the
-            // library's name would be cut, so there Books has this one in its menu.
-            if !isBesidePage || page != .books {
-                ToolbarItem(placement: .topBarTrailing) { LayoutButton(layout: Bindable(navigation.layouts)[page]) }
-            }
+        // What the page is called when a book is on top of it. Its own title scrolls away with it.
+        .navigationTitle(tools.library.current?.name ?? "Library")
+        .toolbar(.hidden, for: .navigationBar)
+        .background { SyncWatch(library: tools.library, shown: $sign, isLeaving: $isSignLeaving) }
+        // For the number on their box: the server has no shorter answer.
+        .task(id: tools.library.current?.id) {
+            if navigation.lists[.lists], tools.browse.lists == nil { await tools.browse.loadLists() }
         }
-        .refreshable {
-            await tools.library.load()
-            if page == .lists { await tools.browse.loadLists() }
+        // Not on the sign, which may go while the sheet is open.
+        .sheet(isPresented: $showsSync) {
+            if let sync = app.sync { SyncSheet(sync: sync, library: tools.library, client: tools.client) }
+        }
+        .sheet(isPresented: $isCustomizing) { CustomizeLists(navigation: navigation) }
+    }
+
+    @ViewBuilder private var list: some View {
+        switch page {
+        case .books, .series, .authors, .narrators:
+            ShelvesPage(page: page, tools: tools, navigation: navigation, chosen: chosen).refreshable { await tools.library.load() }
+        case .lists:
+            ListsPage(tools: tools, navigation: navigation, chosen: chosen).refreshable {
+                await tools.library.load()
+                await tools.browse.loadLists()
+            }
+        case .upNext: UpNextPage(tools: tools)
+        case .downloads: DownloadsView()
         }
     }
 }
 
-/// The five pages, one tap each, in smaller type where the page is narrow. Very large text leaves room
-/// for the one on the screen alone, and a menu has the others. A row that scrolls came out empty up here.
-private struct PageSwitch: View {
-    @Binding var page: BookLayouts.Screen
+/// The name of the library with the buttons for its books, and the sync sign while there is something to say.
+private struct LibraryHead: View {
+    let tools: LibraryTools
+    let navigation: Navigation
+    let sign: SyncModel.Sign
+    let isSignLeaving: Bool
+    @Binding var showsSync: Bool
+    @Binding var isCustomizing: Bool
+    @Environment(\.dynamicTypeSize) private var type
+
+    private var library: LibraryModel { tools.library }
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            choices(.headline, spacing: 18)
-            choices(.subheadline.weight(.semibold), spacing: 12)
-            choices(.footnote.weight(.semibold), spacing: 9)
-            Menu {
-                Picker("Show", selection: $page) {
-                    ForEach(Navigation.libraryPages, id: \.self) { Text($0.title).tag($0) }
+        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 8))
+        layout {
+            title.frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) {
+                if sign != .allThere {
+                    SyncSign(sign: sign, isLeaving: isSignLeaving, library: library, hasWords: !type.isAccessibilitySize) { showsSync = true }
                 }
-            } label: {
-                Label(page.title, systemImage: "chevron.down").labelStyle(TitleThenIcon()).font(.headline)
+                HStack(spacing: 0) {
+                    LayoutButton(layout: Bindable(navigation.layouts)[.books]).frame(width: 46, height: 44).contentShape(.rect)
+                    menu
+                }
+                .labelStyle(.iconOnly)
+                .font(.title3)
+                .foregroundStyle(.primary)
+                .buttonStyle(.plain)
+                .dynamicTypeSize(...DynamicTypeSize.xLarge)
+                .glassEffect(.regular.interactive(), in: .capsule)
             }
+            // The title gives way, not the words on the sign.
+            .fixedSize()
         }
-        .padding(.horizontal)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(.bottom, 4)
-        .sensoryFeedback(.selection, trigger: page)
     }
 
-    private func choices(_ font: Font, spacing: CGFloat) -> some View {
-        HStack(spacing: spacing) {
-            ForEach(Navigation.libraryPages, id: \.self) { choice in
-                Button { page = choice } label: {
-                    Text(choice.title)
-                        .font(font)
-                        .fixedSize()
-                        .foregroundStyle(choice == page ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                        .frame(minHeight: 40)
-                        .overlay(alignment: .bottom) {
-                            if choice == page { Capsule().fill(.tint).frame(height: 3) }
-                        }
-                        .contentShape(.rect)
+    /// With more than one library its name is the way to the others.
+    @ViewBuilder private var title: some View {
+        let name = Text(library.current?.name ?? "Library").font(.largeTitle.bold())
+        if library.libraries.count > 1 {
+            Menu {
+                Picker("Library", selection: Binding(get: { library.current?.id }, set: choose)) {
+                    ForEach(library.libraries) { Text($0.name).tag(Optional($0.id)) }
                 }
-                .buttonStyle(.plain)
-                .accessibilityAddTraits(choice == page ? .isSelected : [])
+            } label: {
+                HStack(spacing: 6) {
+                    name.lineLimit(1).minimumScaleFactor(0.5)
+                    Image(systemName: "chevron.down").font(.headline).foregroundStyle(.secondary)
+                }
+                .contentShape(.rect)
             }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(.isHeader)
+        } else {
+            name.lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
+        }
+    }
+
+    private func choose(_ id: String?) {
+        guard let choice = library.libraries.first(where: { $0.id == id }), choice != library.current else { return }
+        navigation.libraryPath = []
+        Task { await library.choose(choice) }
+    }
+
+    private var menu: some View {
+        Menu {
+            Picker("Show", selection: Bindable(library).filter) {
+                ForEach(ProgressFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            Picker("Sort By", selection: Bindable(library).sort) {
+                ForEach(BookSort.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            Divider()
+            Button("Customize Lists", systemImage: "slider.horizontal.3") { isCustomizing = true }
+        } label: {
+            Label("Filter and Sort", systemImage: "line.3.horizontal.decrease")
+                .foregroundStyle(library.filter == .all ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
+                .frame(width: 46, height: 44)
+                .contentShape(.rect)
         }
     }
 }
 
-private struct TitleThenIcon: LabelStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        HStack(spacing: 6) {
-            configuration.title
-            configuration.icon.imageScale(.small)
+/// Looks like the field it opens.
+private struct SearchBox: View {
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                Text(SearchView.prompt).lineLimit(1).minimumScaleFactor(0.8)
+            }
+            .foregroundStyle(.secondary)
+            .searchFieldShape()
         }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Search")
+        .accessibilityHint(SearchView.prompt)
+    }
+}
+
+/// A box for each list, with how many there are in it. Two columns, and one for the largest text.
+private struct ListBoxes: View {
+    let browse: BrowseModel
+    let navigation: Navigation
+    @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: type.isAccessibilitySize ? 1 : 2), spacing: 10) {
+            ForEach(navigation.lists.shown, id: \.self) { list in
+                Button { navigation.go(to: list) } label: {
+                    HStack(spacing: 6) {
+                        Text(list.title).lineLimit(1).minimumScaleFactor(0.7)
+                        Spacer(minLength: 0)
+                        if let count = count(of: list) { Text("\(count)").foregroundStyle(.secondary).monospacedDigit() }
+                        Image(systemName: "chevron.forward").font(.caption2.bold()).foregroundStyle(.tertiary).accessibilityHidden(true)
+                    }
+                    .font(.subheadline)
+                    .padding(.horizontal, 14)
+                    .frame(minHeight: 46)
+                    .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 14))
+                    .contentShape(.rect(cornerRadius: 14))
+                    .accessibilityElement(children: .combine)
+                }
+                .buttonStyle(.plain)
+                .contextMenu { Button("Hide \(list.title)", systemImage: "eye.slash") { withAnimation { navigation.lists[list] = false } } }
+            }
+        }
+    }
+
+    /// Nil while nobody knows.
+    private func count(of list: BookLayouts.Screen) -> Int? {
+        switch list {
+        case .books: nil
+        case .series: browse.isWorking ? nil : browse.series.count
+        case .authors: browse.isWorking ? nil : browse.authors.count
+        case .narrators: browse.isWorking ? nil : browse.narrators.count
+        case .lists: browse.lists?.count
+        case .upNext: app.upNext?.books.count
+        case .downloads: app.downloads.downloaded.count
+        }
+    }
+}
+
+/// The search and the lists as one line on top, which slides sideways where it doesn't fit.
+private struct ListLine: View {
+    static let height: CGFloat = 48
+    let navigation: Navigation
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 0) {
+                Button("Search", systemImage: "magnifyingglass") { navigation.isSearching = true }
+                    .labelStyle(.iconOnly)
+                    .font(.title3.weight(.medium))
+                    .frame(width: 44, height: 44)
+                    .contentShape(.rect)
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                    .padding(.leading, 6)
+                ScrollViewReader { line in
+                    ScrollView(.horizontal) {
+                        HStack(spacing: 20) {
+                            ForEach([.books] + navigation.lists.shown, id: \.self) { word($0) }
+                        }
+                    }
+                    .contentMargins(.leading, 8, for: .scrollContent)
+                    .contentMargins(.trailing, 24, for: .scrollContent)
+                    .scrollIndicators(.hidden)
+                    // The words go under the edge softly: there are more.
+                    .overlay(alignment: .trailing) {
+                        Rectangle().fill(.background).frame(width: 24).mask {
+                            LinearGradient(colors: [.clear, .black], startPoint: .leading, endPoint: .trailing)
+                        }
+                        .allowsHitTesting(false)
+                    }
+                    .onAppear { line.scrollTo(navigation.libraryPage, anchor: .center) }
+                    .onChange(of: navigation.libraryPage) { _, page in
+                        withAnimation(reduceMotion ? nil : .smooth) { line.scrollTo(page, anchor: .center) }
+                    }
+                }
+            }
+            Divider().padding(.horizontal)
+        }
+        .buttonStyle(.plain)
+        .background { Rectangle().fill(.background).ignoresSafeArea(edges: .top) }
+        .sensoryFeedback(.selection, trigger: navigation.libraryPage)
+    }
+
+    private func word(_ page: BookLayouts.Screen) -> some View {
+        let isChosen = page == navigation.libraryPage
+        return Button { navigation.go(to: page) } label: {
+            Text(page.title)
+                .font(.headline)
+                .fixedSize()
+                .foregroundStyle(isChosen ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                .frame(minHeight: Self.height - 1)
+                .overlay(alignment: .bottom) { if isChosen { Capsule().fill(.tint).frame(height: 3) } }
+                .contentShape(.rect)
+        }
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
+        .id(page)
     }
 }
 
@@ -110,6 +279,7 @@ extension BookLayouts.Screen {
         case .authors: "Authors"
         case .narrators: "Narrators"
         case .lists: "Lists"
+        case .upNext: PlayerPanel.upNext.title
         case .downloads: "Downloads"
         }
     }
@@ -154,17 +324,16 @@ struct Chip: View {
     }
 }
 
-/// A page's chips and then its things, as a list or as a wall of covers. It comes back where it was
+/// What stands above and then the things, as a list or as a wall of covers. It comes back where it was
 /// left, folded or not, and only draws what is on the screen.
-struct LibraryWall<Thing: Identifiable, Chips: View, Row: View, Cell: View>: View where Thing.ID == String {
+struct LibraryWall<Thing: Identifiable, Top: View, Row: View, Cell: View>: View where Thing.ID == String {
     let page: BookLayouts.Screen
     let things: [Thing]
     let layout: BookLayout
     let places: ScrollPlaces
-    @ViewBuilder let chips: () -> Chips
+    @ViewBuilder let top: () -> Top
     @ViewBuilder let row: (Thing) -> Row
     @ViewBuilder let cell: (Thing) -> Cell
-    @Environment(AppModel.self) private var app
     @ScaledMetric(relativeTo: .footnote) private var scaled: CGFloat = 104
     @Environment(\.dynamicTypeSize) private var type
     /// Very large text gets one column on a phone: in two its words are cut.
@@ -173,95 +342,131 @@ struct LibraryWall<Thing: Identifiable, Chips: View, Row: View, Cell: View>: Vie
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 8) {
-                if let library = app.library, let notice = LibraryNotice(app: app, library: library) { NoticeBox(notice: notice) }
-                ScrollView(.horizontal) { HStack(spacing: 8, content: chips) }
-                    .scrollIndicators(.hidden)
-                    .scrollClipDisabled()
-                switch layout {
-                case .list:
-                    LazyVStack(spacing: 0) {
-                        ForEach(things) { thing in
-                            VStack(spacing: 0) {
-                                row(thing)
-                                Divider()
+                top()
+                Group {
+                    switch layout {
+                    case .list:
+                        LazyVStack(spacing: 0) {
+                            ForEach(things) { thing in
+                                VStack(spacing: 0) {
+                                    row(thing)
+                                    Divider()
+                                }
                             }
                         }
+                        .scrollTargetLayout()
+                    case .grid:
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: cover), spacing: 14, alignment: .top)], spacing: 16) {
+                            ForEach(things) { cell($0) }
+                        }
+                        .scrollTargetLayout()
                     }
-                    .scrollTargetLayout()
-                case .grid:
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: cover), spacing: 14, alignment: .top)], spacing: 16) {
-                        ForEach(things) { cell($0) }
-                    }
-                    .scrollTargetLayout()
                 }
+                .padding(.horizontal)
             }
-            .padding(.horizontal)
             .padding(.bottom)
         }
         .scrollPosition(id: places.binding(page, first: things.first?.id), anchor: .top)
     }
 }
 
-/// Every book, or those not started or in progress with one tap.
-private struct BooksPage: View {
+/// Above a list: how to sort it, and list or covers.
+private struct ListChoices<Chips: View>: View {
+    let page: BookLayouts.Screen
+    let navigation: Navigation
+    @ViewBuilder let chips: Chips
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if let library = app.library, let notice = LibraryNotice(app: app, library: library) { NoticeBox(notice: notice) }
+            HStack(spacing: 8) {
+                chips
+                Spacer(minLength: 0)
+                LayoutButton(layout: Bindable(navigation.layouts)[page])
+                    .labelStyle(.iconOnly).font(.title3).buttonStyle(.plain).frame(width: 44, height: 44).contentShape(.rect)
+            }
+        }
+        .padding(.horizontal)
+        .padding(.top, 8)
+    }
+}
+
+/// Every book, or those the menu picks, under everything else there is on the page.
+private struct BooksPage<Head: View>: View {
     let tools: LibraryTools
     let navigation: Navigation
     let isBesidePage: Bool
     let chosen: LibraryStop?
+    @ViewBuilder let head: Head
     @Environment(AppModel.self) private var app
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Search and boxes went up out of sight, and are the line on top.
+    @State private var isFlat = false
 
     private var library: LibraryModel { tools.library }
 
     var body: some View {
+        let _ = Redraws.count("BooksPage")
         // When the library can't load, the books on the device stand in for it.
         let all = tools.browse.showsDownloadsOnly ? tools.browse.downloaded : library.books
         let shown = library.arranged(all)
         LibraryWall(page: .books, things: shown, layout: navigation.layouts[.books], places: navigation.places) {
-            ForEach(filters, id: \.self) { filter in
-                Chip(filter.title, isOn: library.filter == filter) { show(library.filter == filter ? .all : filter) }
+            VStack(alignment: .leading, spacing: 18) {
+                VStack(alignment: .leading, spacing: 12) {
+                    head
+                    // With the library still here, the sync sign says that the server is away.
+                    if app.signInNeeded || library.books.isEmpty, let notice = LibraryNotice(app: app, library: library) { NoticeBox(notice: notice) }
+                }
+                .padding(.horizontal)
+                if !isBesidePage { CurrentBooks(tools: tools, navigation: navigation) }
+                if all.isEmpty {
+                    LibraryEmpty(library: library).frame(maxWidth: .infinity).padding(.top, 60)
+                } else {
+                    VStack(spacing: 10) {
+                        SearchBox { navigation.isSearching = true }
+                        ListBoxes(browse: tools.browse, navigation: navigation)
+                    }
+                    .padding(.horizontal)
+                    .onGeometryChange(for: Bool.self) { [height = ListLine.height] in $0.frame(in: .named("books")).maxY < height } action: { isFlat = $0 }
+                    heading(shown.count)
+                    if shown.isEmpty {
+                        ContentUnavailableView("No \(library.filter.title) Books", systemImage: "line.3.horizontal.decrease.circle")
+                    }
+                }
             }
+            .padding(.top, 8)
         } row: { book in
             LibraryRow(book: book, isChosen: chosen == .book(book.id), tools: tools)
         } cell: { book in
             CoverCell(book: book, isChosen: chosen == .book(book.id), tools: tools)
         }
-        .id("\(library.sort) \(library.filter) \(library.current?.id ?? "")")
-        .overlay {
-            if shown.isEmpty, !all.isEmpty {
-                ContentUnavailableView("No \(library.filter.title) Books", systemImage: "line.3.horizontal.decrease.circle")
+        .coordinateSpace(.named("books"))
+        // Before the line: it scrolls too, and with a refresh of its own its words were gone under a status bar.
+        .refreshable { await library.load() }
+        .overlay(alignment: .top) {
+            if isFlat, !all.isEmpty { ListLine(navigation: navigation).transition(.opacity) }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isFlat)
+        .onChange(of: library.sort) { navigation.places.forget(.books) }
+        .onChange(of: library.filter) { navigation.places.forget(.books) }
+        .onChange(of: library.current?.id) { navigation.places.forget(.books) }
+    }
+
+    /// What the books below are, as the filter has them: a filter must be seen.
+    private func heading(_ count: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            if tools.browse.showsDownloadsOnly {
+                MoreTitle("Downloaded") { tools.open(.downloads) }
             } else {
-                LibraryEmpty(library: library)
+                Text(library.filter == .all ? "All Books" : library.filter.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
             }
+            Spacer(minLength: 0)
+            if library.filter != .all { Button("Show All") { library.filter = .all }.font(.subheadline).buttonStyle(.borderless) }
+            Text("\(count)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit().accessibilityLabel(bookCount(count))
         }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu("Filter and Sort", systemImage: "line.3.horizontal.decrease") {
-                    Picker("Show", selection: Binding(get: { library.filter }, set: show)) {
-                        ForEach(ProgressFilter.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    Picker("Sort By", selection: Binding(get: { library.sort }, set: sort)) {
-                        ForEach(BookSort.allCases, id: \.self) { Text($0.title).tag($0) }
-                    }
-                    if isBesidePage { LayoutButton(layout: Bindable(navigation.layouts)[.books]) }
-                }
-            }
-        }
-    }
-
-    /// The two asked for most, and the one from the menu when it is on: a filter must be seen.
-    private var filters: [ProgressFilter] {
-        let usual: [ProgressFilter] = [.inProgress, .notStarted]
-        return library.filter == .all || usual.contains(library.filter) ? usual : [library.filter] + usual
-    }
-
-    private func show(_ filter: ProgressFilter) {
-        navigation.places.forget(.books)
-        library.filter = filter
-    }
-
-    private func sort(_ sort: BookSort) {
-        navigation.places.forget(.books)
-        library.sort = sort
+        .padding(.horizontal)
+        .padding(.top, 4)
     }
 }
 
@@ -285,10 +490,12 @@ private struct ShelvesPage: View {
     var body: some View {
         let shelves = shelves
         LibraryWall(page: page, things: shelves, layout: navigation.layouts[page], places: navigation.places) {
-            ForEach(ShelfOrder.allCases, id: \.self) { order in
-                Chip(order.title, isOn: browse.order == order) {
-                    for page in [BookLayouts.Screen.series, .authors, .narrators] { navigation.places.forget(page) }
-                    browse.order = order
+            ListChoices(page: page, navigation: navigation) {
+                ForEach(ShelfOrder.allCases, id: \.self) { order in
+                    Chip(order.title, isOn: browse.order == order) {
+                        for page in [BookLayouts.Screen.series, .authors, .narrators] { navigation.places.forget(page) }
+                        browse.order = order
+                    }
                 }
             }
         } row: { shelf in
@@ -358,8 +565,10 @@ private struct ListsPage: View {
     var body: some View {
         let lists = browse.lists
         LibraryWall(page: .lists, things: lists ?? [], layout: navigation.layouts[.lists], places: navigation.places) {
-            if let error = browse.listsError, lists != nil {
-                Label(error.message, systemImage: "wifi.exclamationmark").font(.subheadline).foregroundStyle(.secondary)
+            ListChoices(page: .lists, navigation: navigation) {
+                if let error = browse.listsError, lists != nil {
+                    Label(error.message, systemImage: "wifi.exclamationmark").font(.subheadline).foregroundStyle(.secondary)
+                }
             }
         } row: { list in
             ShelfRow(picture: ShelfPicture(covers: list.covers, client: tools.client, size: 56), name: list.name, detail: list.detail,

@@ -1,9 +1,9 @@
 import SwiftUI
 import UnfoldKit
 
-/// The Library: a switch for its five pages, and what is opened from them. In a narrow window a page
-/// pushes the book; in a wide one, lying or upright, the two are side by side, and the list can be put
-/// away. The system's split view hides the pages upright.
+/// The Library: its page, and what is opened from it. In a narrow window the page pushes the book; in a wide
+/// one, lying or upright, the two are side by side, and the list can be put away. The other half has what is
+/// being heard until something is opened. The system's split view hides the pages upright.
 struct LibraryView: View {
     @Bindable var library: LibraryModel
     let browse: BrowseModel
@@ -28,7 +28,7 @@ struct LibraryView: View {
 
     var body: some View {
         let _ = Redraws.count("LibraryView")
-        ListBesidePage(isWide: isWide, isListAway: isListAway) { list } page: { chosen }
+        ListBesidePage(isWide: isWide, isListAway: isListAway, isHalf: true) { list } page: { chosen }
     }
 
     private var list: some View {
@@ -37,51 +37,38 @@ struct LibraryView: View {
                          isBesidePage: isWide, chosen: isWide ? navigation.libraryPath.first : nil)
                 // The system keeps the room of the menu at the side free in every list, this one in the middle too.
                 .ignoresSafeArea(isWide ? .container : [], edges: .trailing)
-                .toolbar { if isWide, !isListAway { listButton } }
                 .navigationDestination(for: LibraryStop.self) { page($0) }
         }
     }
 
-    /// What was opened from the list, beside it or in its place.
+    /// What was opened from the list, beside it, or what is being heard. The button for the list stays in its bar:
+    /// the list has none.
     @ViewBuilder private var chosen: some View {
         if let first = navigation.libraryPath.first {
             NavigationStack(path: rest) {
                 page(first)
                     .toolbar {
-                        if isListAway {
-                            // First, so it is in the same place on every page.
-                            listButton
-                            ToolbarSpacer(.fixed, placement: .topBarLeading)
-                            ToolbarItem(placement: .topBarLeading) {
-                                Button("Back", systemImage: "chevron.backward") { navigation.libraryPath = [] }
-                            }
+                        // First, so it is in the same place on every page.
+                        listButton
+                        ToolbarSpacer(.fixed, placement: .topBarLeading)
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Back", systemImage: "chevron.backward") { navigation.libraryPath = [] }
                         }
                     }
-                    .navigationDestination(for: LibraryStop.self) { page($0).toolbar { if isListAway { listButton } } }
+                    .navigationDestination(for: LibraryStop.self) { page($0).toolbar { listButton } }
             }
             .id(first)
         } else {
             NavigationStack {
-                Group {
-                    if !library.continueListening.isEmpty {
-                        ContinueShelf(library: library, player: player, client: client) { navigation.libraryPath = [.book($0)] }
-                            .navigationTitle("Continue Listening")
-                            .navigationBarTitleDisplayMode(.inline)
-                    } else {
-                        ContentUnavailableView {
-                            Label("Choose a Book", systemImage: "book")
-                        } actions: {
-                            // The books, and what keeps them from loading, are all in the list.
-                            if isListAway { Button("Show List") { navigation.isListHidden = false } }
-                        }
-                    }
-                }
-                .toolbar { if isListAway { listButton } }
+                ListeningPage(tools: tools { navigation.libraryPath = [$0] }, navigation: navigation)
+                    .navigationTitle("Listening")
+                    .inlineTitle()
+                    .toolbar { listButton }
             }
         }
     }
 
-    private var listButton: SideListButton { SideListButton(isListAway: $navigation.isListHidden) }
+    private var listButton: SideListButton { SideListButton(isListAway: $navigation.isListHidden, isOnPage: true) }
 
     private func page(_ stop: LibraryStop) -> some View {
         LibraryStopPage(stop: stop, tools: tools { navigation.libraryPath.append($0) }, path: $navigation.libraryPath, openPlayer: openPlayer)
@@ -119,19 +106,7 @@ struct LibraryNotice {
     }
 }
 
-/// The notice in a list.
-struct NoticeSection: View {
-    let notice: LibraryNotice
-
-    var body: some View {
-        Section {
-            Label(notice.message, systemImage: notice.symbol).font(.subheadline)
-            Button(notice.action, action: notice.run).foregroundStyle(.tint)
-        }
-    }
-}
-
-/// The notice above shelves of covers.
+/// The notice above the books.
 struct NoticeBox: View {
     let notice: LibraryNotice
 
@@ -255,43 +230,5 @@ struct BookRow: View {
         }
         .accessibilityElement(children: .combine)
         .bookMenu(book.id)
-    }
-}
-
-/// The right pane before a book is chosen, unfolded: the books in progress as big covers, with
-/// how much is left and a play button on each.
-struct ContinueShelf: View {
-    let library: LibraryModel
-    let player: Player
-    let client: ABSClient
-    let open: (String) -> Void
-    @ScaledMetric(relativeTo: .body) private var scaled: CGFloat = 180
-    private var cover: CGFloat { min(scaled, 280) }
-
-    var body: some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: cover), spacing: 20, alignment: .top)], spacing: 24) {
-                ForEach(library.continueListening) { book in
-                    VStack(alignment: .leading, spacing: 6) {
-                        Button { open(book.id) } label: {
-                            CoverView(bookID: book.id, client: client, size: cover)
-                                .shadow(radius: 8, y: 4)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(book.title)
-                        .accessibilityHint("Shows the book")
-                        Text(book.title).font(.headline).lineLimit(2)
-                        HStack {
-                            LeftText(library: library, book: book).font(.subheadline).foregroundStyle(.secondary)
-                            Spacer()
-                            PlayBookButton(book: book, player: player)
-                                .padding([.vertical, .trailing], -6)
-                        }
-                    }
-                    .frame(width: cover)
-                }
-            }
-            .padding(24)
-        }
     }
 }

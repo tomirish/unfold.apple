@@ -1,19 +1,22 @@
 import SwiftUI
 import UnfoldKit
 
-/// Whatever was opened from Home, the Library or a search.
+/// Whatever was opened from the Library, Stats or a search.
 struct LibraryStopPage: View {
     let stop: LibraryStop
     let tools: LibraryTools
     /// What it stands on.
     @Binding var path: [LibraryStop]
     let openPlayer: () -> Void
-    @Environment(AppModel.self) private var app
 
     var body: some View {
         switch stop {
         case .downloads: DownloadsView()
-        case .row(let row): HomeRowPage(row: row, tools: tools)
+        case .upNext:
+            UpNextPage(tools: tools)
+                .navigationTitle(PlayerPanel.upNext.title)
+                .inlineTitle()
+        case .discover: DiscoverPage(tools: tools)
         case .book(let id):
             BookView(bookID: id, player: tools.player, client: tools.client, openPlayer: openPlayer).id(id)
                 .environment(\.openSeries) { Navigation.goToSeries($0, in: &path) }
@@ -25,11 +28,23 @@ struct LibraryStopPage: View {
                 Gone(isWorking: tools.browse.isWorking)
             }
         case .list(let id):
-            if let list = tools.browse.lists?.first(where: { $0.id == id }) ?? app.home?.list(id) {
+            if let list = tools.browse.lists?.first(where: { $0.id == id }) {
                 ListPage(list: list, tools: tools, openPlayer: openPlayer)
             } else {
                 Gone(isWorking: tools.browse.isWorking)
             }
+        }
+    }
+}
+
+/// The player's list of what plays next, with a way to each book's page.
+struct UpNextPage: View {
+    let tools: LibraryTools
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if let upNext = app.upNext, let ahead = app.ahead {
+            UpNextPanel(player: tools.player, upNext: upNext, ahead: ahead, client: tools.client) { tools.open(.book($0)) }.listStyle(.plain)
         }
     }
 }
