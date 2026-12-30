@@ -111,6 +111,13 @@ public final class UpNextModel {
         return books.first?.id
     }
 
+    /// The book that plays when this one ends, for the one in the player or the one it would go on with: `inSeries`
+    /// finds the next of its series where the list here follows another book.
+    public func next(after bookID: String, inSeries: (String) -> BookSummary?) -> BookSummary? {
+        if bookID == current { return books.first { $0.id != bookID }?.summary }
+        return picked.first { $0.id != bookID }?.summary ?? (continuesSeries ? inSeries(bookID) : nil)
+    }
+
     /// The book of the same series the listener came from, whose speed a book without its own takes.
     public func bookBefore(_ bookID: String) -> String? {
         guard let shelf = saved.shelf, shelf.has(bookID), shelf.bookID != bookID else { return nil }
