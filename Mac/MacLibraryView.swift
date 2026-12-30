@@ -324,4 +324,5 @@ struct MacPlayerBar: View {
             }
             .buttonStyle(.borderless)
         }
-    }}
+    }
+}
