@@ -49,7 +49,11 @@ final class Navigation {
     static let listKey = "libraryListHidden", rowsKey = "profileRowsHidden"
     /// Now Playing, over everything. This and `bookPage` are the only two things opened over the tabs,
     /// for the bar, a book's page and a tap on a widget alike, and never both at once.
-    var nowPlaying: NowPlayingRequest?
+    var nowPlaying: NowPlayingRequest? {
+        didSet { if nowPlaying != nil { isCovered = true } }
+    }
+    /// From its opening until it is gone from the screen, which is a moment after `nowPlaying` is nil again.
+    private(set) var isCovered = false
     /// A book's own page over the tabs, for a book that isn't loaded.
     var bookPage: BookPageRequest?
     /// The player opens once the page over the tabs has gone.
@@ -86,9 +90,10 @@ final class Navigation {
 
     /// Whether this book, the one in the small bar, is on the screen in larger form: then the bar says nothing new.
     /// `isWide` when the Library has its two halves: the player is in the right one until something is opened there.
-    /// In a narrow one it is the book's card.
+    /// In a narrow one it is the book's card. Not under the player over everything: a bar that goes meanwhile
+    /// leaves the menu of a phone unfolded under it at the bottom.
     func showsCurrentBook(_ bookID: String?, isWide: Bool) -> Bool {
-        guard tab == .library, libraryPath.isEmpty else { return false }
+        guard tab == .library, libraryPath.isEmpty, !isCovered else { return false }
         return isWide || (areCardsInView && deck.chosen == bookID && libraryPage == .books && !isSearching)
     }
 
@@ -108,6 +113,7 @@ final class Navigation {
     /// The player over everything was closed. Opened on a folded phone, it can lie over a wide Library: the same
     /// player without the list would look as if nothing had closed.
     func playerClosed(isWide: Bool) {
+        isCovered = false
         if isWide, tab == .library, libraryPath.isEmpty, isListHidden { isListHidden = false }
     }
 

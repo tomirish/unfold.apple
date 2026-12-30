@@ -67,6 +67,12 @@ struct LibraryPlaceTests {
         // With the list away the player has all the room, and is there all the same.
         navigation.isListHidden = true
         #expect(navigation.showsCurrentBook("b1", isWide: true))
+        // Under the player over everything the bar stays, until that one is gone.
+        navigation.nowPlaying = NowPlayingRequest()
+        navigation.nowPlaying = nil
+        #expect(!navigation.showsCurrentBook("b1", isWide: false) && !navigation.showsCurrentBook("b1", isWide: true))
+        navigation.playerClosed(isWide: true)
+        #expect(navigation.showsCurrentBook("b1", isWide: false) && navigation.showsCurrentBook("b1", isWide: true))
         navigation.tab = .stats
         #expect(!navigation.showsCurrentBook( "b1", isWide: false) && !navigation.showsCurrentBook( "b1", isWide: true))
     }
