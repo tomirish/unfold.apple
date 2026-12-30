@@ -157,6 +157,21 @@ private extension View {
     }
 }
 
+/// The bar's content, which follows the book each second so that nothing around it has to.
+struct CurrentBookBar: View {
+    let library: LibraryModel
+    let player: Player
+    let client: ABSClient
+    let open: (String) -> Void
+
+    var body: some View {
+        let _ = Redraws.count("CurrentBookBar")
+        if let book = CurrentBook(player: player, library: library) {
+            MiniPlayerBar(book: book, player: player, client: client) { open(book.id) }
+        }
+    }
+}
+
 /// How often the body of each larger view ran, for the test that a playing book redraws the small
 /// bar and nothing else.
 @MainActor

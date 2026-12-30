@@ -51,7 +51,7 @@ private final class FilesServer: HTTPTransport, @unchecked Sendable {
 @MainActor
 @Suite(.serialized)
 struct BookFileAppTests {
-    private struct World {
+    @MainActor private struct World {
         let app: AppModel
         let library: LibraryModel
         let player: Player
@@ -75,6 +75,12 @@ struct BookFileAppTests {
 
         /// Counted from 0.
         var page: Int? { pages.flatMap { view in view.currentPage.flatMap { view.document?.index(for: $0) } } }
+    }
+
+    /// A closed phone's window but for a few points: UIKit takes the exact size of the screen for the whole scene's.
+    private func close(_ window: UIWindow) {
+        window.frame = CGRect(x: 0, y: 0, width: 460, height: 670)
+        window.traitOverrides.horizontalSizeClass = .compact
     }
 
     private func world(_ server: FilesServer) async throws -> World {
@@ -119,7 +125,7 @@ struct BookFileAppTests {
     @Test func itFitsTheWindowAndKeepsThePage() async throws {
         let world = try await world(FilesServer(("77", "Map.pdf")))
         defer { world.window.isHidden = true }
-        world.window.closed()
+        close(world.window)
         world.showPDF()
         #expect(try await becomes { world.pages?.displayMode == .singlePageContinuous })
         try await expect(world.window, says: ["Map of the Coast"])
@@ -131,15 +137,32 @@ struct BookFileAppTests {
         try await expect(world.window, says: ["The Harbor", "The Orchard"])
         let whole = third.bounds(for: view.displayBox).height * view.scaleFactor
         #expect(whole <= view.bounds.height, "\(whole) of \(view.bounds.height)")
-        world.window.closed()
+        close(world.window)
         #expect(try await becomes { view.displayMode == .singlePageContinuous })
         try await expect(world.window, says: ["The Harbor"], not: ["Who Is Who"])
+    }
+
+    /// The second of two pages beside each other is still the one looked at when they part.
+    @Test func theSecondOfTwoPagesIsKept() async throws {
+        let world = try await world(FilesServer(("77", "Map.pdf")))
+        defer { world.window.isHidden = true }
+        close(world.window)
+        world.showPDF()
+        #expect(try await becomes { world.page == 0 })
+        let view = try #require(world.pages)
+        view.go(to: try #require(view.document?.page(at: 3)))
+        #expect(try await becomes { world.page == 3 })
+        world.window.open()
+        #expect(try await becomes { view.displayMode == .twoUpContinuous })
+        try await Task.sleep(for: .milliseconds(500))
+        close(world.window)
+        #expect(try await becomes { view.displayMode == .singlePageContinuous && world.page == 3 })
     }
 
     @Test func itOpensAtThePageItWasLeftAt() async throws {
         let world = try await world(FilesServer(("77", "Map.pdf")))
         defer { world.window.isHidden = true }
-        world.window.closed()
+        close(world.window)
         world.showPDF()
         #expect(try await becomes { world.page == 0 })
         try await Task.sleep(for: .milliseconds(500))
@@ -174,7 +197,7 @@ struct BookFileAppTests {
     @Test func thePlayerIsAtItsFoot() async throws {
         let world = try await world(FilesServer(("77", "Map.pdf")))
         defer { world.window.isHidden = true }
-        world.window.closed()
+        close(world.window)
         world.showPDF()
         try await expect(world.window, says: ["Map of the Coast"], not: ["left"])
         await world.player.play("b1")

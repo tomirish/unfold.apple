@@ -93,10 +93,10 @@ final class FittedPDFView: PDFView {
         layoutDocumentView()
         var scale = scaleFactorForSizeToFit
         if isTwoWide {
-            // Both whole pages: their width alone would leave their feet below the window.
+            // Both whole pages and nothing of the next: their width alone would leave their feet below the window.
             let margins = pageBreakMargins.top + pageBreakMargins.bottom
             let box = shown.bounds(for: displayBox), height = shown.rotation % 180 == 0 ? box.height : box.width
-            scale = min(scale, (bounds.height - margins) / max(height, 1))
+            scale = min(scale, bounds.height / max(height + margins, 1))
         }
         guard scale > 0 else { return }
         minScaleFactor = scale
@@ -110,6 +110,8 @@ final class FittedPDFView: PDFView {
     /// Only what the reader does: while the pages are fitted others go by.
     @objc private func pageChanged() {
         guard bounds.size == fittedSize, let now = currentPage, let index = document?.index(for: now), index != page else { return }
+        // Of two beside each other the first counts as the current one, also when the second was come to.
+        if displayMode == .twoUpContinuous, index / 2 == page / 2 { return }
         page = index
         left?(index)
     }
@@ -117,12 +119,25 @@ final class FittedPDFView: PDFView {
 
 /// What the buttons around the pages do with them.
 @MainActor
+@Observable
 final class PDFTools {
-    fileprivate(set) weak var view: FittedPDFView?
+    @ObservationIgnored fileprivate(set) weak var view: FittedPDFView?
 
     #if canImport(UIKit)
     /// The system's own search, with its count and its arrows.
-    func search() { view?.findInteraction.presentFindNavigator(showingReplace: false) }
+    func search() {
+        view?.findInteraction.presentFindNavigator(showingReplace: false)
+        guard !isSearching else { return }
+        isSearching = true
+        // PDFKit keeps the end of a search to itself.
+        Task {
+            repeat { try? await Task.sleep(for: .milliseconds(200)) } while view?.findInteraction.isFindNavigatorVisible == true
+            isSearching = false
+        }
+    }
+
+    /// The search field stands at the foot of the window, where the small player is.
+    private(set) var isSearching = false
     #endif
 }
 

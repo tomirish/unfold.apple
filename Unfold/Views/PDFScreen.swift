@@ -70,7 +70,15 @@ struct PDFScreen: View {
         NavigationStack {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .safeAreaInset(edge: .bottom, spacing: 0) { PDFPlayerBar(library: library, player: player, client: client, open: openPlayer) }
+                .safeAreaInset(edge: .bottom, spacing: 0) {
+                    PDFPlayerBar(library: library, player: player, client: client, open: openPlayer)
+                        #if os(iOS)
+                        // Its place stays, or the pages would be fitted anew.
+                        .opacity(tools.isSearching ? 0 : 1)
+                        .allowsHitTesting(!tools.isSearching)
+                        .accessibilityHidden(tools.isSearching)
+                        #endif
+                }
                 // The search brings the keyboard, and the pages would be fitted into what is left.
                 .ignoresSafeArea(.keyboard)
                 .background(.background.secondary)

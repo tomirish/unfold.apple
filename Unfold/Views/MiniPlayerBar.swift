@@ -1,21 +1,6 @@
 import SwiftUI
 import UnfoldKit
 
-/// The bar's content, which follows the book each second so that nothing around it has to.
-struct CurrentBookBar: View {
-    let library: LibraryModel
-    let player: Player
-    let client: ABSClient
-    let open: (String) -> Void
-
-    var body: some View {
-        let _ = Redraws.count("CurrentBookBar")
-        if let book = CurrentBook(player: player, library: library) {
-            MiniPlayerBar(book: book, player: player, client: client) { open(book.id) }
-        }
-    }
-}
-
 /// The current book, just above the tabs: how much is left, the skip back, and Play or Pause. Tap it
 /// for Now Playing, or for the page of a book that isn't loaded: only Play starts the sound.
 struct MiniPlayerBar: View {
