@@ -158,8 +158,8 @@ struct OpenListTests {
         let (app, player, client) = try await playing()
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        // Half of an open Duo.
-        window.frame = CGRect(x: 0, y: 0, width: 475, height: 665)
+        // Half of an open Duo, with room for what a phone's edges take: too low for a list over the cover elsewhere.
+        window.frame = CGRect(x: 0, y: 0, width: 475, height: 760)
         let host = UIHostingController(rootView: NowPlayingView(player: player, client: client, panel: panel, isListAway: .constant(false)).environment(app))
         host.traitOverrides.horizontalSizeClass = .regular
         host.traitOverrides.verticalSizeClass = .regular
