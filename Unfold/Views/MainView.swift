@@ -66,7 +66,7 @@ struct MainView: View {
                 beside(.stats) {
                     NavigationStack(path: $navigation.statsPath) {
                         StatsView(client: client, library: library, model: app.stats, isOpen: navigation.tab == .stats,
-                                  openRecent: { navigation.statsPath.append(.recent) }) { navigation.statsPath.append(.book($0)) }
+                                  open: { navigation.statsPath.append(.book($0)) }, openRecent: { navigation.statsPath.append(.recent) })
                             .navigationDestination(for: LibraryStop.self) { stop in
                                 if let browse = app.browse {
                                     LibraryStopPage(stop: stop, tools: LibraryTools(library: library, browse: browse, player: player, client: client) {

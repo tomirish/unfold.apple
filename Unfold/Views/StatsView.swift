@@ -9,10 +9,10 @@ struct StatsView: View {
     let library: LibraryModel
     /// Whether its tab is the one shown: opened again, the book opens again.
     let isOpen: Bool
-    /// Opens what was heard lately. Nil on the Mac, which has no such row.
-    let openRecent: (() -> Void)?
     /// Opens a book's page on top of this one.
     let open: (String) -> Void
+    /// Opens what was heard lately. Nil on the Mac, which has no such row.
+    let openRecent: (() -> Void)?
     @State private var model: StatsModel
     @State private var opening: BookOpening
     @State private var turn: SoundWaveTurn
@@ -30,13 +30,13 @@ struct StatsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(client: ABSClient, library: LibraryModel, model: StatsModel? = nil, isOpen: Bool = true,
-         opening: BookOpening = BookOpening(), turn: SoundWaveTurn = SoundWaveTurn(), openRecent: (() -> Void)? = nil,
-         open: @escaping (String) -> Void = { _ in }) {
+         opening: BookOpening = BookOpening(), turn: SoundWaveTurn = SoundWaveTurn(),
+         open: @escaping (String) -> Void = { _ in }, openRecent: (() -> Void)? = nil) {
         self.client = client
         self.library = library
         self.isOpen = isOpen
-        self.openRecent = openRecent
         self.open = open
+        self.openRecent = openRecent
         _model = State(initialValue: model ?? StatsModel(api: client))
         _opening = State(initialValue: opening)
         _turn = State(initialValue: turn)
@@ -703,7 +703,6 @@ enum CoverWall {
     }
 }
 
-/// The last sessions, newest first.
 private struct RecentRow: View {
     let open: () -> Void
 
@@ -722,6 +721,7 @@ private struct RecentRow: View {
     }
 }
 
+/// The last sessions, newest first.
 struct RecentSessions: View {
     let sessions: [ListeningStats.Recent]
     var title = "Recent Sessions"
