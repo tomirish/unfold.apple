@@ -79,6 +79,8 @@ struct SpeedMenu: View {
     let player: Player
     /// With its name, for the player's strip.
     var isLarge = false
+    /// Of a book that is not loaded yet.
+    var waiting: Double?
 
     var body: some View {
         Menu {
@@ -91,13 +93,13 @@ struct SpeedMenu: View {
             .pickerStyle(.inline)
         } label: {
             if isLarge {
-                Label { Text("Speed") } icon: { Text(Self.label(player.speed)).fontWeight(.semibold).monospacedDigit() }
+                Label { Text("Speed") } icon: { Text(Self.label(waiting ?? player.speed)).fontWeight(.semibold).monospacedDigit() }
             } else {
-                Text(Self.label(player.speed)).font(.subheadline.weight(.semibold)).monospacedDigit()
+                Text(Self.label(waiting ?? player.speed)).font(.subheadline.weight(.semibold)).monospacedDigit()
             }
         }
         .accessibilityLabel("Speed")
-        .accessibilityValue(Self.label(player.speed) + (player.hasVoiceBoost ? ", Voice Boost" : ""))
+        .accessibilityValue(Self.label(waiting ?? player.speed) + (player.hasVoiceBoost ? ", Voice Boost" : ""))
     }
 
     static func label(_ value: Double) -> String {

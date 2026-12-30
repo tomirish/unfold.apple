@@ -35,6 +35,8 @@ enum StripPart: Int, CaseIterable {
 struct PlayerStrip: View {
     let player: Player
     @Binding var panel: PlayerPanel?
+    /// The speed of a book that is not loaded yet.
+    var waitingSpeed: Double?
     /// Whether the sound goes to another output than this device's own speaker.
     @State private var isElsewhere = false
     @Environment(\.colorSchemeContrast) private var contrast
@@ -71,7 +73,7 @@ struct PlayerStrip: View {
                 button(part)
                     .menuStyle(.button)
                     .buttonStyle(StripButtonStyle(index: part.rawValue, isRow: columns == 1, hasWords: hasWords,
-                                                  isOn: part.isOn(speed: player.speed, boost: player.hasVoiceBoost, sleep: player.sleep,
+                                                  isOn: part.isOn(speed: waitingSpeed ?? player.speed, boost: player.hasVoiceBoost, sleep: player.sleep,
                                                                   isElsewhere: isElsewhere, open: panel)))
                     .accessibilityFocused($focused, equals: part)
                     .accessibilityAddTraits(part.panel != nil && part.panel == panel ? .isSelected : [])
@@ -81,7 +83,7 @@ struct PlayerStrip: View {
 
     @ViewBuilder private func button(_ part: StripPart) -> some View {
         switch part {
-        case .speed: SpeedMenu(player: player, isLarge: true)
+        case .speed: SpeedMenu(player: player, isLarge: true, waiting: waitingSpeed)
         case .sleep: SleepButton(player: player, hasWords: hasWords) { toggle(.sleep) }
         case .chapters: list(.chapters)
         case .upNext: list(.upNext)

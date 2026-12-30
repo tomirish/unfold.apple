@@ -428,7 +428,7 @@ struct PlayerControls: View {
             MovedNotice(player: player)
             scrubber
             transport
-            PlayerStrip(player: player, panel: $panel).disabled(waiting != nil).opacity(waiting == nil ? 1 : 0.5)
+            PlayerStrip(player: player, panel: $panel, waitingSpeed: waiting?.speed).disabled(waiting != nil).opacity(waiting == nil ? 1 : 0.5)
         }
         .onChange(of: player.session?.libraryItemId) { scrub = nil }
         .padding()
