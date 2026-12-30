@@ -248,7 +248,7 @@ public actor OfflinePlayback {
         record.follow(held)
         let session = PlaybackSession(id: record.id, libraryItemId: book.id, displayTitle: book.title,
                                       displayAuthor: book.author, currentTime: start, duration: book.duration,
-                                      audioTracks: book.files.map(\.track), chapters: book.chapters)
+                                      audioTracks: book.files.map(\.track), chapters: book.chapters, extras: book.extras ?? [])
         return Play(session: session, sessionIDs: [session.id], device: device, isLocal: true, record: record)
     }
 
@@ -910,6 +910,6 @@ struct TimedPatience: Patience {
 extension PlaybackSession {
     func starting(at time: Double) -> PlaybackSession {
         PlaybackSession(id: id, libraryItemId: libraryItemId, displayTitle: displayTitle, displayAuthor: displayAuthor,
-                        currentTime: time, duration: duration, audioTracks: audioTracks, chapters: chapters)
+                        currentTime: time, duration: duration, audioTracks: audioTracks, chapters: chapters, extras: extras)
     }
 }

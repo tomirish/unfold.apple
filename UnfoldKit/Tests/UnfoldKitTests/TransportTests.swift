@@ -88,6 +88,15 @@ struct URLSessionTransportTests {
         return try await URLSessionTransport(configuration: configuration).exchange(request)
     }
 
+    private func download(_ address: String, to place: URL) async throws -> Int {
+        let configuration = URLSessionTransport.configuration()
+        configuration.protocolClasses = [RedirectingServer.self]
+        var request = URLRequest(url: URL(string: address)!)
+        request.setValue(test, forHTTPHeaderField: "x-test")
+        request.setValue("Bearer access-1", forHTTPHeaderField: "Authorization")
+        return try await URLSessionTransport(configuration: configuration).named { try await $0.download(request, to: place) { _ in } }
+    }
+
     private var hosts: [String?] { RedirectingServer.requests(test).map { $0.url?.host() } }
 
     @Test func aPasswordIsNeverSentOnToAnotherAddress() async {
@@ -120,6 +129,17 @@ struct URLSessionTransportTests {
     @Test func aPostIsNotFollowedAnywhere() async {
         await #expect(throws: ABSError.redirected("books.example.com")) { try await exchange("POST", "https://books.example.com/moved") }
         #expect(RedirectingServer.requests(test).count == 1)
+    }
+
+    /// A file follows the same rules, and lies where it was asked to.
+    @Test func aFileComesOnlyFromTheSameServer() async throws {
+        let place = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).pdf")
+        await #expect(throws: ABSError.redirected("www.example.com")) { try await download("https://books.example.com/status", to: place) }
+        #expect(hosts == ["books.example.com"] && !FileManager.default.fileExists(atPath: place.path(percentEncoded: false)))
+        #expect(try await download("https://books.example.com/moved", to: place) == 200)
+        #expect(RedirectingServer.requests(test).last?.value(forHTTPHeaderField: "Authorization") == "Bearer access-1")
+        #expect(try Data(contentsOf: place) == Data("ok".utf8))
+        try FileManager.default.removeItem(at: place)
     }
 
     /// Audiobookshelf 2.x answers with account tokens and no Cache-Control, so nothing may be kept.

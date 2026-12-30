@@ -53,7 +53,8 @@ Unfold/Preview/ : AppearanceApp | -
 
 # The app: pages
 Unfold/Views/AppearancePage.swift : AppearanceApp Settings | -
-Unfold/Views/BookView.swift : @player BookPage FinishApp | -
+Unfold/Views/BookFileRows.swift : BookFileApp BookPage | -
+Unfold/Views/BookView.swift : @player BookFileApp BookPage FinishApp | -
 Unfold/Views/CustomizeLists.swift : OnePage | -
 Unfold/Views/DayViews.swift : StatsPage | -
 Unfold/Views/DownloadsView.swift : LibraryPages Settings UpNextApp | -
@@ -66,10 +67,12 @@ Unfold/Views/LibraryRows.swift : @library AppearanceApp | -
 Unfold/Views/LibraryView.swift : @library | -
 Unfold/Views/ListBesidePage.swift : @library Settings | -
 Unfold/Views/ListeningView.swift : @library | -
-Unfold/Views/MiniPlayerBar.swift : OnePage Menu SeriesApp UpNextApp | -
+Unfold/Views/MiniPlayerBar.swift : BookFileApp OnePage Menu SeriesApp UpNextApp | -
 Unfold/Views/MoreMenu.swift : @player FinishApp | -
 Unfold/Views/NightTimer.swift : @player Settings | -
 Unfold/Views/NowPlayingView.swift : @player | -
+Unfold/Views/PDFPages.swift : BookFileApp | -
+Unfold/Views/PDFScreen.swift : @player BookFileApp | -
 Unfold/Views/PageSwipe.swift : StatsPage | -
 Unfold/Views/PanelView.swift : KeptList OpenList Settings SleepAndHistory UpNextApp | -
 Unfold/Views/PlayerStrip.swift : @player | -
@@ -102,6 +105,7 @@ UnfoldKit/Package.swift : all | all
 UnfoldKit/Sources/UnfoldKit/ABSClient.swift : all | -
 UnfoldKit/Sources/UnfoldKit/ABSError.swift : all | @slow
 UnfoldKit/Sources/UnfoldKit/Appearance.swift : all | -
+UnfoldKit/Sources/UnfoldKit/BookFiles.swift : BookFileApp BookPage | -
 UnfoldKit/Sources/UnfoldKit/BookTimeline.swift : all | @slow
 UnfoldKit/Sources/UnfoldKit/BookTitle.swift : all | -
 UnfoldKit/Sources/UnfoldKit/CoverShelf.swift : all | -

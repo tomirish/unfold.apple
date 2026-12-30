@@ -1,4 +1,5 @@
 import Foundation
+import Synchronization
 
 /// What came back from the server: the status code and the body.
 public struct HTTPResponse: Sendable {
@@ -14,6 +15,17 @@ public struct HTTPResponse: Sendable {
 /// The one door to the network, so tests can stand in for it.
 public protocol HTTPTransport: Sendable {
     func send(_ request: URLRequest) async throws -> HTTPResponse
+    /// The same with the body of a 200 put into a file, and never held in memory. Answers the status; `progress` is 0 to 1.
+    func download(_ request: URLRequest, to place: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> Int
+}
+
+extension HTTPTransport {
+    /// For the stand-ins of the tests, whose files are small.
+    public func download(_ request: URLRequest, to place: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> Int {
+        let response = try await send(request)
+        if response.status == 200 { try response.body.write(to: place) }
+        return response.status
+    }
 }
 
 /// The real transport, over URLSession.
@@ -38,12 +50,24 @@ public struct URLSessionTransport: HTTPTransport {
 
     public func send(_ request: URLRequest) async throws -> HTTPResponse {
         let (data, response) = try await session.data(for: request, delegate: RedirectRule())
+        return HTTPResponse(status: try Self.status(of: response), body: data)
+    }
+
+    public func download(_ request: URLRequest, to place: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> Int {
+        let (arrived, response) = try await session.download(for: request, delegate: RedirectRule(progress: progress))
+        defer { try? FileManager.default.removeItem(at: arrived) }
+        let status = try Self.status(of: response)
+        if status == 200 { try FileManager.default.moveItem(at: arrived, to: place) }
+        return status
+    }
+
+    private static func status(of response: URLResponse) throws -> Int {
         guard let http = response as? HTTPURLResponse else { throw ABSError.server(0) }
         if (300..<400).contains(http.statusCode), let from = http.url,
            let target = http.value(forHTTPHeaderField: "Location").flatMap({ URL(string: $0, relativeTo: from)?.absoluteURL }) {
             throw ABSError.redirected(RedirectRule.address(of: target, askedFor: from))
         }
-        return HTTPResponse(status: http.statusCode, body: data)
+        return http.statusCode
     }
 }
 
@@ -51,6 +75,19 @@ public struct URLSessionTransport: HTTPTransport {
 /// a token never goes anywhere but the address the person typed. Audiobookshelf's own API never
 /// redirects; what does is a proxy in front of it.
 private final class RedirectRule: NSObject, URLSessionTaskDelegate {
+    private let progress: (@Sendable (Double) -> Void)?
+    /// Kept as long as the task has its delegate.
+    private let following = Mutex<NSKeyValueObservation?>(nil)
+
+    init(progress: (@Sendable (Double) -> Void)? = nil) { self.progress = progress }
+
+    /// A download that is waited for tells its delegate no bytes, so its own count is followed.
+    func urlSession(_ session: URLSession, didCreateTask task: URLSessionTask) {
+        guard let progress else { return }
+        let seen = task.progress.observe(\.fractionCompleted) { now, _ in progress(now.fractionCompleted) }
+        following.withLock { $0 = seen }
+    }
+
     func urlSession(_ session: URLSession, task: URLSessionTask, willPerformHTTPRedirection response: HTTPURLResponse,
                     newRequest request: URLRequest, completionHandler: @escaping (URLRequest?) -> Void) {
         guard let original = task.originalRequest, original.httpMethod == "GET", request.httpMethod == "GET",
@@ -90,15 +127,20 @@ private final class RedirectRule: NSObject, URLSessionTaskDelegate {
 extension HTTPTransport {
     /// Sends, turning a dropped or refused connection into `.offline`, a certificate this device
     /// doesn't trust into `.untrustedCertificate`, and a cancelled call into `CancellationError`.
-    func exchange(_ request: URLRequest) async throws -> HTTPResponse {
+    func exchange(_ request: URLRequest) async throws -> HTTPResponse { try await named { try await $0.send(request) } }
+
+    /// The same for any call.
+    func named<Answer>(_ call: (Self) async throws -> Answer) async throws -> Answer {
         do {
-            return try await send(request)
+            return try await call(self)
         } catch let error as ABSError {
             throw error
         } catch let error as URLError {
             switch error.code {
             case .cancelled:
                 throw CancellationError()
+            case .cannotWriteToFile, .cannotCreateFile:
+                throw error
             case .serverCertificateUntrusted, .serverCertificateHasBadDate, .serverCertificateNotYetValid,
                  .serverCertificateHasUnknownRoot:
                 throw ABSError.untrustedCertificate

@@ -75,6 +75,7 @@ final class AppModel {
         let store = downloadStore ?? (try? DownloadStore.standard())
             ?? DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Downloads"))
         let downloader = BackgroundDownloader(store: store)
+        store.clearOpened()
         self.downloadStore = store
         self.downloads = DownloadsModel(store: store, fetcher: downloader)
         downloader.model = downloads
@@ -163,6 +164,7 @@ final class AppModel {
     private func serverMayBeBack() async {
         await sendOfflineListening()
         if library?.error != nil { await library?.load() }
+        if let client { await downloads.resume(with: client, includingFailed: false) }
         ahead?.check()
     }
 
@@ -216,6 +218,8 @@ final class AppModel {
         CoverStore.shared.empty()
         SleepSettings().forgetSleep()
         player?.history?.forgetAll()
+        PDFPlaces(store: downloadStore).forgetAll()
+        downloadStore.clearOpened()
         await photo?.remove()
         bridge = nil
         player = nil

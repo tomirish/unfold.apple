@@ -1,0 +1,173 @@
+import SwiftUI
+import UnfoldKit
+
+/// What comes with a book beside the audio, on its page. A PDF opens here; an ebook is for another app, Apple Books say.
+struct BookFileRows: View {
+    let bookID: String
+    let title: String
+    let files: [BookFile]
+    let client: ABSClient
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            // One file says it itself.
+            if files.count > 1 {
+                Text("Comes with this book").font(.footnote).foregroundStyle(.secondary).padding(.leading, 14).accessibilityAddTraits(.isHeader)
+            }
+            VStack(spacing: 0) {
+                ForEach(files) { file in
+                    if file != files.first { Divider().padding(.leading, 14) }
+                    let name = files.count > 1 ? file.name : "Comes with this book"
+                    if file.isPDF {
+                        PDFRow(name: name, pdf: OpenedPDF(bookID: bookID, title: title, file: file))
+                    } else {
+                        EbookRow(name: name, bookID: bookID, file: file, client: client)
+                    }
+                }
+            }
+            .background(.fill.tertiary, in: .rect(cornerRadius: 18))
+        }
+        .padding(.top, 6)
+    }
+}
+
+private struct PDFRow: View {
+    let name: String
+    let pdf: OpenedPDF
+    @Environment(\.openPDF) private var openPDF
+
+    var body: some View {
+        Button { openPDF(pdf) } label: {
+            BookFileLabel(name: name, format: pdf.file.format, detail: pdf.file.detail) { Image(systemName: "chevron.forward") }
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Opens the PDF")
+    }
+}
+
+/// A tap fetches the ebook, unless it is here, and then offers it to other apps.
+private struct EbookRow: View {
+    let name: String
+    let bookID: String
+    let file: BookFile
+    let client: ABSClient
+    @Environment(AppModel.self) private var app
+    @State private var opened: OpenedFile?
+    @State private var work: Task<Void, Never>?
+    @State private var shared: SharedFile?
+
+    var body: some View {
+        Group {
+            switch opened?.state {
+            case .fetching(let part):
+                BookFileLabel(name: name, format: file.format, detail: file.detail) {
+                    ProgressView(value: part).frame(width: 60).accessibilityLabel("Getting the ebook")
+                    Button("Cancel", systemImage: "xmark.circle") { work?.cancel() }
+                        .labelStyle(.iconOnly)
+                        .buttonStyle(.borderless)
+                        .frame(minWidth: 44, minHeight: 44)
+                }
+            case .failed(let reason):
+                Button(action: share) {
+                    BookFileLabel(name: name, format: file.format, detail: reason, isProblem: true) { Image(systemName: "arrow.clockwise") }
+                }
+                .accessibilityHint("Tries again")
+            default:
+                Button(action: share) {
+                    BookFileLabel(name: name, format: file.format, detail: file.detail) { Image(systemName: "square.and.arrow.up") }
+                }
+                .accessibilityHint("Offers the ebook to other apps")
+            }
+        }
+        .buttonStyle(.plain)
+        .shareSheet($shared) { opened?.close() }
+        .onDisappear { work?.cancel() }
+    }
+
+    private func share() {
+        let file = OpenedFile(file, of: bookID, store: app.downloadStore, client: client)
+        opened = file
+        work = Task {
+            await file.open()
+            if case .ready(let url) = file.state { shared = SharedFile(url: url) }
+        }
+    }
+}
+
+/// A sheet of paper with the kind of file on it, the name, and what a tap does at the end of the line.
+private struct BookFileLabel<End: View>: View {
+    let name: String
+    let format: BookFile.Format
+    let detail: String
+    var isProblem = false
+    @ViewBuilder let end: End
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Text(format.title)
+                .font(.system(size: 11, weight: .bold))
+                .foregroundStyle(format == .pdf ? Color(red: 0.78, green: 0.12, blue: 0.12) : Color(red: 0.05, green: 0.36, blue: 0.5))
+                .frame(width: 34, height: 42)
+                .background(.white, in: .rect(cornerRadius: 5))
+                .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.black.opacity(0.15)) }
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(name).font(.subheadline.weight(.semibold)).lineLimit(3).truncationMode(.middle)
+                Text(detail).font(.footnote).foregroundStyle(isProblem ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            end.foregroundStyle(.secondary).font(.footnote.weight(.semibold))
+        }
+        .multilineTextAlignment(.leading)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .frame(minHeight: 44)
+        .contentShape(.rect)
+    }
+}
+
+private struct SharedFile: Identifiable {
+    let url: URL
+    var id: URL { url }
+}
+
+private extension View {
+    /// The system's sheet to give a file to another app. `done` once that is over.
+    @ViewBuilder func shareSheet(_ file: Binding<SharedFile?>, done: @escaping () -> Void) -> some View {
+        #if os(macOS)
+        background { SharePicker(file: file) }
+        #else
+        sheet(item: file) { ShareSheet(url: $0.url, done: done).presentationDetents([.medium, .large]).ignoresSafeArea() }
+        #endif
+    }
+}
+
+#if os(macOS)
+/// Opens beside the row. The file stays until Unfold opens the next time: the other app may still read it.
+private struct SharePicker: NSViewRepresentable {
+    @Binding var file: SharedFile?
+
+    func makeNSView(context: Context) -> NSView { NSView() }
+
+    func updateNSView(_ view: NSView, context: Context) {
+        guard let file else { return }
+        Task {
+            self.file = nil
+            NSSharingServicePicker(items: [file.url]).show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+        }
+    }
+}
+#else
+private struct ShareSheet: UIViewControllerRepresentable {
+    let url: URL
+    let done: () -> Void
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        sheet.completionWithItemsHandler = { _, _, _, _ in done() }
+        return sheet
+    }
+
+    func updateUIViewController(_ sheet: UIActivityViewController, context: Context) {}
+}
+#endif

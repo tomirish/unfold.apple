@@ -27,6 +27,7 @@ struct MoreMenu: View {
 
     var body: some View {
         Menu("More", systemImage: (isBookmarked ? "checkmark" : "ellipsis") + (isInBar ? "" : ".circle")) {
+            PDFButton(player: player)
             Button("Add Bookmark", systemImage: "bookmark.fill") { Task { await addBookmark() } }
                 .disabled(bookmarks == nil)
             Button(PlayerPanel.bookmarks.title, systemImage: PlayerPanel.bookmarks.symbol) { toggle(.bookmarks) }

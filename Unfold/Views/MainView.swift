@@ -23,6 +23,7 @@ struct MainView: View {
         tabs
             .fullScreenCover(item: $navigation.nowPlaying, onDismiss: { navigation.playerClosed(isWide: isWide) }) { _ in
                 NowPlayingView(player: player, client: client)
+                    .modifier(pdf(over: .player))
                     .navigationTransition(.zoom(sourceID: "player", in: playerZoom))
             }
             .sheet(item: $navigation.bookPage, onDismiss: { navigation.bookPageClosed(isWide: isWide) }) { page in
@@ -36,8 +37,11 @@ struct MainView: View {
                         // The one over the tabs is under this page.
                         .safeAreaInset(edge: .bottom, spacing: 0) { PlayerNotice() }
                 }
+                .modifier(pdf(over: .bookPage))
             }
+            .modifier(pdf(over: .tabs))
             .environment(\.openSeries) { navigation.openSeries($0) }
+            .environment(\.openPDF) { navigation.open($0) }
             .environment(navigation)
             .onChange(of: tappedBook, initial: true) { showTappedBook() }
             .onChange(of: app.isSigningOut) { navigation.closeEverything() }
@@ -96,6 +100,10 @@ struct MainView: View {
 
     private var currentBook: String? { CurrentBook.id(player: player, library: library) }
 
+    private func pdf(over under: Navigation.Under) -> PDFCover {
+        PDFCover(under: under, navigation: navigation, library: library, player: player, client: client, isWide: isWide)
+    }
+
     private func openPlayer() { navigation.openPlayer(isWide: isWide) }
 
     private func show(_ bookID: String) {
@@ -114,6 +122,24 @@ struct MainView: View {
         let isSomethingOpen = UIApplication.shared.connectedScenes
             .contains { ($0 as? UIWindowScene)?.keyWindow?.rootViewController?.presentedViewController != nil }
         if !isSomethingOpen { show(id) }
+    }
+}
+
+/// Shows the PDF that was opened from here. Over a page or the player it has to come from that: what lies under
+/// them can show nothing more.
+private struct PDFCover: ViewModifier {
+    let under: Navigation.Under
+    let navigation: Navigation
+    let library: LibraryModel
+    let player: Player
+    let client: ABSClient
+    let isWide: Bool
+    @Environment(AppModel.self) private var app
+
+    func body(content: Content) -> some View {
+        content.fullScreenCover(item: navigation.pdf(over: under), onDismiss: { navigation.pdfClosed(isWide: isWide) }) { pdf in
+            PDFScreen(pdf: pdf, library: library, player: player, client: client, store: app.downloadStore) { navigation.openPlayer(isWide: isWide) }
+        }
     }
 }
 

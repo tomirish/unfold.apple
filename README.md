@@ -57,7 +57,20 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - With no connection, the library shows what is downloaded and those books play. Listening done
   offline is kept on the phone and sent when Unfold next has a connection.
 - A Downloaded filter in the library.
+- The PDFs that come with a book are downloaded with it.
 - Downloads belong to one account on one server: signing in as someone else clears them.
+
+## What comes with a book
+
+- A PDF beside the audio, with maps or tables, has a row on the book's page: Comes with this book. Several have a
+  row each. In the player it is Open the PDF, under More; on the Mac a button in the player bar.
+- It opens over the whole screen while the book plays on, with a small player at its foot: two pages beside each
+  other on an unfolded phone held wide, one below the other elsewhere. Zoom, Search and Share. It opens at the page you left, which is
+  kept on the device. On the Mac it has a window of its own.
+- Downloaded with its book, it needs no connection. A book downloaded before gets its PDF the next time there is
+  one. A PDF that can't be fetched never holds up the book.
+- An ebook (EPUB, MOBI, AZW3, CBR, CBZ) has the same row. A tap offers it to other apps, such as Apple Books.
+- Not in the car, nor on Apple TV.
 
 ## Slice 4: CarPlay
 

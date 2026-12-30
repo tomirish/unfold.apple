@@ -47,7 +47,7 @@ final class BackgroundDownloader: NSObject, FileFetcher, URLSessionDownloadDeleg
             request.allowsConstrainedNetworkAccess = job.network == .any
             let task = session.downloadTask(with: request)
             task.taskDescription = "\(job.bookID)|\(job.fileName)"
-            task.priority = priority(of: job.bookID)
+            task.priority = priority(of: job.bookID, job.fileName)
             task.resume()
         }
     }
@@ -67,12 +67,14 @@ final class BackgroundDownloader: NSObject, FileFetcher, URLSessionDownloadDeleg
     func setFirst(_ bookID: String?) async {
         first.withLock { $0 = bookID }
         for task in await session.allTasks {
-            if let file = Self.parse(task.taskDescription) { task.priority = priority(of: file.bookID) }
+            if let file = Self.parse(task.taskDescription) { task.priority = priority(of: file.bookID, file.fileName) }
         }
     }
 
-    private func priority(of bookID: String) -> Float {
-        first.withLock { $0 } == bookID ? URLSessionTask.highPriority : URLSessionTask.defaultPriority
+    private func priority(of bookID: String, _ fileName: String) -> Float {
+        // The sound goes before its PDF.
+        if BookFile.isOne(fileName) { return URLSessionTask.lowPriority }
+        return first.withLock { $0 } == bookID ? URLSessionTask.highPriority : URLSessionTask.defaultPriority
     }
 
     func underway() async -> Set<DownloadFile> {

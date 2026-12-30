@@ -21,6 +21,9 @@ public struct DownloadedBook: Codable, Sendable, Equatable, Identifiable {
     public var series: [SeriesPlace]?
     /// Its narrators in one line. Nil for an older download, as above.
     public var narrator: String?
+    /// What comes with it beside the audio. Its PDFs come too, and it is complete without them. Nil for an older
+    /// download, as above.
+    public var extras: [BookFile]?
 
     /// How the library shows it when the server can't be reached.
     public var summary: BookSummary {
@@ -64,10 +67,10 @@ public struct DownloadStore: Sendable {
         folder(for: bookID).appending(path: "cover.jpg", directoryHint: .notDirectory)
     }
 
-    /// The room a book's audio takes, in bytes.
+    /// The room a book's audio and PDFs take, in bytes.
     public func size(of book: DownloadedBook) -> Int {
-        book.files.reduce(0) { total, file in
-            total + ((try? fileURL(for: book.id, name: file.name).resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+        (book.files.map(\.name) + (book.extras ?? []).map(\.fileName)).reduce(0) { total, name in
+            total + ((try? fileURL(for: book.id, name: name).resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         }
     }
 
@@ -96,7 +99,15 @@ public struct DownloadStore: Sendable {
         for file in book.files where old?.files.contains(file) != true {
             try? FileManager.default.removeItem(at: fileURL(for: book.id, name: file.name))
         }
+        removeOldExtras(old?.extras, new: book)
         try write(book, as: "plan.json")
+    }
+
+    /// Takes away the files the server has changed or no longer has.
+    func removeOldExtras(_ old: [BookFile]?, new book: DownloadedBook) {
+        for file in old ?? [] where book.extras?.contains(file) != true {
+            try? FileManager.default.removeItem(at: fileURL(for: book.id, name: file.fileName))
+        }
     }
 
     public func plan(_ id: String) -> DownloadedBook? {
@@ -377,6 +388,8 @@ public final class DownloadsModel {
     private let fetcher: any FileFetcher
     private let retryAfter: Duration
     private var underway: [String: Underway] = [:]
+    /// How often each PDF has been asked for again. One that can't come is left until Unfold opens the next time.
+    private var pdfRetries: [DownloadFile: Int] = [:]
     /// Whose downloads these are; nil until the account is open.
     private var client: ABSClient?
     private static let mostRetries = 3
@@ -441,7 +454,8 @@ public final class DownloadsModel {
         }
         let files = zip(book.tracks, jobs).map { DownloadedBook.File(track: $0, name: $1.fileName) }
         let plan = DownloadedBook(id: book.id, title: book.title, author: book.author, duration: book.duration,
-                                  chapters: book.chapters, files: files, downloadedAt: Date(), size: book.size, series: book.series, narrator: book.narrator)
+                                  chapters: book.chapters, files: files, downloadedAt: Date(), size: book.size, series: book.series, narrator: book.narrator,
+                                  extras: book.extras)
         self.client = client
         do {
             try store.savePlan(plan, replacing: store.plan(book.id))
@@ -465,18 +479,93 @@ public final class DownloadsModel {
             guard let now = underway[plan.id], !now.isPaused, includingFailed || !now.hasFailed else { continue }
             await fetchMissing(of: plan, client: client)
         }
+        if includingFailed { pdfRetries = [:] }
         await learnMore(client)
+        await fetchPDFs(of: downloaded, client: client)
     }
 
-    /// Asks once for the series and narrator of books an older Unfold downloaded without them.
+    /// Asks once for what an older Unfold downloaded books without: the series, the narrator and the PDFs.
     private func learnMore(_ client: ABSClient) async {
-        for old in downloaded where old.series == nil || old.narrator == nil {
-            guard let told = try? await client.book(old.id), var book = store.book(old.id) else { continue }
-            book.series = told.series
-            book.narrator = told.narrator
-            try? store.save(book)
-            refresh()
+        for old in downloaded where old.series == nil || old.narrator == nil || old.extras == nil {
+            do {
+                note(try await client.book(old.id), of: old.id)
+            } catch ABSError.server {
+                // The server can't tell about this one; it may about the next.
+            } catch {
+                return
+            }
         }
+    }
+
+    /// The server told of a book. One that is here gets the PDFs that came to it since.
+    public func heard(of told: Book, client: ABSClient) async {
+        guard let book = downloaded.first(where: { $0.id == told.id }), book.extras != told.extras else { return }
+        note(told, of: told.id)
+        await fetchPDFs(of: downloaded.filter { $0.id == told.id }, client: client)
+    }
+
+    private func note(_ told: Book, of id: String) {
+        guard var book = store.book(id) else { return }
+        let old = book.extras
+        book.series = told.series
+        book.narrator = told.narrator
+        book.extras = told.extras
+        store.removeOldExtras(old, new: book)
+        try? store.save(book)
+        refresh()
+    }
+
+    // MARK: The PDFs of a download
+
+    /// Asks for the PDFs that are neither here nor on their way. They come with the audio, after it in line, and no
+    /// download waits for one or fails with it.
+    private func fetchPDFs(of books: [DownloadedBook], client: ABSClient) async {
+        let missing = books.flatMap { book in store.missingPDFs(of: book).map { (book: book, file: $0) } }
+        guard !missing.isEmpty else { return }
+        let coming = await fetcher.underway()
+        let jobs = missing.compactMap { book, file -> DownloadJob? in
+            let name = DownloadFile(bookID: book.id, fileName: file.fileName)
+            guard !coming.contains(name), pdfRetries[name, default: 0] < Self.mostRetries, wantsPDFs(book.id) else { return nil }
+            return pdfJob(for: file, of: book.id, client)
+        }
+        guard !jobs.isEmpty, let token = try? await client.currentToken() else { return }
+        await fetcher.start(jobs, token: token)
+    }
+
+    private func pdfJob(for file: BookFile, of bookID: String, _ client: ABSClient) -> DownloadJob {
+        var job = client.downloadJob(for: file, of: bookID)
+        job.network = network?(bookID) ?? .any
+        return job
+    }
+
+    /// The book is here, or on its way and not held.
+    private func wantsPDFs(_ bookID: String) -> Bool {
+        underway[bookID].map { !$0.isPaused && !$0.hasFailed } ?? isDownloaded(bookID)
+    }
+
+    /// The same as for the audio, but nobody is told: the PDF can still be opened from the server.
+    private func pdfFailed(_ name: DownloadFile, problem: DownloadProblem) async {
+        let book = underway[name.bookID]?.plan ?? downloaded.first { $0.id == name.bookID }
+        guard let file = book?.extras?.first(where: { $0.fileName == name.fileName }), wantsPDFs(name.bookID), let client else { return }
+        let retries = pdfRetries[name, default: 0]
+        guard problem.mayPass else { return pdfRetries[name] = Self.mostRetries }
+        // With no connection it is asked for again when there is one.
+        guard retries < Self.mostRetries else { return pdfRetries[name] = problem == .stopped ? 0 : retries }
+        pdfRetries[name] = retries + 1
+        let token: String?
+        if case .oldToken(let old) = problem {
+            token = try? await client.token(replacing: old)
+        } else {
+            try? await Task.sleep(for: retryAfter)
+            token = try? await client.currentToken()
+        }
+        guard let token, wantsPDFs(name.bookID), self.client != nil else { return }
+        await fetcher.start([pdfJob(for: file, of: name.bookID, client)], token: token)
+    }
+
+    /// Stops the PDFs still on their way to books that are here.
+    private func stopPDFs(of books: [DownloadedBook]) async {
+        for book in books where !store.missingPDFs(of: book).isEmpty { await fetcher.cancel(bookID: book.id) }
     }
 
     func setFirst(_ bookID: String?) async { await fetcher.setFirst(bookID) }
@@ -523,6 +612,7 @@ public final class DownloadsModel {
                 return
             }
         }
+        await fetchPDFs(of: [plan], client: client)
         let cover = store.coverURL(for: plan.id)
         if !FileManager.default.fileExists(atPath: cover.path(percentEncoded: false)),
            let picture = try? await client.cover(of: plan.id, width: 600) {
@@ -556,7 +646,8 @@ public final class DownloadsModel {
 
     /// The fetcher moved one file into place.
     public func fileFinished(bookID: String, fileName: String) {
-        guard underway[bookID] != nil else { return }
+        // A PDF is just there.
+        guard underway[bookID] != nil, !BookFile.isOne(fileName) else { return }
         underway[bookID]?.missing.remove(fileName)
         underway[bookID]?.parts[fileName] = nil
         update(bookID)
@@ -571,6 +662,7 @@ public final class DownloadsModel {
 
     /// One file did not arrive. It alone is asked for again, a few times, when that may help.
     public func fileFailed(bookID: String, fileName: String, problem: DownloadProblem) async {
+        if BookFile.isOne(fileName) { return await pdfFailed(DownloadFile(bookID: bookID, fileName: fileName), problem: problem) }
         guard let now = underway[bookID], !now.hasFailed, now.missing.contains(fileName) else { return }
         underway[bookID]?.parts[fileName] = nil
         // A transfer held for long can run out of time. Going on asks for it again.
@@ -625,8 +717,9 @@ public final class DownloadsModel {
 
     /// Stops every download under way, for signing out. Finished books stay.
     public func cancelAll() async {
-        for plan in store.plans() { await discard(plan.id) }
         client = nil
+        for plan in store.plans() { await discard(plan.id) }
+        await stopPDFs(of: downloaded)
     }
 
     /// The person removes several books, a series say: what is here and what is on its way.
@@ -643,6 +736,9 @@ public final class DownloadsModel {
     }
 
     func takeOff(_ bookID: String) {
+        let coming = downloaded.filter { $0.id == bookID && !store.missingPDFs(of: $0).isEmpty }
+        // Not for a book asked for again at once.
+        Task { if canAsk(for: bookID) { await stopPDFs(of: coming) } }
         try? store.delete(bookID)
         refresh()
         states[bookID] = DownloadState.none

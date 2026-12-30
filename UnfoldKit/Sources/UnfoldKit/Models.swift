@@ -134,9 +134,11 @@ struct RawItem: Decodable {
         let size: Int64?
         let tracks: [AudioTrack]?
         let chapters: [Chapter]?
+        let ebookFile: Lenient<RawFile>?
     }
     let id: String
     let media: Media
+    let libraryFiles: [Lenient<RawFile>]?
     let userMediaProgress: Lenient<MediaProgress>?
     let addedAt: Double?
     let isMissing: Bool?
@@ -262,6 +264,8 @@ public struct Book: Sendable, Identifiable, Equatable {
     /// The room its audio takes, in bytes. 0 when the server doesn't say.
     public var size: Int64 = 0
     public var series: [SeriesPlace] = []
+    /// What comes with it beside the audio.
+    public var extras: [BookFile] = []
 }
 
 extension RawItem {
@@ -270,7 +274,7 @@ extension RawItem {
              narrator: media.metadata.narratorName ?? "", summary: PlainText.from(html: media.metadata.description ?? ""),
              duration: media.duration ?? 0, progress: userMediaProgress?.value, chapters: media.chapters ?? [], tracks: media.tracks ?? [],
              size: media.size ?? 0,
-             series: (media.metadata.series?.all ?? []).map { SeriesPlace(id: $0.id, name: $0.name ?? "", number: $0.sequence) })
+             series: (media.metadata.series?.all ?? []).map { SeriesPlace(id: $0.id, name: $0.name ?? "", number: $0.sequence) }, extras: extras)
     }
 }
 
@@ -347,9 +351,11 @@ public struct PlaybackSession: Decodable, Sendable, Equatable {
     public let duration: Double
     public let audioTracks: [AudioTrack]
     public let chapters: [Chapter]
+    /// What comes with the book beside the audio.
+    public let extras: [BookFile]
 
     public init(id: String, libraryItemId: String, displayTitle: String?, displayAuthor: String?,
-                currentTime: Double, duration: Double, audioTracks: [AudioTrack], chapters: [Chapter] = []) {
+                currentTime: Double, duration: Double, audioTracks: [AudioTrack], chapters: [Chapter] = [], extras: [BookFile] = []) {
         self.id = id
         self.libraryItemId = libraryItemId
         self.displayTitle = displayTitle
@@ -358,10 +364,11 @@ public struct PlaybackSession: Decodable, Sendable, Equatable {
         self.duration = duration
         self.audioTracks = audioTracks
         self.chapters = chapters
+        self.extras = extras
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, libraryItemId, displayTitle, displayAuthor, currentTime, duration, audioTracks, chapters
+        case id, libraryItemId, displayTitle, displayAuthor, currentTime, duration, audioTracks, chapters, libraryItem
     }
 
     public init(from decoder: any Decoder) throws {
@@ -374,6 +381,7 @@ public struct PlaybackSession: Decodable, Sendable, Equatable {
         duration = try c.decodeIfPresent(Double.self, forKey: .duration) ?? 0
         audioTracks = try c.decodeIfPresent([AudioTrack].self, forKey: .audioTracks) ?? []
         chapters = try c.decodeIfPresent([Chapter].self, forKey: .chapters) ?? []
+        extras = try c.decodeIfPresent(Lenient<RawItem>.self, forKey: .libraryItem)?.value?.extras ?? []
     }
 }
 

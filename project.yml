@@ -104,12 +104,16 @@ targets:
       - Unfold/BackgroundTask.swift
       - Unfold/CoverStore.swift
       - Unfold/PlaybackCommands.swift
+      - Unfold/Views/BookFileRows.swift
       - Unfold/Views/BookView.swift
       - Unfold/Views/CoverView.swift
       - Unfold/Views/FoldedStripView.swift
       - Unfold/Views/DayViews.swift
       - Unfold/Views/FinishButton.swift
       - Unfold/Views/HistoryView.swift
+      - Unfold/Views/MiniPlayerBar.swift
+      - Unfold/Views/PDFPages.swift
+      - Unfold/Views/PDFScreen.swift
       - Unfold/Views/PageSwipe.swift
       - Unfold/Views/PanelView.swift
       - Unfold/Views/PlayerParts.swift

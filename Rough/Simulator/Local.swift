@@ -70,6 +70,12 @@ struct URLSessionTransport: HTTPTransport {
         local.url = request.url.map(Local.address)
         return try await real.send(local)
     }
+
+    func download(_ request: URLRequest, to place: URL, progress: @escaping @Sendable (Double) -> Void) async throws -> Int {
+        var local = request
+        local.url = request.url.map(Local.address)
+        return try await real.download(local, to: place, progress: progress)
+    }
 }
 
 final class AVURLAsset: AVFoundation.AVURLAsset, @unchecked Sendable {

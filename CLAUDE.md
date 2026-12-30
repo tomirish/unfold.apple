@@ -82,6 +82,9 @@ CarPlay Audio on.
 - `NowPlayingView` is the only player: over everything, or with `isListAway` as a part of the wide Library. There it
   sets its dark colours itself, as `preferredColorScheme` would reach the list beside it.
 - Skip lengths come from `player.settings` (`SkipButton`), never a number in a view.
+- What an audiobook's PDF is called on the server is never a path here (`BookFile.fileName`), and nothing about a PDF may
+  fail or hold up the audio: `DownloadsModel` keeps the two apart by `BookFile.isOne`.
+- A PDF opens through `Navigation.open`, never from a view of its own: what a phone unfolds takes such a view away.
 - What the Lock Screen and the car show is made in one place, `NowPlayingCard`.
 - The colors to pick from are one table, `AppColor.shades` in `UnfoldKit`. After changing one run
   `scripts/make_icons.py`; the default's are in `AccentColor` too (tests compare both). In a view use

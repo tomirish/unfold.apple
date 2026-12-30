@@ -48,11 +48,12 @@ struct BookView: View {
         ScrollView {
             if let book = page.book {
                 details(title: book.title, author: book.author, byline: byline(book), length: book.duration, progress: place,
-                        summary: book.summary) {
+                        summary: book.summary, extras: book.extras) {
                     DownloadControl(book: book, downloads: app.downloads, client: client)
                 }
             } else if page.failure != nil, let saved = app.downloads.downloaded.first(where: { $0.id == bookID }) {
-                details(title: saved.title, author: saved.author, byline: saved.author, length: saved.duration, progress: place, summary: "") {
+                details(title: saved.title, author: saved.author, byline: saved.author, length: saved.duration, progress: place, summary: "",
+                        extras: saved.extras ?? []) {
                     Label("Downloaded", systemImage: "arrow.down.circle.fill").font(.subheadline).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
@@ -72,9 +73,12 @@ struct BookView: View {
         .task { await load() }
     }
 
-    private func load() async { await page.load(bookID, from: client, library: app.library) }
+    private func load() async {
+        await page.load(bookID, from: client, library: app.library)
+        if let book = page.book, page.failure == nil { await app.downloads.heard(of: book, client: client) }
+    }
 
-    private func details(title: String, author: String, byline: String, length: Double, progress: MediaProgress?, summary: String,
+    private func details(title: String, author: String, byline: String, length: Double, progress: MediaProgress?, summary: String, extras: [BookFile],
                          @ViewBuilder download: () -> some View) -> some View {
         VStack(spacing: 10) {
             CoverView(bookID: bookID, client: client, size: 260)
@@ -101,6 +105,7 @@ struct BookView: View {
                 if let upNext = app.upNext { UpNextButton(bookID: bookID, upNext: upNext) }
             }
             BookButtonsNote(bookID: bookID)
+            if !extras.isEmpty { BookFileRows(bookID: bookID, title: title, files: extras, client: client) }
             FinishButton(bookID: bookID, asksToFinish: $asksToFinish,
                          book: MarkedBook(id: bookID, title: title, author: author, duration: length))
                 .font(.subheadline)

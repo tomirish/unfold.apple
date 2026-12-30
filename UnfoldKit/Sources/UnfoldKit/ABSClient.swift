@@ -134,9 +134,8 @@ public struct ABSClient: Sendable {
     func send(_ method: String, _ path: String, query: [URLQueryItem], body: Data?) async throws -> Data {
         let url = server.endpoint(path, query: query)
         func attempt(_ token: String) async throws -> HTTPResponse {
-            var request = URLRequest(url: url)
+            var request = Self.request(url, token)
             request.httpMethod = method
-            request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
             if let body {
                 request.setValue("application/json", forHTTPHeaderField: "Content-Type")
                 request.httpBody = body
@@ -150,6 +149,22 @@ public struct ABSClient: Sendable {
         }
         guard (200..<300).contains(response.status) else { throw ABSError.server(response.status) }
         return response.body
+    }
+
+    /// The same for an answer that goes into a file: the call is made here, and `call` says its status.
+    func answer(to path: String, _ call: (any HTTPTransport, URLRequest) async throws -> Int) async throws -> Int {
+        let url = server.endpoint(path)
+        let token = try await keeper.accessToken(for: account)
+        let status = try await transport.named { try await call($0, Self.request(url, token)) }
+        guard status == 401 else { return status }
+        let new = try await keeper.refresh(after: token, for: account)
+        return try await transport.named { try await call($0, Self.request(url, new)) }
+    }
+
+    private static func request(_ url: URL, _ token: String) -> URLRequest {
+        var request = URLRequest(url: url)
+        request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        return request
     }
 
     func decode<T: Decodable>(_ type: T.Type, _ data: Data) throws -> T {

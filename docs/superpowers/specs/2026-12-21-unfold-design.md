@@ -162,6 +162,25 @@ Play they are looked at in this order, and the first that moves the place rules 
   A download can be paused, stopped or tried again. Paused, it keeps the files that are here; the
   system may drop the part of a file it holds.
 
+## What comes with a book (since 2026-12-30)
+
+- **For looking at while listening:** the PDF of an audiobook, with its maps and tables. No reader for ebooks: they go to
+  another app by the system's share sheet.
+- **Where it is told of:** `libraryFiles` and `media.ebookFile` of the item (`BookFile`). The answer to Play has the
+  item too, so the player knows its PDFs without a call of its own, and a download has them in its manifest.
+- **The server's name for a file is text.** On the device it is `extra-<number>.<format>`, and a number that is not plain is
+  left out. Only another app that gets the file is told the name.
+- **With a download:** the PDFs are asked for with the audio, at the lowest priority. They count in no progress, a book is complete without them, and
+  one that fails is told nobody (`DownloadsModel.fetchPDFs`). A file the server refuses is asked for again when Unfold opens
+  the next time; one lost with the connection, when that is back. A book's page that names other files than its download
+  has brings the download up to date.
+- **Without one** it is fetched into a file for as long as it is open (`OpenedFile`), and what a closed Unfold left goes at the next start.
+- **The page left** is on the device only (`PDFPlaces`). The server has one reading place for a book, on the record
+  of the listening place, so it is never written.
+- **Over everything:** `Navigation` holds the open PDF and what it lies over, so it stays open when the phone folds. Two
+  pages stand side by side where the window lies on its side and is no phone's (`PDFPages.isTwoWide`), both whole.
+- **Links** open on a tap, and only web addresses.
+
 ## The Library
 
 One page since 2026-12-29, in place of Home, Library and Search.

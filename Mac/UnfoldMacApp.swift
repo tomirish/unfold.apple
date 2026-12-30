@@ -19,6 +19,29 @@ struct UnfoldMacApp: App {
             if now == .active { Task { await app.cameToFront() } }
         }
         .commands { PlaybackCommands(player: app.player) }
+        WindowGroup(for: OpenedPDF.self) { $pdf in
+            if let pdf { MacPDFWindow(pdf: pdf).environment(app).environment(\.downloadStore, app.downloadStore) }
+        }
+        .defaultSize(width: 1000, height: 780)
+        .restorationBehavior(.disabled)
+        .commandsRemoved()
+    }
+}
+
+/// A PDF beside the library, for as long as the account is open.
+struct MacPDFWindow: View {
+    let pdf: OpenedPDF
+    @Environment(AppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        Group {
+            if let library = app.library, let player = app.player, let client = app.client {
+                PDFScreen(pdf: pdf, library: library, player: player, client: client, store: app.downloadStore, openPlayer: nil)
+            }
+        }
+        .frame(minWidth: 480, minHeight: 420)
+        .onChange(of: app.isSigningOut) { dismiss() }
     }
 }
 

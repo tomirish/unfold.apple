@@ -48,7 +48,7 @@ final class Navigation {
     /// The second has the name from when Settings was Profile: a choice made then stays.
     static let listKey = "libraryListHidden", rowsKey = "profileRowsHidden"
     /// Now Playing, over everything. This and `bookPage` are the only two things opened over the tabs,
-    /// for the bar, a book's page and a tap on a widget alike, and never both at once.
+    /// for the bar, a book's page and a tap on a widget alike, and never both at once. A PDF lies over either.
     var nowPlaying: NowPlayingRequest? {
         didSet { if nowPlaying != nil { isCovered = true } }
     }
@@ -56,7 +56,11 @@ final class Navigation {
     private(set) var isCovered = false
     /// A book's own page over the tabs, for a book that isn't loaded.
     var bookPage: BookPageRequest?
-    /// The player opens once the page over the tabs has gone.
+    /// What a PDF was opened from, and lies over until it is closed.
+    enum Under { case tabs, player, bookPage }
+    private(set) var pdf: OpenedPDF?
+    private(set) var under = Under.tabs
+    /// The player opens once the page or the PDF over the tabs has gone.
     private var playerIsNext = false
 
     init(defaults: UserDefaults = .standard) {
@@ -100,7 +104,10 @@ final class Navigation {
     /// Shows the player: in a wide Library beside the list, where what was opened makes room for it, and over
     /// everything elsewhere. A page over the tabs goes first.
     func openPlayer(isWide: Bool) {
-        if bookPage != nil {
+        if pdf != nil {
+            playerIsNext = true
+            pdf = nil
+        } else if bookPage != nil {
             playerIsNext = true
             bookPage = nil
         } else if isWide, tab == .library {
@@ -119,6 +126,26 @@ final class Navigation {
 
     /// The page over the tabs has gone.
     func bookPageClosed(isWide: Bool) {
+        guard playerIsNext else { return }
+        playerIsNext = false
+        openPlayer(isWide: isWide)
+    }
+
+    /// Shows a PDF over all that is open.
+    func open(_ pdf: OpenedPDF) {
+        under = nowPlaying != nil ? .player : bookPage != nil ? .bookPage : .tabs
+        if under == .tabs { isCovered = true }
+        self.pdf = pdf
+    }
+
+    /// The PDF, for what it lies over.
+    func pdf(over under: Under) -> Binding<OpenedPDF?> {
+        Binding { self.under == under ? self.pdf : nil } set: { self.pdf = $0 }
+    }
+
+    /// The PDF has gone.
+    func pdfClosed(isWide: Bool) {
+        if under == .tabs { isCovered = false }
         guard playerIsNext else { return }
         playerIsNext = false
         openPlayer(isWide: isWide)
@@ -162,6 +189,7 @@ final class Navigation {
 
     func closeEverything() {
         playerIsNext = false
+        pdf = nil
         nowPlaying = nil
         bookPage = nil
     }
@@ -194,46 +222,4 @@ struct NowPlayingRequest: Identifiable {
 
 struct BookPageRequest: Identifiable {
     let id: String
-}
-
-/// The book the small bar above the tabs is about: the one loaded, or else the one heard last. Nil
-/// before any book was started.
-struct CurrentBook: Equatable {
-    let id: String
-    let title: String
-    /// "9 h 55 min left".
-    let left: String
-    /// How much of the book was heard, 0 to 1.
-    let heard: Double
-
-    /// The book the bar is about.
-    @MainActor static func id(player: Player, library: LibraryModel) -> String? {
-        player.session?.libraryItemId ?? library.continueListening.first?.id
-    }
-
-    /// The one the player beside the list shows. A book just heard to its end stays there until another plays.
-    @MainActor static func idInPlayer(player: Player, library: LibraryModel) -> String? {
-        player.session == nil ? player.finished?.libraryItemId ?? library.continueListening.first?.id : player.session?.libraryItemId
-    }
-
-    @MainActor init?(player: Player, library: LibraryModel) {
-        guard let id = Self.id(player: player, library: library) else { return nil }
-        self.init(id: id, player: player, library: library)
-    }
-
-    /// The same of any book in progress. Only the one in the player follows the player's time.
-    @MainActor init?(id: String, player: Player, library: LibraryModel) {
-        self.id = id
-        if let session = player.session, session.libraryItemId == id {
-            title = session.displayTitle ?? ""
-            left = DurationText.length(player.remainingAtSpeed) + " left"
-            heard = min(1, player.elapsed / max(1, player.duration))
-        } else if let book = library.continueListening.first(where: { $0.id == id }) {
-            title = book.title
-            left = library.leftText(for: book)
-            heard = min(1, (library.progress[book.id]?.currentTime ?? 0) / max(1, book.duration))
-        } else {
-            return nil
-        }
-    }
 }

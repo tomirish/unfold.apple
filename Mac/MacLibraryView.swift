@@ -15,6 +15,7 @@ struct MacLibraryView: View {
     @State private var section: MacSection? = .all
     @State private var path: [String] = []
     @State private var statsPath: [String] = []
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         // Below the whole split view: a page opened in one of its columns takes that column over.
@@ -29,6 +30,7 @@ struct MacLibraryView: View {
                 MacPlayerBar(player: player, client: client)
             }
         }
+        .environment(\.openPDF) { openWindow(value: $0) }
         .onChange(of: section) { path = [] }
         .task {
             library.downloadedIDs = Set(app.downloads.downloaded.map(\.id))
@@ -310,6 +312,7 @@ struct MacPlayerBar: View {
             SpeedMenu(player: player).fixedSize()
             SleepMenu(player: player).fixedSize()
             HStack(spacing: 6) {
+                PDFButton(player: player).labelStyle(.iconOnly).fixedSize()
                 ForEach(PlayerPanel.allCases.filter { $0 != .sleep }) { kind in
                     Button(kind.title, systemImage: kind.symbol) { panel = kind }
                         .labelStyle(.iconOnly)
@@ -321,5 +324,4 @@ struct MacPlayerBar: View {
             }
             .buttonStyle(.borderless)
         }
-    }
-}
+    }}
