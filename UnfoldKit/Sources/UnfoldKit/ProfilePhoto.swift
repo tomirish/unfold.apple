@@ -5,7 +5,7 @@ import ImageIO
 import Observation
 import UniformTypeIdentifiers
 
-/// The listener's own photo on Profile. Audiobookshelf has no place for one, so it is chosen on this
+/// The listener's own photo in Settings. Audiobookshelf has no place for one, so it is chosen on this
 /// device, kept small in the app's own folder for this account alone, and never sent anywhere.
 @MainActor
 @Observable
