@@ -193,18 +193,19 @@ private struct BookButtonsNote: View {
     }
 }
 
-/// A button's words over all of its half, 44 points high with the border.
+/// A button's words over all of its half, 44 points high with the border: on one line, a little smaller
+/// where that is all it takes, else on two. Beside a list the half is narrow.
 struct HalfLabel: View {
     let title: String
     let symbol: String
-    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        Label(title, systemImage: symbol)
-            // "Remove Download" is a hair too wide for half of a folded Duo.
-            .lineLimit(type <= .large ? 1 : nil)
-            .minimumScaleFactor(0.9)
-            .frame(maxWidth: .infinity, minHeight: 30, maxHeight: .infinity)
+        ViewThatFits(in: .horizontal) {
+            Label(title, systemImage: symbol).lineLimit(1)
+            Label(title, systemImage: symbol).lineLimit(1).font(.footnote)
+            Label(title, systemImage: symbol)
+        }
+        .frame(maxWidth: .infinity, minHeight: 30, maxHeight: .infinity)
     }
 }
 

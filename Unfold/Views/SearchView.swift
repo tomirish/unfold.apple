@@ -42,7 +42,8 @@ struct SearchView: View {
             .navigationTitle("Search")
             .toolbarTitleDisplayMode(.inlineLarge)
             .navigationDestination(for: LibraryStop.self) { LibraryStopPage(stop: $0, tools: tools, path: $navigation.searchPath, openPlayer: openPlayer) }
-            .searchable(text: $browse.query, prompt: "Books, series, authors, narrators")
+            // Always shown: left to the system, a folded Duo has no field from the second visit on.
+            .searchable(text: $browse.query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Books, series, authors, narrators")
             .onChange(of: browse.query) { opened = [] }
         }
     }

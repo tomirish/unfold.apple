@@ -24,7 +24,8 @@ struct Screen {
     }
 
     /// Allows for what recognition gets wrong, all of it seen in a test of a right page: a space that is
-    /// lost, a line that breaks elsewhere, a zero read as the letter O, and the dot between two words read as
+    /// lost, a line that breaks elsewhere, a zero read as the letter O, a capital S as a
+    /// small one, and the dot between two words read as
     /// a bullet or a full stop. A number has to be the whole
     /// number: "1 of 4" is not on a page that says "11 of 4".
     func says(_ wanted: String, inAnyCase: Bool = false) -> Bool {
@@ -32,6 +33,7 @@ struct Screen {
         var pattern = wanted.map { letter in
             if letter.isWhitespace { return #"\s*"# }
             if letter == "·" { return "[·•.∙⋅・]" }
+            if letter == "S" { return "[Ss]" }
             return letter == "0" || letter == "O" ? "[0O]" : NSRegularExpression.escapedPattern(for: String(letter))
         }.joined()
         if first.isNumber { pattern = #"(?<![\dO]|\d[.,:])"# + pattern }
@@ -85,7 +87,7 @@ struct ScreenTests {
     @Test(arguments: [("1 h 23 m", "1h 23 m\nListened"), ("0 of 4", "8 h 37 min left\nO of 4\nFinished"),
                       ("after a longer break", "Goes back further after a\nlonger break"), ("Turn Off", "TurnOff"),
                       ("#0E779D", "Light Mode\n#OE779D"), ("10 h", "Book n1\n1O h"), ("1.5", "1.5x -"), ("Book 1", "Book 1\n0 h"),
-                      ("On the Way", "0n the Way"), ("Book n1 · 8 h", "Book n1 • 8 h"), ("Book n1 · 8 h", "Book n1. 8h")])
+                      ("On the Way", "0n the Way"), ("Sync", "O sync O All on your server"), ("Book n1 · 8 h", "Book n1 • 8 h"), ("Book n1 · 8 h", "Book n1. 8h")])
     func aMisreadingIsForgiven(wanted: String, read: String) {
         #expect(Screen(text: read).says(wanted))
     }
