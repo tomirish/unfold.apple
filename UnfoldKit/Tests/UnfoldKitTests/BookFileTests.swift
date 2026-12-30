@@ -87,6 +87,101 @@ struct BookFileReadingTests {
     }
 }
 
+/// The recorded book as the server sends one without audio.
+private func silentBook(_ rows: [[String: Any]], main: [String: Any]? = nil) async throws -> Book {
+    var item = try #require(try JSONSerialization.jsonObject(with: item(rows, main: main)) as? [String: Any])
+    var media = try #require(item["media"] as? [String: Any])
+    media.merge(["audioFiles": [Any](), "tracks": [Any](), "chapters": [Any](), "numTracks": 0, "duration": 0]) { $1 }
+    item["media"] = media
+    let data = try JSONSerialization.data(withJSONObject: item)
+    return try await client(FakeTransport { _ in HTTPResponse(status: 200, body: data) }).book("x")
+}
+
+struct BookKindTests {
+    private let main: [String: Any] = ["ino": "77", "ebookFormat": "pdf", "metadata": ["filename": "Map.pdf", "ext": ".pdf", "size": 4_000_000]]
+
+    @Test func aBookIsWhatItHas() async throws {
+        #expect(try await expandedBook().kind == .audio)
+        #expect(try await book([row("5", "Book.epub")]).kind == .audio)
+        #expect(try await book([row("77", "Map.pdf")]).kind == .audioAndPDF)
+        #expect(try await silentBook([row("77", "Map.pdf", isSupplementary: false)], main: main).kind == .pdf)
+        #expect(try await silentBook([row("5", "Book.epub")]).kind == .other)
+        #expect(try await silentBook([]).kind == .other)
+    }
+
+    /// Marked as supplementary, with no main ebook.
+    @Test func aSupplementaryPDFIsFoundToo() async throws {
+        let book = try await silentBook([row("77", "Map.pdf", isSupplementary: true)])
+        #expect(book.kind == .pdf && book.extras == [map])
+    }
+
+    /// Either way of saying it is enough, and a server that says neither goes by the length.
+    @Test(arguments: [(#""numTracks":0,"duration":0"#, BookKind.pdf), (#""audioFiles":[],"duration":0"#, .pdf), (#""numTracks":2,"duration":60"#, .audioAndPDF),
+                      (#""audioFiles":[{"index":1}],"duration":60"#, .audioAndPDF), (#""duration":60"#, .audioAndPDF), (#""duration":0"#, .pdf)])
+    func noAudioIsReadFromWhatTheServerSays(says: String, kind: BookKind) throws {
+        let json = #"{"id":"b","libraryFiles":[{"ino":"77","fileType":"ebook","metadata":{"filename":"Map.pdf","ext":".pdf"}}],"media":{"metadata":{},\#(says)}}"#
+        #expect(try JSONDecoder().decode(RawItem.self, from: Data(json.utf8)).book.kind == kind)
+    }
+
+    /// The lists send no files, only the main ebook's kind.
+    @Test func aListTellsAPDFFromABookThatLostItsAudio() throws {
+        func summary(_ media: String) throws -> BookSummary {
+            try JSONDecoder().decode(RawItem.self, from: Data(#"{"id":"b","media":{"metadata":{},\#(media)}}"#.utf8)).summary
+        }
+        let pdf = try summary(#""numTracks":0,"duration":0,"ebookFormat":"pdf""#), lost = try summary(#""numTracks":0,"duration":0"#)
+        #expect(pdf.isPDF && !pdf.isPlayable && !lost.isPDF && !lost.isPlayable)
+        let both = try summary(#""numTracks":1,"duration":60,"ebookFormat":"pdf""#)
+        #expect(!both.isPDF && both.isPlayable)
+    }
+}
+
+/// A PDF with no audio is a download of its own: it is what the download waits for and fails with.
+@MainActor
+struct PDFOnlyDownloadTests {
+    private let store = tempStore()
+    private let fetcher = FakeFileFetcher()
+    private let model: DownloadsModel
+    private let api = client(FakeTransport { _ in HTTPResponse(status: 200, body: Data()) })
+
+    init() { model = DownloadsModel(store: store, fetcher: fetcher, retryAfter: .zero) }
+
+    @Test func itIsThereOnceThePDFIs() async throws {
+        let book = try await silentBook([row("77", "Map.pdf"), row("5", "Book.epub")])
+        await model.download(book, client: api)
+        #expect(await fetcher.started.map(\.fileName) == ["extra-77.pdf"])
+        model.fileProgress(bookID: book.id, fileName: "extra-77.pdf", fraction: 0.5)
+        #expect(model.state(of: book.id) == .downloading(0.5))
+        // Unfold opened anew still knows what it waits for.
+        #expect(DownloadsModel(store: store, fetcher: FakeFileFetcher()).state(of: book.id) == .downloading(0))
+        try pdf.write(to: store.fileURL(for: book.id, name: "extra-77.pdf"))
+        model.fileFinished(bookID: book.id, fileName: "extra-77.pdf")
+        let saved = try #require(model.downloaded.first)
+        #expect(model.isDownloaded(book.id) && saved.kind == .pdf && saved.summary.isPDF && !saved.summary.isPlayable)
+        // It opens from here, and the car, which can only play, doesn't offer it.
+        let offline = client(FakeTransport { _ in throw URLError(.notConnectedToInternet) })
+        let opened = OpenedFile(map, of: book.id, store: store, client: offline)
+        await opened.open()
+        #expect(opened.state == .ready(store.fileURL(for: book.id, name: "extra-77.pdf")))
+        #expect(CarListing.downloaded(model.downloaded, limit: 9).isEmpty)
+    }
+
+    @Test func oneThatTheServerRefusesFailsTheDownload() async throws {
+        let book = try await silentBook([row("77", "Map.pdf")])
+        await model.download(book, client: api)
+        await model.fileFailed(bookID: book.id, fileName: "extra-77.pdf", problem: .stopped)
+        #expect(await fetcher.started.count == 2)
+        await model.fileFailed(bookID: book.id, fileName: "extra-77.pdf", problem: .server(404))
+        guard case .failed = model.state(of: book.id) else { Issue.record("\(model.state(of: book.id))"); return }
+        #expect(model.downloaded.isEmpty)
+    }
+
+    @Test func aBookWithNothingToKeepSaysSo() async throws {
+        let book = try await silentBook([row("5", "Book.epub")])
+        await model.download(book, client: api)
+        #expect(model.state(of: book.id) == .failed("This book has no files to download."))
+    }
+}
+
 /// The PDFs of a download: they come with it, and it never waits for one or fails with it.
 @MainActor
 struct DownloadedPDFTests {

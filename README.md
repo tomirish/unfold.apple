@@ -69,6 +69,8 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   kept on the device. On the Mac it has a window of its own.
 - Downloaded with its book, it needs no connection. A book downloaded before gets its PDF the next time there is
   one. A PDF that can't be fetched never holds up the book.
+- An item with a PDF and no audio is read: its button is Read, it shows no length and stays out of Up Next and the car,
+  Download keeps the PDF on the device, and it is finished only when you mark it.
 - An ebook (EPUB, MOBI, AZW3, CBR, CBZ) has the same row. A tap offers it to other apps, such as Apple Books.
 - Not in the car, nor on Apple TV.
 

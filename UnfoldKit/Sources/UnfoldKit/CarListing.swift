@@ -61,9 +61,9 @@ public enum CarListing {
             .filter { !$0.rows.isEmpty }
     }
 
-    /// The books on the phone, which play with no signal.
+    /// The books on the phone, which play with no signal. A PDF is not for the car.
     public static func downloaded(_ books: [DownloadedBook], limit: Int) -> [CarSection] {
-        let rows = books.prefix(limit).map { CarRow(id: $0.id, title: $0.title, detail: $0.author) }
+        let rows = books.filter { $0.kind != .pdf }.prefix(limit).map { CarRow(id: $0.id, title: $0.title, detail: $0.author) }
         return rows.isEmpty ? [] : [CarSection(header: nil, rows: rows)]
     }
 

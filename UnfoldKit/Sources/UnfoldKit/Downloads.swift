@@ -21,15 +21,20 @@ public struct DownloadedBook: Codable, Sendable, Equatable, Identifiable {
     public var series: [SeriesPlace]?
     /// Its narrators in one line. Nil for an older download, as above.
     public var narrator: String?
-    /// What comes with it beside the audio. Its PDFs come too, and it is complete without them. Nil for an older
-    /// download, as above.
+    /// What comes with it beside the audio. Its PDFs come too, and a book with audio is complete without them. Nil for
+    /// an older download, as above.
     public var extras: [BookFile]?
+
+    public var kind: BookKind { BookKind(hasAudio: !files.isEmpty, hasPDF: extras?.contains(where: \.isPDF) == true) }
+
+    /// The files it is not complete without, by name: its audio, or the PDFs where there is nothing else.
+    var needed: [String] { kind == .pdf ? (extras ?? []).filter(\.isPDF).map(\.fileName) : files.map(\.name) }
 
     /// How the library shows it when the server can't be reached.
     public var summary: BookSummary {
         BookSummary(id: id, title: title, author: author, duration: duration,
                     seriesName: (series ?? []).map { place in place.number.map { "\(place.name) #\($0)" } ?? place.name }.joined(separator: ", "),
-                    narrator: narrator ?? "")
+                    narrator: narrator ?? "", isPlayable: kind != .pdf, isPDF: kind == .pdf)
     }
 }
 
@@ -131,7 +136,7 @@ public struct DownloadStore: Sendable {
 
     /// The names of a book's files that are not on the device.
     func missingFiles(of book: DownloadedBook) -> Set<String> {
-        Set(book.files.map(\.name).filter {
+        Set(book.needed.filter {
             !FileManager.default.fileExists(atPath: fileURL(for: book.id, name: $0).path(percentEncoded: false))
         })
     }
@@ -379,8 +384,8 @@ public final class DownloadsModel {
         var hasFailed = false
 
         var fraction: Double {
-            guard !plan.files.isEmpty else { return 0 }
-            return min(1, (Double(plan.files.count - missing.count) + parts.values.reduce(0, +)) / Double(plan.files.count))
+            let all = plan.needed.count
+            return all == 0 ? 0 : min(1, (Double(all - missing.count) + parts.values.reduce(0, +)) / Double(all))
         }
     }
 
@@ -448,7 +453,7 @@ public final class DownloadsModel {
 
     func begin(_ book: Book, client: ABSClient) async {
         let jobs = client.downloadJobs(for: book)
-        guard !jobs.isEmpty, jobs.count == book.tracks.count else {
+        guard !jobs.isEmpty || book.kind == .pdf, jobs.count == book.tracks.count else {
             states[book.id] = .failed("This book has no files to download.")
             return
         }
@@ -601,9 +606,9 @@ public final class DownloadsModel {
             underway[plan.id]?.retries = [:]
         }
         update(plan.id)
-        let jobs = plan.files
-            .filter { missing.contains($0.name) && !coming.contains(DownloadFile(bookID: plan.id, fileName: $0.name)) }
-            .compactMap { job(for: $0.track, of: plan.id, client) }
+        let jobs = plan.needed
+            .filter { missing.contains($0) && !coming.contains(DownloadFile(bookID: plan.id, fileName: $0)) }
+            .compactMap { job(for: $0, of: plan, client) }
         if !jobs.isEmpty {
             do {
                 await fetcher.start(jobs, token: try await client.currentToken())
@@ -612,7 +617,7 @@ public final class DownloadsModel {
                 return
             }
         }
-        await fetchPDFs(of: [plan], client: client)
+        if plan.kind != .pdf { await fetchPDFs(of: [plan], client: client) }
         let cover = store.coverURL(for: plan.id)
         if !FileManager.default.fileExists(atPath: cover.path(percentEncoded: false)),
            let picture = try? await client.cover(of: plan.id, width: 600) {
@@ -620,9 +625,11 @@ public final class DownloadsModel {
         }
     }
 
-    private func job(for track: AudioTrack, of bookID: String, _ client: ABSClient) -> DownloadJob? {
-        var job = client.downloadJob(for: track, of: bookID)
-        job?.network = network?(bookID) ?? .any
+    /// For one of the files the book needs.
+    private func job(for name: String, of plan: DownloadedBook, _ client: ABSClient) -> DownloadJob? {
+        if let pdf = plan.extras?.first(where: { $0.fileName == name }) { return pdfJob(for: pdf, of: plan.id, client) }
+        var job = plan.files.first { $0.name == name }.flatMap { client.downloadJob(for: $0.track, of: plan.id) }
+        job?.network = network?(plan.id) ?? .any
         return job
     }
 
@@ -646,8 +653,8 @@ public final class DownloadsModel {
 
     /// The fetcher moved one file into place.
     public func fileFinished(bookID: String, fileName: String) {
-        // A PDF is just there.
-        guard underway[bookID] != nil, !BookFile.isOne(fileName) else { return }
+        // A PDF beside audio is just there.
+        guard let now = underway[bookID], !BookFile.isOne(fileName) || now.missing.contains(fileName) else { return }
         underway[bookID]?.missing.remove(fileName)
         underway[bookID]?.parts[fileName] = nil
         update(bookID)
@@ -662,7 +669,7 @@ public final class DownloadsModel {
 
     /// One file did not arrive. It alone is asked for again, a few times, when that may help.
     public func fileFailed(bookID: String, fileName: String, problem: DownloadProblem) async {
-        if BookFile.isOne(fileName) { return await pdfFailed(DownloadFile(bookID: bookID, fileName: fileName), problem: problem) }
+        if BookFile.isOne(fileName), underway[bookID]?.plan.needed.contains(fileName) != true { return await pdfFailed(DownloadFile(bookID: bookID, fileName: fileName), problem: problem) }
         guard let now = underway[bookID], !now.hasFailed, now.missing.contains(fileName) else { return }
         underway[bookID]?.parts[fileName] = nil
         // A transfer held for long can run out of time. Going on asks for it again.
@@ -670,8 +677,7 @@ public final class DownloadsModel {
         // With no account open yet, `resume` asks for it once there is.
         guard let client else { return }
         let retries = now.retries[fileName] ?? 0
-        guard problem.mayPass, retries < Self.mostRetries, let file = now.plan.files.first(where: { $0.name == fileName }),
-              let job = job(for: file.track, of: bookID, client) else {
+        guard problem.mayPass, retries < Self.mostRetries, let job = job(for: fileName, of: now.plan, client) else {
             await giveUp(bookID, problem.reason)
             return
         }

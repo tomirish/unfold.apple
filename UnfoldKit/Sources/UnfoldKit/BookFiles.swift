@@ -51,6 +51,22 @@ public struct BookFile: Codable, Sendable, Hashable, Identifiable {
     public static func isOne(_ fileName: String) -> Bool { fileName.hasPrefix(prefix) }
 }
 
+/// What there is of a book: to hear, to hear with a PDF beside it, or only a PDF to read.
+public enum BookKind: Sendable {
+    case audio, audioAndPDF, pdf
+    /// Neither: an ebook for another app, or nothing at all.
+    case other
+
+    init(hasAudio: Bool, hasPDF: Bool) {
+        self = switch (hasAudio, hasPDF) {
+        case (true, false): .audio
+        case (true, true): .audioAndPDF
+        case (false, true): .pdf
+        case (false, false): .other
+        }
+    }
+}
+
 /// A row of an item's `libraryFiles`, or its `ebookFile`.
 struct RawFile: Decodable {
     struct Metadata: Decodable {

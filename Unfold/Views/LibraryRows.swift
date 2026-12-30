@@ -55,11 +55,11 @@ struct LibraryRow: View {
             }
             .buttonStyle(.plain)
             .accessibilityAddTraits(isChosen ? .isSelected : [])
-            PlayBookButton(book: book, list: list, player: tools.player)
+            if !book.isPDF { PlayBookButton(book: book, list: list, player: tools.player) }
         }
         .padding(.vertical, 8)
         .background(isChosen ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 12).inset(by: -8))
-        .bookMenu(book.id, isPlayable: book.isPlayable)
+        .bookMenu(book.id, isPlayable: book.isPlayable, isPDF: book.isPDF)
     }
 }
 
@@ -82,7 +82,7 @@ struct PlaceLine: View {
             if isBegun, let place {
                 HeardBar(part: place.currentTime / max(1, book.duration)).frame(minWidth: 24, maxWidth: 72)
             }
-            Text(book.isPlayable ? library.leftText(for: book) : "No audio on your server").layoutPriority(1)
+            Text(book.isPlayable ? library.leftText(for: book) : book.isPDF ? "PDF" : "No audio on your server").layoutPriority(1)
         }
         .font(.footnote)
         .foregroundStyle(.secondary)
@@ -143,7 +143,7 @@ struct CoverCell: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
-        .bookMenu(book.id, isPlayable: book.isPlayable)
+        .bookMenu(book.id, isPlayable: book.isPlayable, isPDF: book.isPDF)
     }
 }
 

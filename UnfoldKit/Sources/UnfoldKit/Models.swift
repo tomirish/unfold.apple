@@ -101,9 +101,11 @@ public struct BookSummary: Sendable, Identifiable, Hashable {
     public let isPlayable: Bool
     /// The room its audio takes, in bytes. 0 when the server doesn't say.
     public let size: Int64
+    /// A PDF to read, with no audio.
+    public let isPDF: Bool
 
     public init(id: String, title: String, author: String, duration: Double, addedAt: Double = 0, seriesName: String = "",
-                narrator: String = "", hasCover: Bool = true, isPlayable: Bool = true, size: Int64 = 0) {
+                narrator: String = "", hasCover: Bool = true, isPlayable: Bool = true, size: Int64 = 0, isPDF: Bool = false) {
         self.id = id
         self.title = title
         self.author = author
@@ -114,6 +116,7 @@ public struct BookSummary: Sendable, Identifiable, Hashable {
         self.hasCover = hasCover
         self.isPlayable = isPlayable
         self.size = size
+        self.isPDF = isPDF
     }
 }
 
@@ -135,6 +138,18 @@ struct RawItem: Decodable {
         let tracks: [AudioTrack]?
         let chapters: [Chapter]?
         let ebookFile: Lenient<RawFile>?
+        /// A list names the main ebook's kind alone.
+        let ebookFormat: String?
+        let numTracks: Int?
+        let audioFiles: [AnyFile]?
+
+        struct AnyFile: Decodable { init(from decoder: any Decoder) {} }
+
+        /// The server says how many there are, in one way or another. Else a length says it.
+        var hasAudio: Bool {
+            if numTracks == 0 || audioFiles?.isEmpty == true || tracks?.isEmpty == true { return false }
+            return numTracks != nil || audioFiles != nil || tracks != nil || duration ?? 0 > 0
+        }
     }
     let id: String
     let media: Media
@@ -149,7 +164,8 @@ struct RawItem: Decodable {
                     author: media.metadata.authorName ?? "", duration: media.duration ?? 0, addedAt: addedAt ?? 0,
                     seriesName: media.metadata.seriesName ?? "", narrator: media.metadata.narratorName ?? "",
                     hasCover: media.coverPath != nil,
-                    isPlayable: isMissing != true && isInvalid != true && media.duration ?? 0 > 0, size: media.size ?? 0)
+                    isPlayable: isMissing != true && isInvalid != true && media.duration ?? 0 > 0, size: media.size ?? 0,
+                    isPDF: BookKind(hasAudio: media.hasAudio, hasPDF: media.ebookFormat?.lowercased() == "pdf") == .pdf)
     }
 }
 
@@ -266,6 +282,9 @@ public struct Book: Sendable, Identifiable, Equatable {
     public var series: [SeriesPlace] = []
     /// What comes with it beside the audio.
     public var extras: [BookFile] = []
+    public var hasAudio = true
+
+    public var kind: BookKind { BookKind(hasAudio: hasAudio, hasPDF: extras.contains(where: \.isPDF)) }
 }
 
 extension RawItem {
@@ -274,7 +293,8 @@ extension RawItem {
              narrator: media.metadata.narratorName ?? "", summary: PlainText.from(html: media.metadata.description ?? ""),
              duration: media.duration ?? 0, progress: userMediaProgress?.value, chapters: media.chapters ?? [], tracks: media.tracks ?? [],
              size: media.size ?? 0,
-             series: (media.metadata.series?.all ?? []).map { SeriesPlace(id: $0.id, name: $0.name ?? "", number: $0.sequence) }, extras: extras)
+             series: (media.metadata.series?.all ?? []).map { SeriesPlace(id: $0.id, name: $0.name ?? "", number: $0.sequence) }, extras: extras,
+             hasAudio: media.hasAudio)
     }
 }
 

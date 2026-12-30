@@ -38,6 +38,7 @@ struct BookView: View {
     let client: ABSClient
     let openPlayer: () -> Void
     @Environment(AppModel.self) private var app
+    @Environment(\.openPDF) private var openPDF
     @State private var page = BookPage()
     @State private var asksToFinish = false
 
@@ -48,12 +49,12 @@ struct BookView: View {
         ScrollView {
             if let book = page.book {
                 details(title: book.title, author: book.author, byline: byline(book), length: book.duration, progress: place,
-                        summary: book.summary, extras: book.extras) {
+                        summary: book.summary, kind: book.kind, extras: book.extras) {
                     DownloadControl(book: book, downloads: app.downloads, client: client)
                 }
             } else if page.failure != nil, let saved = app.downloads.downloaded.first(where: { $0.id == bookID }) {
                 details(title: saved.title, author: saved.author, byline: saved.author, length: saved.duration, progress: place, summary: "",
-                        extras: saved.extras ?? []) {
+                        kind: saved.kind, extras: saved.extras ?? []) {
                     Label("Downloaded", systemImage: "arrow.down.circle.fill").font(.subheadline).foregroundStyle(.secondary)
                         .frame(maxWidth: .infinity, minHeight: 44)
                 }
@@ -78,34 +79,36 @@ struct BookView: View {
         if let book = page.book, page.failure == nil { await app.downloads.heard(of: book, client: client) }
     }
 
-    private func details(title: String, author: String, byline: String, length: Double, progress: MediaProgress?, summary: String, extras: [BookFile],
-                         @ViewBuilder download: () -> some View) -> some View {
-        VStack(spacing: 10) {
+    private func details(title: String, author: String, byline: String, length: Double, progress: MediaProgress?, summary: String, kind: BookKind,
+                         extras: [BookFile], @ViewBuilder download: () -> some View) -> some View {
+        // All there is of a book without audio. The first is the server's main one.
+        let pdf = kind == .pdf ? extras.first(where: \.isPDF) : nil, beside = extras.filter { $0 != pdf }
+        return VStack(spacing: 10) {
             CoverView(bookID: bookID, client: client, size: 260)
                 .shadow(radius: 12, y: 8)
                 .padding(.bottom, 8)
             Text(title).font(.title2.bold()).multilineTextAlignment(.center)
             SeriesLine(bookID: bookID).multilineTextAlignment(.center)
             Text(byline).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            Text(DurationText.lengthAndLeft(duration: length, progress: progress, speed: app.library?.speed(of: bookID) ?? 1)).font(.subheadline).foregroundStyle(.secondary)
-            Button {
-                Task {
-                    await player.play(bookID)
-                    if player.session?.libraryItemId == bookID { openPlayer() }
+            if let pdf {
+                Text(progress?.isFinished == true ? "\(pdf.detail) · Finished" : pdf.detail).font(.subheadline).foregroundStyle(.secondary)
+                mainButton("Read") { openPDF(OpenedPDF(bookID: bookID, title: title, file: pdf, among: extras)) }
+            } else {
+                Text(DurationText.lengthAndLeft(duration: length, progress: progress, speed: app.library?.speed(of: bookID) ?? 1)).font(.subheadline).foregroundStyle(.secondary)
+                mainButton(actionTitle(progress)) {
+                    Task {
+                        await player.play(bookID)
+                        if player.session?.libraryItemId == bookID { openPlayer() }
+                    }
                 }
-            } label: {
-                Text(actionTitle(progress)).onAccent().frame(maxWidth: .infinity)
+                Text(startsAt(progress)).font(.footnote).foregroundStyle(.secondary)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .padding(.top, 8)
-            Text(startsAt(progress)).font(.footnote).foregroundStyle(.secondary)
             BookButtons {
                 download()
-                if let upNext = app.upNext { UpNextButton(bookID: bookID, upNext: upNext) }
+                if pdf == nil, let upNext = app.upNext { UpNextButton(bookID: bookID, upNext: upNext) }
             }
             BookButtonsNote(bookID: bookID)
-            if !extras.isEmpty { BookFileRows(bookID: bookID, title: title, files: extras, client: client) }
+            if !beside.isEmpty { BookFileRows(bookID: bookID, title: title, files: beside, client: client) }
             FinishButton(bookID: bookID, asksToFinish: $asksToFinish,
                          book: MarkedBook(id: bookID, title: title, author: author, duration: length))
                 .font(.subheadline)
@@ -120,6 +123,13 @@ struct BookView: View {
         .padding()
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity)
+    }
+
+    private func mainButton(_ words: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(words).onAccent().frame(maxWidth: .infinity) }
+            .buttonStyle(.borderedProminent)
+            .controlSize(.large)
+            .padding(.top, 8)
     }
 
     private func byline(_ book: Book) -> String {
@@ -236,7 +246,7 @@ struct DownloadControl: View {
                     .confirmationDialog("Remove the download?", isPresented: $confirmRemove) {
                         Button("Remove Download", role: .destructive) { downloads.delete(book.id) }
                     } message: {
-                        Text("The book stays in your library to stream or download again.")
+                        Text("The book stays in your library to \(book.kind == .pdf ? "read" : "stream") or download again.")
                     }
             case .failed:
                 HStack {

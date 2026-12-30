@@ -225,18 +225,22 @@ struct UpNextButton: View {
 
 extension View {
     /// The menu of a book anywhere it is shown: hold its row or its cover.
-    func bookMenu(_ bookID: String, isPlayable: Bool = true) -> some View { modifier(BookMenu(bookID: bookID, isPlayable: isPlayable)) }
+    func bookMenu(_ bookID: String, isPlayable: Bool = true, isPDF: Bool = false) -> some View {
+        modifier(BookMenu(bookID: bookID, isPlayable: isPlayable, isPDF: isPDF))
+    }
 }
 
 private struct BookMenu: ViewModifier {
     let bookID: String
     let isPlayable: Bool
+    /// Nothing to hear, now or next.
+    let isPDF: Bool
     @Environment(AppModel.self) private var app
     @State private var asksToFinish = false
 
     func body(content: Content) -> some View {
         content.contextMenu {
-            if let upNext = app.upNext {
+            if !isPDF, let upNext = app.upNext {
                 if upNext.picked.contains(where: { $0.id == bookID }) {
                     Button("Take Off Up Next", systemImage: "minus.circle") { Task { await upNext.remove([bookID]) } }
                 } else {
@@ -244,7 +248,7 @@ private struct BookMenu: ViewModifier {
                         .disabled(!isPlayable || !upNext.canAdd(bookID))
                 }
             }
-            Button("Play Now", systemImage: "play") { Task { await app.play(bookID) } }.disabled(!isPlayable)
+            if !isPDF { Button("Play Now", systemImage: "play") { Task { await app.play(bookID) } }.disabled(!isPlayable) }
             FinishButton(bookID: bookID, asksToFinish: $asksToFinish)
         }
         .finishQuestion(isPresented: $asksToFinish) { await app.finish?.markFinished() }

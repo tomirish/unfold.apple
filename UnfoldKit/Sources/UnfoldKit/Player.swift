@@ -909,7 +909,7 @@ public final class Player {
 
     private func tell(_ place: Double, in book: PlaybackSession, reachedEnd: Bool = false) {
         onPlace?(MediaProgress(libraryItemId: book.libraryItemId, currentTime: place, duration: book.duration,
-                               isFinished: reachedEnd || book.duration - place <= KnownPlace.nearEnd,
+                               isFinished: reachedEnd || (book.duration > 0 && book.duration - place <= KnownPlace.nearEnd),
                                lastUpdate: now().timeIntervalSince1970 * 1000))
     }
 

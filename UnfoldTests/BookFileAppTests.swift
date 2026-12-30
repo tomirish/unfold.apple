@@ -23,7 +23,12 @@ private final class FilesServer: HTTPTransport, @unchecked Sendable {
     private let lock = NSLock()
     private var files: [(ino: String, name: String)]
     private var answer = Answer.file(madeUpPDF())
-    init(_ files: (ino: String, name: String)...) { self.files = files }
+    private let hasAudio: Bool, isFinished: Bool
+    init(_ files: (ino: String, name: String)..., hasAudio: Bool = true, isFinished: Bool = false) {
+        self.files = files
+        self.hasAudio = hasAudio
+        self.isFinished = isFinished
+    }
     func give(_ new: Answer) { lock.withLock { answer = new } }
 
     func send(_ request: URLRequest) async throws -> HTTPResponse {
@@ -35,9 +40,9 @@ private final class FilesServer: HTTPTransport, @unchecked Sendable {
             return HTTPResponse(status: 200, body: data)
         }
         let rows = files.map { #"{"ino":"\#($0.ino)","fileType":"ebook","metadata":{"filename":"\#($0.name)","ext":".\#($0.name.split(separator: ".").last!)","size":4000000}}"# }
-        let item = #"{"id":"b1","libraryFiles":[\#(rows.joined(separator: ","))],"media":{"metadata":{"title":"Three Parts","authorName":"Ben Example"},"duration":36000}}"#
+        let item = #"{"id":"b1","libraryFiles":[\#(rows.joined(separator: ","))],"media":{"metadata":{"title":"Three Parts","authorName":"Ben Example"},\#(hasAudio ? #""duration":36000"# : #""duration":0,"numTracks":0,"audioFiles":[],"tracks":[],"ebookFile":null"#)}}"#
         if path == "/api/libraries" { return ok(#"{"libraries":[{"id":"lib","name":"Audiobooks","mediaType":"book"}]}"#) }
-        if path == "/api/me" { return ok(#"{"mediaProgress":[{"libraryItemId":"b1","currentTime":5000,"duration":36000,"isFinished":false}]}"#) }
+        if path == "/api/me" { return ok(#"{"mediaProgress":[{"libraryItemId":"b1","currentTime":\#(hasAudio ? 5000 : 0),"duration":\#(hasAudio ? 36000 : 0),"isFinished":\#(isFinished)}]}"#) }
         if path.hasSuffix("/items-in-progress") { return ok(#"{"libraryItems":[\#(item)]}"#) }
         if path.hasSuffix("/items") { return ok(#"{"results":[\#(item)],"total":1}"#) }
         if path.hasSuffix("/play") {
@@ -112,6 +117,16 @@ struct BookFileAppTests {
         try await bookPage(says: ["Three Parts", "Mark as Finished"], not: ["Comes with"])
         try await bookPage(("77", "Map.pdf"), says: ["Comes with this book", "PDF · 4 MB"], not: ["Map.pdf"])
         try await bookPage(("77", "Map.pdf"), ("5", "Three Parts.epub"), says: ["Comes with this book", "Map.pdf", "Three Parts.epub", "PDF · 4 MB", "EPUB · 4 MB"])
+    }
+
+    /// Its PDF is marked as supplementary and no main ebook is named.
+    @Test(arguments: [false, true]) func aBookWithOnlyAPDFIsRead(isFinished: Bool) async throws {
+        let world = try await world(FilesServer(("77", "Map.pdf"), hasAudio: false, isFinished: isFinished))
+        defer { world.window.isHidden = true }
+        world.window.frame.size.height = 1100
+        world.show(BookView(bookID: "b1", player: world.player, client: world.client) {})
+        try await expect(world.window, says: ["Read", isFinished ? "PDF · 4 MB · Finished" : "PDF · 4 MB", "Download", isFinished ? "Mark as Not Finished" : "Mark as Finished"],
+                         not: ["Listen Again", "Play", "Starts at", "Comes with this book", "Up Next", "0 min"])
     }
 
     @Test func thePlayerKnowsThePDF() async throws {

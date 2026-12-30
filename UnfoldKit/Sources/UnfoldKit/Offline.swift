@@ -768,7 +768,7 @@ public actor OfflinePlayback {
 
     /// The server never calls a book finished by itself when it had no place for it.
     private func finish(_ sent: ListeningRecord, _ progress: MediaProgress?) async throws {
-        guard let progress, !progress.isFinished, sent.session.duration - progress.currentTime <= KnownPlace.nearEnd else { return }
+        guard let progress, !progress.isFinished, sent.session.duration > 0, sent.session.duration - progress.currentTime <= KnownPlace.nearEnd else { return }
         try await local.markFinished(sent.bookID, at: nil)
     }
 
