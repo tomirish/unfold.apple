@@ -1,11 +1,12 @@
 import SwiftUI
 import UnfoldKit
 
-/// What a row on Profile opens.
-struct ProfilePageView: View {
-    let page: ProfilePage
-    let player: Player
+/// What a row in Settings opens.
+struct SettingsPageView: View {
+    let page: SettingsPage
     let client: ABSClient
+    /// Goes to the books that are downloaded.
+    let openDownloads: () -> Void
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -14,17 +15,16 @@ struct ProfilePageView: View {
 
     @ViewBuilder private var content: some View {
         switch page {
-        case .downloads: DownloadsView()
-        case .bookmarks: if let browse = app.browse { BookmarksPage(browse: browse, player: player, client: client) }
-        case .recent: if let stats = app.stats { RecentPage(stats: stats).listStyle(.plain) }
         case .playback: PlaybackPage(settings: app.playback, upNext: app.upNext)
         case .sleep:
             PlainRows {
                 NightTimerRows()
                 Section("Always") { SleepSettingsRows() }
             }
+        case .downloads: DownloadSettingsPage(open: openDownloads)
         case .appearance: AppearancePage(settings: app.appearance)
         case .account: AccountPage()
+        case .about: AboutPage()
         case .users: UsersView(model: UsersModel(api: client, myID: app.credentials?.userID ?? "")).listStyle(.plain)
         }
     }
@@ -86,6 +86,14 @@ private struct AccountPage: View {
 
     var body: some View {
         PlainRows {
+            if let photo = app.photo {
+                Section {
+                    PhotoButton(photo: photo, name: app.credentials?.username ?? "")
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 14)
+                }
+                .listSectionSeparator(.hidden)
+            }
             Section {
                 LabeledContent("Name", value: app.credentials?.username ?? "")
                 LabeledContent("Server", value: app.credentials?.server.host ?? "")
@@ -97,6 +105,15 @@ private struct AccountPage: View {
                             + "Listening your server does not have yet stays too, and is sent when you sign in again.")
                     }
             }
+        }
+    }
+}
+
+private struct AboutPage: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        PlainRows {
             Section {
                 LabeledContent("Unfold", value: Self.version)
                 if let version = app.serverVersion {
@@ -114,8 +131,36 @@ private struct AccountPage: View {
     }
 }
 
+/// What is downloaded by itself, and the room it all takes. The books are in the Library.
+private struct DownloadSettingsPage: View {
+    let open: () -> Void
+    @Environment(AppModel.self) private var app
+    @State private var used: Int?
+    @State private var room: Int64?
+
+    private var books: [DownloadedBook] { app.downloads.downloaded }
+
+    var body: some View {
+        PlainRows {
+            if let ahead = app.ahead {
+                Section { DownloadSettingsRows(ahead: ahead) }
+            }
+            Section {
+                SettingsRow(title: "Downloaded Books", symbol: "books.vertical", open: open) { Text("\(books.count)") }
+                if let used { LabeledContent("Space Used", value: DownloadsView.text(Int64(used))) }
+                if let room { LabeledContent("Space Left", value: DownloadsView.text(room)) }
+            }
+        }
+        .task(id: books.map(\.id)) {
+            // Reads the disk beside the screen.
+            let store = app.downloadStore, books = books
+            (used, room) = await Task.detached { (books.reduce(0) { $0 + store.size(of: $1) }, store.room) }.value
+        }
+    }
+}
+
 /// Every bookmark by book, the book marked last first. A tap plays from there.
-private struct BookmarksPage: View {
+struct BookmarksPage: View {
     let browse: BrowseModel
     let player: Player
     let client: ABSClient
@@ -164,22 +209,24 @@ private struct BookmarksPage: View {
     }
 }
 
-private struct RecentPage: View {
-    let stats: StatsModel
+/// What was heard lately, from Stats.
+struct RecentPage: View {
+    @Environment(AppModel.self) private var app
 
     var body: some View {
+        let stats = app.stats
         Group {
-            if let sessions = stats.summary?.recentSessions, !sessions.isEmpty {
-                RecentSessions(sessions: sessions, title: ProfilePage.recent.title)
-            } else if stats.summary != nil {
+            if let sessions = stats?.summary?.recentSessions, !sessions.isEmpty {
+                RecentSessions(sessions: sessions, title: "Recent Listening").listStyle(.plain)
+            } else if stats?.summary != nil {
                 ContentUnavailableView("No Listening Yet", systemImage: "clock.arrow.circlepath",
                                        description: Text("Listen to a book and it shows up here."))
-            } else if let error = stats.error {
-                CantLoad(title: "Can't Load Recent Listening", error: error) { await stats.load() }
+            } else if let error = stats?.error {
+                CantLoad(title: "Can't Load Recent Listening", error: error) { await stats?.load() }
             } else {
                 ProgressView()
             }
         }
-        .task { await stats.open() }
+        .task { await stats?.open() }
     }
 }

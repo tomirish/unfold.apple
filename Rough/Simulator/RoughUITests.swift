@@ -81,7 +81,7 @@ final class RoughUITests: XCTestCase {
     /// again, the button has to be there and do both.
     private func menus() {
         mark("menus")
-        for tab in ["Profile", "Library"] {
+        for tab in ["Settings", "Library"] {
             press(tab)
             sleep(1)
             for i in 0..<6 {
@@ -147,7 +147,7 @@ final class RoughUITests: XCTestCase {
             case 10, 11: press(roll(2) == 0 ? "Pause" : "Play")
             case 12: press(["Chapters", "Sleep Timer", "Up Next"][roll(3)])
             case 13: press("Done")
-            case 14 where roll(2) == 0: press(["Library", "Stats", "Profile"][roll(3)])
+            case 14 where roll(2) == 0: press(["Library", "Stats", "Settings"][roll(3)])
             case 14:
                 leave()
                 app.activate()

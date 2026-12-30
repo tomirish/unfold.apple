@@ -6,7 +6,7 @@ public struct ListLayout: Equatable, Sendable {
     public typealias List = BookLayouts.Screen
 
     /// Every list there is, in the order the page has them at first.
-    static let all: [List] = [.series, .authors, .narrators, .lists, .upNext, .downloads]
+    static let all: [List] = [.series, .authors, .narrators, .lists, .upNext, .downloads, .bookmarks]
     /// All of them, those that are off too.
     public private(set) var rows = Self.all
     private var off: Set<List> = []

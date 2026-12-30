@@ -4,8 +4,8 @@ import Testing
 
 /// The listener's own order of the lists, and what is on.
 struct ListLayoutTests {
-    @Test func aNewListenerHasAllSix() {
-        #expect(ListLayout().shown == [.series, .authors, .narrators, .lists, .upNext, .downloads])
+    @Test func aNewListenerHasAllSeven() {
+        #expect(ListLayout().shown == [.series, .authors, .narrators, .lists, .upNext, .downloads, .bookmarks])
     }
 
     @Test func listsMoveAsAListMovesThem() {
@@ -20,7 +20,7 @@ struct ListLayoutTests {
     @Test func whatIsHiddenKeepsItsPlace() {
         var layout = ListLayout()
         layout[.authors] = false
-        #expect(layout.shown == [.series, .narrators, .lists, .upNext, .downloads])
+        #expect(layout.shown == [.series, .narrators, .lists, .upNext, .downloads, .bookmarks])
         layout[.authors] = true
         #expect(layout == ListLayout())
         for list in ListLayout.all { layout[list] = false }
@@ -35,13 +35,13 @@ struct ListLayoutTests {
         layout.move(from: [5], to: 0)
         layout.keep(in: defaults)
         #expect(ListLayout(from: defaults) == layout)
-        #expect(ListLayout(from: defaults).shown == [.downloads, .series, .authors, .narrators, .lists])
+        #expect(ListLayout(from: defaults).shown == [.downloads, .series, .authors, .narrators, .lists, .bookmarks])
     }
 
     /// Kept by another version of Unfold: one list it doesn't know, one twice, the books, and some it never heard of.
     @Test func aStrangeChoiceStillHasEveryListOnce() {
         let layout = ListLayout(kept: ["-lists", "somethingNew", "books", "upNext", "-upNext"])
-        #expect(layout.rows == [.lists, .upNext, .series, .authors, .narrators, .downloads])
+        #expect(layout.rows == [.lists, .upNext, .series, .authors, .narrators, .downloads, .bookmarks])
         #expect(!layout[.lists] && layout[.upNext] && layout[.series])
     }
 }

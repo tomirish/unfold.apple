@@ -83,13 +83,13 @@ struct WayToTheSeriesTests {
     }
 
     /// The list put away to look at covers leaves the rows of the settings where they are.
-    @Test func theRowsOfProfileArePutAwayOnTheirOwn() {
+    @Test func theRowsOfSettingsArePutAwayOnTheirOwn() {
         let navigation = Navigation(defaults: defaults)
         navigation.isListHidden = true
-        #expect(!navigation.areProfileRowsHidden && !Navigation(defaults: defaults).areProfileRowsHidden)
-        navigation.areProfileRowsHidden = true
+        #expect(!navigation.areSettingsRowsHidden && !Navigation(defaults: defaults).areSettingsRowsHidden)
+        navigation.areSettingsRowsHidden = true
         navigation.isListHidden = false
-        #expect(Navigation(defaults: defaults).areProfileRowsHidden && !Navigation(defaults: defaults).isListHidden)
+        #expect(Navigation(defaults: defaults).areSettingsRowsHidden && !Navigation(defaults: defaults).isListHidden)
     }
 }
 

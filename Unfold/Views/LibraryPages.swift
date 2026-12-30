@@ -60,6 +60,7 @@ struct LibraryPages: View {
             }
         case .upNext: UpNextPage(tools: tools)
         case .downloads: DownloadsView()
+        case .bookmarks: BookmarksPage(browse: tools.browse, player: tools.player, client: tools.client)
         }
     }
 }
@@ -199,7 +200,8 @@ private struct ListBoxes: View {
     /// Nil while nobody knows.
     private func count(of list: BookLayouts.Screen) -> Int? {
         switch list {
-        case .books: nil
+        // Bookmarks would need a request each time one is added in the player.
+        case .books, .bookmarks: nil
         case .series: browse.isWorking ? nil : browse.series.count
         case .authors: browse.isWorking ? nil : browse.authors.count
         case .narrators: browse.isWorking ? nil : browse.narrators.count
@@ -281,6 +283,7 @@ extension BookLayouts.Screen {
         case .lists: "Lists"
         case .upNext: PlayerPanel.upNext.title
         case .downloads: "Downloads"
+        case .bookmarks: "Bookmarks"
         }
     }
 }

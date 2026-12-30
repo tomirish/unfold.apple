@@ -11,6 +11,7 @@ extension BookLayouts.Screen {
         case .lists: "list.bullet.rectangle"
         case .upNext: PlayerPanel.upNext.symbol
         case .downloads: "arrow.down.circle"
+        case .bookmarks: "bookmark"
         }
     }
 }

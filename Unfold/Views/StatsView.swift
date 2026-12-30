@@ -9,6 +9,8 @@ struct StatsView: View {
     let library: LibraryModel
     /// Whether its tab is the one shown: opened again, the book opens again.
     let isOpen: Bool
+    /// Opens what was heard lately. Nil on the Mac, which has no such row.
+    let openRecent: (() -> Void)?
     /// Opens a book's page on top of this one.
     let open: (String) -> Void
     @State private var model: StatsModel
@@ -28,10 +30,12 @@ struct StatsView: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     init(client: ABSClient, library: LibraryModel, model: StatsModel? = nil, isOpen: Bool = true,
-         opening: BookOpening = BookOpening(), turn: SoundWaveTurn = SoundWaveTurn(), open: @escaping (String) -> Void = { _ in }) {
+         opening: BookOpening = BookOpening(), turn: SoundWaveTurn = SoundWaveTurn(), openRecent: (() -> Void)? = nil,
+         open: @escaping (String) -> Void = { _ in }) {
         self.client = client
         self.library = library
         self.isOpen = isOpen
+        self.openRecent = openRecent
         self.open = open
         _model = State(initialValue: model ?? StatsModel(api: client))
         _opening = State(initialValue: opening)
@@ -45,6 +49,7 @@ struct StatsView: View {
                     if let summary = model.summary, !summary.isEmpty, !summary.isUnreadable {
                         if let error = model.error { StatsNotice(error: error) { await model.load() } }
                         pieces(summary, reader: reader)
+                        if let openRecent { RecentRow(open: openRecent) }
                     }
                 }
                 // As wide as the page offers, and never as wide as what is in it: the book has the width measured
@@ -699,6 +704,24 @@ enum CoverWall {
 }
 
 /// The last sessions, newest first.
+private struct RecentRow: View {
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            Card {
+                HStack {
+                    Label { Text("Recent Listening") } icon: { Image(systemName: "clock.arrow.circlepath").foregroundStyle(.tint) }
+                    Spacer(minLength: 8)
+                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+                }
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+}
+
 struct RecentSessions: View {
     let sessions: [ListeningStats.Recent]
     var title = "Recent Sessions"

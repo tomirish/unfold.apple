@@ -35,7 +35,7 @@ struct LibraryPlaceTests {
         navigation.lists[.series] = false
         #expect(navigation.libraryPage == .authors)
         navigation.lists[.authors] = false
-        #expect(navigation.libraryPage == .books && navigation.lists.shown == [.narrators, .lists, .upNext, .downloads])
+        #expect(navigation.libraryPage == .books && navigation.lists.shown == [.narrators, .lists, .upNext, .downloads, .bookmarks])
         #expect(Navigation(defaults: defaults).lists == navigation.lists)
         // What leads to it from elsewhere still does.
         navigation.lists[.downloads] = false

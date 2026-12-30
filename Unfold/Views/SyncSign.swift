@@ -66,7 +66,7 @@ struct SyncWatch: View {
     }
 }
 
-/// In Profile, at any time: all is there, or what the Library says, with how much waits.
+/// In Settings, at any time: all is there, or what the Library says, with how much waits.
 struct SyncRow: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
@@ -76,7 +76,7 @@ struct SyncRow: View {
     var body: some View {
         if let sync = app.sync, let library = app.library, let client = app.client {
             let status = SyncStatus(app: app, sync: sync, library: library)
-            ProfileRow(title: "Sync", symbol: "arrow.triangle.2.circlepath") { isOpen = true } value: {
+            SettingsRow(title: "Sync", symbol: "arrow.triangle.2.circlepath") { isOpen = true } value: {
                 HStack(spacing: 6) {
                     // At the largest text the words need all the room.
                     if !type.isAccessibilitySize { SyncSymbol(sign: steady.shown).foregroundStyle(steady.shown.color) }
@@ -148,7 +148,7 @@ extension SyncModel.Sign {
     }
 }
 
-/// What the sign, the row in Profile and the sheet say.
+/// What the sign, the row in Settings and the sheet say.
 @MainActor
 struct SyncStatus {
     let state: SyncModel.State
@@ -174,7 +174,7 @@ struct SyncStatus {
 
     private static var device: String { UIDevice.current.localizedModel }
 
-    /// In Profile: "Offline · 25 min".
+    /// In Settings: "Offline · 25 min".
     func line(for sign: SyncModel.Sign) -> String {
         guard sign == .offline || sign == .waiting, waiting > 0 else { return sign.word }
         return "\(sign.word) · \(DurationText.short(waiting))"

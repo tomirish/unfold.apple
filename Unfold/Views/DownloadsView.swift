@@ -1,12 +1,10 @@
 import SwiftUI
 import UnfoldKit
 
-/// The books on this device and on their way to it, by series and in its order, with the space they use
-/// and the space left. One goes by a swipe, a series by the menu at its name.
+/// The books on this device and on their way to it, by series and in its order. One goes by a swipe, a series by the menu at its name.
 struct DownloadsView: View {
     @Environment(AppModel.self) private var app
     @State private var sizes: [String: Int] = [:]
-    @State private var room: Int64?
     @State private var leaving: DownloadGroup?
 
     private var downloads: DownloadsModel { app.downloads }
@@ -25,14 +23,6 @@ struct DownloadsView: View {
             }
             ForEach(groups) { group in section(group) }
             if let ahead = app.ahead, !ahead.waiting.isEmpty { waiting(ahead) }
-            if let ahead = app.ahead {
-                Section("Settings") { DownloadSettingsRows(ahead: ahead) }
-            }
-            Section {
-                LabeledContent("Books on This Device", value: "\(downloads.downloaded.count)")
-                LabeledContent("Space Used", value: Self.text(Int64(sizes.values.reduce(0, +))))
-                if let room { LabeledContent("Space Left", value: Self.text(room)) }
-            }
         }
         .navigationTitle("Downloads")
         .navigationBarTitleDisplayMode(.inline)
@@ -89,9 +79,7 @@ struct DownloadsView: View {
     /// Reads the disk beside the screen.
     private func measure() async {
         let store = app.downloadStore, books = downloads.downloaded
-        (sizes, room) = await Task.detached {
-            (Dictionary(books.map { ($0.id, store.size(of: $0)) }, uniquingKeysWith: { a, _ in a }), store.room)
-        }.value
+        sizes = await Task.detached { Dictionary(books.map { ($0.id, store.size(of: $0)) }, uniquingKeysWith: { a, _ in a }) }.value
     }
 
     static func text(_ bytes: Int64) -> String { bytes.formatted(.byteCount(style: .file, spellsOutZero: false)) }

@@ -92,7 +92,7 @@ struct TabsTests {
     }
 
     /// Each second of a playing book drew the whole menu again: a slow and warm phone.
-    @Test(arguments: [MainTab.library, .stats, .profile])
+    @Test(arguments: [MainTab.library, .stats, .settings])
     func onlyTheSmallBarFollowsABookThatPlays(tab: MainTab) async throws {
         let shown = try await show()
         defer { shown.window.isHidden = true }
@@ -120,7 +120,7 @@ struct TabsTests {
 
     /// Upright, an iPad has its menu at the top, over the inner corner of the player beside the pages.
     @Test(.enabled("only an iPad has its menu there") { await UIDevice.current.userInterfaceIdiom == .pad },
-          arguments: [MainTab.library, .stats, .profile])
+          arguments: [MainTab.library, .stats, .settings])
     func theMenuLiesOnNoButtonOfThePlayerBeside(tab: MainTab) async throws {
         let shown = try await show()
         defer { shown.window.isHidden = true }

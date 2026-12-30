@@ -52,11 +52,11 @@ Unfold/Icons.xcassets/ : App AppearanceApp | -
 Unfold/Preview/ : AppearanceApp | -
 
 # The app: pages
-Unfold/Views/AppearancePage.swift : AppearanceApp Profile | -
+Unfold/Views/AppearancePage.swift : AppearanceApp Settings | -
 Unfold/Views/BookView.swift : @player BookPage FinishApp | -
 Unfold/Views/CustomizeLists.swift : OnePage | -
 Unfold/Views/DayViews.swift : StatsPage | -
-Unfold/Views/DownloadsView.swift : LibraryPages Profile UpNextApp | -
+Unfold/Views/DownloadsView.swift : LibraryPages Settings UpNextApp | -
 Unfold/Views/FinishButton.swift : BookPage FinishApp Menu OpenList SeriesApp UpNextApp | -
 Unfold/Views/FoldedStripView.swift : FoldedStrip SeriesApp StatsPage | -
 Unfold/Views/HistoryView.swift : OpenList SleepAndHistory | -
@@ -64,27 +64,27 @@ Unfold/Views/KeptList.swift : KeptList OpenList | -
 Unfold/Views/LibraryPages.swift : @library | -
 Unfold/Views/LibraryRows.swift : @library AppearanceApp | -
 Unfold/Views/LibraryView.swift : @library | -
-Unfold/Views/ListBesidePage.swift : @library Profile | -
+Unfold/Views/ListBesidePage.swift : @library Settings | -
 Unfold/Views/ListeningView.swift : @library | -
 Unfold/Views/MiniPlayerBar.swift : OnePage Menu SeriesApp UpNextApp | -
 Unfold/Views/MoreMenu.swift : @player FinishApp | -
-Unfold/Views/NightTimer.swift : @player Profile | -
+Unfold/Views/NightTimer.swift : @player Settings | -
 Unfold/Views/NowPlayingView.swift : @player | -
 Unfold/Views/PageSwipe.swift : StatsPage | -
-Unfold/Views/PanelView.swift : KeptList OpenList Profile SleepAndHistory UpNextApp | -
+Unfold/Views/PanelView.swift : KeptList OpenList Settings SleepAndHistory UpNextApp | -
 Unfold/Views/PlayerStrip.swift : @player | -
-Unfold/Views/ProfilePages.swift : AppearanceApp NightTimer Profile SyncSign | -
-Unfold/Views/ProfileView.swift : Menu Profile SyncSign | -
+Unfold/Views/SettingsPages.swift : AppearanceApp NightTimer Settings SyncSign | -
+Unfold/Views/SettingsView.swift : Menu Settings SyncSign | -
 Unfold/Views/SearchView.swift : Menu OnePage | -
 Unfold/Views/SeriesStrip.swift : FoldedStrip SeriesApp | -
-Unfold/Views/ShelfPages.swift : @library Profile StatsPage | -
+Unfold/Views/ShelfPages.swift : @library Settings StatsPage | -
 Unfold/Views/SignInView.swift : AccountApp SignInScroll | -
-Unfold/Views/SleepSheet.swift : OpenList PlayerStrip Profile SleepAndHistory | -
+Unfold/Views/SleepSheet.swift : OpenList PlayerStrip Settings SleepAndHistory | -
 Unfold/Views/StatsBookView.swift : Menu StatsPage | -
 Unfold/Views/StatsView.swift : Menu StatsPage | -
-Unfold/Views/SyncSign.swift : @library Profile | -
-Unfold/Views/UpNextView.swift : KeptList OpenList Profile UpNextApp | -
-Unfold/Views/UsersView.swift : Profile | -
+Unfold/Views/SyncSign.swift : @library Settings | -
+Unfold/Views/UpNextView.swift : KeptList OpenList Settings UpNextApp | -
+Unfold/Views/UsersView.swift : Settings | -
 
 # Tested by nothing here: the Mac and Apple TV apps' own screens are built by CI, and the rough run is its own test.
 Mac/ : - | -
@@ -123,45 +123,45 @@ UnfoldKit/Sources/UnfoldKit/BackgroundTime.swift : - | -
 UnfoldKit/Sources/UnfoldKit/NowPlayingCard.swift : CarUpNext SystemControl WidgetApp | -
 UnfoldKit/Sources/UnfoldKit/PlayFailure.swift : @player | @slow
 UnfoldKit/Sources/UnfoldKit/PlaybackHistory.swift : OpenList SleepAndHistory | -
-UnfoldKit/Sources/UnfoldKit/PlaybackSettings.swift : @player CarUpNext Profile SystemControl | @slow
+UnfoldKit/Sources/UnfoldKit/PlaybackSettings.swift : @player CarUpNext Settings SystemControl | @slow
 UnfoldKit/Sources/UnfoldKit/PlayingOn.swift : @player CarUpNext | -
-UnfoldKit/Sources/UnfoldKit/SleepNight.swift : @player Profile | @slow
-UnfoldKit/Sources/UnfoldKit/SleepRules.swift : @player Profile WidgetApp | @slow
-UnfoldKit/Sources/UnfoldKit/SleepSettings.swift : @player Profile | @slow
+UnfoldKit/Sources/UnfoldKit/SleepNight.swift : @player Settings | @slow
+UnfoldKit/Sources/UnfoldKit/SleepRules.swift : @player Settings WidgetApp | @slow
+UnfoldKit/Sources/UnfoldKit/SleepSettings.swift : @player Settings | @slow
 UnfoldKit/Sources/UnfoldKit/SleepWatch.swift : @player | @slow
 UnfoldKit/Sources/UnfoldKit/VoiceBoost.swift : ManyFiles PlayerStrip VoiceBoostTap | -
 
 # The package: what a page or two are made of
-UnfoldKit/Sources/UnfoldKit/Admin.swift : Profile | -
-UnfoldKit/Sources/UnfoldKit/AheadDownloads.swift : LibraryPages Profile UpNextApp | -
-UnfoldKit/Sources/UnfoldKit/AllBookmarks.swift : Profile | -
-UnfoldKit/Sources/UnfoldKit/BookmarksModel.swift : LibraryPages OpenList Profile | -
-UnfoldKit/Sources/UnfoldKit/BrowseModel.swift : @library Profile | -
-UnfoldKit/Sources/UnfoldKit/CalendarDay.swift : Menu Profile StatsPage | -
+UnfoldKit/Sources/UnfoldKit/Admin.swift : Settings | -
+UnfoldKit/Sources/UnfoldKit/AheadDownloads.swift : LibraryPages Settings UpNextApp | -
+UnfoldKit/Sources/UnfoldKit/AllBookmarks.swift : Settings | -
+UnfoldKit/Sources/UnfoldKit/BookmarksModel.swift : LibraryPages OpenList Settings | -
+UnfoldKit/Sources/UnfoldKit/BrowseModel.swift : @library Settings | -
+UnfoldKit/Sources/UnfoldKit/CalendarDay.swift : Menu Settings StatsPage | -
 UnfoldKit/Sources/UnfoldKit/CardDeck.swift : @library | -
 UnfoldKit/Sources/UnfoldKit/CarListing.swift : CarUpNext SystemControl | -
 UnfoldKit/Sources/UnfoldKit/ContinueListening.swift : @library | -
 UnfoldKit/Sources/UnfoldKit/CoverTint.swift : @player AppearanceApp CarUpNext WidgetApp WidgetView | -
 UnfoldKit/Sources/UnfoldKit/DayBooks.swift : StatsPage | -
 UnfoldKit/Sources/UnfoldKit/DiscoverModel.swift : OnePage | -
-UnfoldKit/Sources/UnfoldKit/DownloadShelf.swift : LibraryPages Profile UpNextApp | -
+UnfoldKit/Sources/UnfoldKit/DownloadShelf.swift : LibraryPages Settings UpNextApp | -
 UnfoldKit/Sources/UnfoldKit/FinishModel.swift : BookPage FinishApp OnePage SeriesApp UpNextApp | -
 UnfoldKit/Sources/UnfoldKit/FoldedStrip.swift : FoldedStrip SeriesApp StatsPage | -
 UnfoldKit/Sources/UnfoldKit/LibrarySearch.swift : @library | -
 UnfoldKit/Sources/UnfoldKit/ListLayout.swift : @library | -
-UnfoldKit/Sources/UnfoldKit/ListeningSummary.swift : Menu Profile StatsPage | -
+UnfoldKit/Sources/UnfoldKit/ListeningSummary.swift : Menu Settings StatsPage | -
 UnfoldKit/Sources/UnfoldKit/MonthBooks.swift : StatsPage | -
 UnfoldKit/Sources/UnfoldKit/PageTurn.swift : StatsPage | -
-UnfoldKit/Sources/UnfoldKit/ProfilePhoto.swift : Profile | -
+UnfoldKit/Sources/UnfoldKit/ProfilePhoto.swift : Settings | -
 UnfoldKit/Sources/UnfoldKit/Shelves.swift : @library | -
 UnfoldKit/Sources/UnfoldKit/Sitting.swift : StatsPage | -
 UnfoldKit/Sources/UnfoldKit/SlidingStrip.swift : FoldedStrip SeriesApp | -
 UnfoldKit/Sources/UnfoldKit/SoundWave.swift : StatsPage | -
-UnfoldKit/Sources/UnfoldKit/Stats.swift : OnePage Menu Profile StatsPage | -
-UnfoldKit/Sources/UnfoldKit/StatsModel.swift : OnePage Menu Profile StatsPage | -
+UnfoldKit/Sources/UnfoldKit/Stats.swift : OnePage Menu Settings StatsPage | -
+UnfoldKit/Sources/UnfoldKit/StatsModel.swift : OnePage Menu Settings StatsPage | -
 UnfoldKit/Sources/UnfoldKit/StatsRange.swift : StatsPage | -
-UnfoldKit/Sources/UnfoldKit/Sync.swift : @library Profile | -
-UnfoldKit/Sources/UnfoldKit/UpNext.swift : CarUpNext FinishApp OnePage OpenList Profile SeriesApp UpNextApp | -
-UnfoldKit/Sources/UnfoldKit/UpNextModel.swift : CarUpNext FinishApp OnePage OpenList Profile SeriesApp UpNextApp | -
+UnfoldKit/Sources/UnfoldKit/Sync.swift : @library Settings | -
+UnfoldKit/Sources/UnfoldKit/UpNext.swift : CarUpNext FinishApp OnePage OpenList Settings SeriesApp UpNextApp | -
+UnfoldKit/Sources/UnfoldKit/UpNextModel.swift : CarUpNext FinishApp OnePage OpenList Settings SeriesApp UpNextApp | -
 UnfoldKit/Sources/UnfoldKit/WidgetContent.swift : AppearanceApp CarUpNext WidgetApp WidgetView | -
 UnfoldKit/Sources/UnfoldKit/YearBook.swift : StatsPage | -

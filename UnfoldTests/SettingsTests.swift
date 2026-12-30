@@ -52,7 +52,7 @@ private final class YearServer: HTTPTransport, @unchecked Sendable {
 
 @MainActor
 @Suite(.serialized)
-struct ProfileTests {
+struct SettingsTests {
     private let server = YearServer()
 
     private struct Shown {
@@ -61,7 +61,7 @@ struct ProfileTests {
         let window: UIWindow
     }
 
-    private func start(isAdmin: Bool = false, playback: PlaybackSettings = PlaybackSettings(defaults: UserDefaults(suiteName: "unfold-profile-\(UUID().uuidString)")!),
+    private func start(isAdmin: Bool = false, playback: PlaybackSettings = PlaybackSettings(defaults: UserDefaults(suiteName: "unfold-settings-\(UUID().uuidString)")!),
                        store: DownloadStore? = nil) async -> AppModel {
         var me = person()
         me.isAdmin = isAdmin
@@ -72,15 +72,15 @@ struct ProfileTests {
         return app
     }
 
-    /// Profile in a window of its own, as tall as all of it.
-    private func show(_ app: AppModel, page: ProfilePage? = nil, isWide: Bool = false) async throws -> Shown {
-        let player = try #require(app.player), client = try #require(app.client)
-        let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-profile-\(UUID().uuidString)")!)
-        navigation.profilePage = page
+    /// Settings in a window of its own, as tall as all of it.
+    private func show(_ app: AppModel, page: SettingsPage? = nil, isWide: Bool = false) async throws -> Shown {
+        let client = try #require(app.client)
+        let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-settings-\(UUID().uuidString)")!)
+        navigation.settingsPage = page
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: isWide ? 900 : 440, height: 1500)
-        window.rootViewController = UIHostingController(rootView: ProfileView(player: player, client: client, navigation: navigation, isWide: isWide)
+        window.rootViewController = UIHostingController(rootView: SettingsView(client: client, navigation: navigation, isWide: isWide)
             .environment(app).environment(\.downloadStore, app.downloadStore))
         window.makeKeyAndVisible()
         return Shown(app: app, navigation: navigation, window: window)
@@ -103,43 +103,17 @@ struct ProfileTests {
 
     // MARK: The top and the rows
 
-    @Test func theYearIsTheOneStatsShows() async throws {
+    @Test func theAccountIsOneRowAndTheRestAreSettings() async throws {
         let shown = try await show(await start())
         defer { shown.window.isHidden = true }
-        try await expect(shown.window, says: ["demo", "books.example.com", "Books", "3 days", "In a Row", "Downloads", "Bookmarks", "Recent Listening",
-                                              "Playback", "Sleep Timer", "Appearance", "Account and About"])
-        let summary = try #require(shown.app.stats?.summary)
-        #expect(summary.yearInFigures.map(\.name) == ["Books This Year", "This Year", "In a Row"]
-            || summary.year.year != summary.today.year)
-        #expect(summary.yearInFigures.map(\.value) == ["\(summary.finished?.count ?? -1)", "\(Int(summary.year.seconds / 3600)) h", "3 days"])
-        // Stats opens with what Profile has, and asks for nothing again.
-        let asked = server.requests.filter { $0.url?.path() == "/api/me/listening-stats" }.count
-        await shown.app.stats?.open()
-        #expect(asked == 1 && server.requests.filter { $0.url?.path() == "/api/me/listening-stats" }.count == 1)
-    }
-
-    /// No zeros and no error: the rest of the page is there.
-    @Test(arguments: [true, false]) func withoutStatsTheFiguresAreLeftOut(isOffline: Bool) async throws {
-        if isOffline { server.loseSignal() } else { server.forgetStats() }
-        let shown = try await show(await start())
-        defer { shown.window.isHidden = true }
-        try await expect(shown.window, says: ["demo", "Playback", "Account and About"], not: ["Year", "In a Row", "reach"])
-        #expect(shown.app.stats?.summary == nil)
-    }
-
-    /// Stats keeps last year up until the new one has listening.
-    @Test func inJanuaryTheFiguresSayWhichYear() throws {
-        let stats = try JSONDecoder().decode(ListeningStats.self, from: Data(#"{"totalTime":7200,"today":0,"days":{"2026-12-30":7200}}"#.utf8))
-        let summary = ListeningSummary(stats: stats, finished: nil, now: Date(timeIntervalSince1970: 1_798_900_000), timeZone: .gmt, firstWeekday: 1)
-        #expect(summary.yearInFigures.map(\.name) == ["In 2026", "In a Row"])
-        let none = try JSONDecoder().decode(ListeningStats.self, from: Data(#"{"totalTime":0,"today":0,"days":{}}"#.utf8))
-        #expect(ListeningSummary(stats: none, finished: [], now: Date(), timeZone: .gmt, firstWeekday: 1).yearInFigures.isEmpty)
+        try await expect(shown.window, says: ["Settings", "demo", "books.example.com", "Playback", "Sleep Timer", "Downloads", "Appearance", "Sync", "About"],
+                         not: ["Bookmarks", "Recent Listening", "Sign Out", "This Year", "In a Row"])
     }
 
     @Test(arguments: [true, false]) func usersAreForAdmins(isAdmin: Bool) async throws {
         let shown = try await show(await start(isAdmin: isAdmin))
         defer { shown.window.isHidden = true }
-        try await expect(shown.window, says: isAdmin ? ["Account", "Users"] : ["Account"], not: isAdmin ? [] : ["Users"])
+        try await expect(shown.window, says: isAdmin ? ["About", "Users"] : ["About"], not: isAdmin ? [] : ["Users"])
     }
 
     @Test func aRefusedSignInAndRefusedBooksAreOnThePageItself() async throws {
@@ -163,7 +137,7 @@ struct ProfileTests {
     // MARK: The pages
 
     @Test func everySettingOfPlaybackIsThereAndWorks() async throws {
-        let defaults = UserDefaults(suiteName: "unfold-profile-\(UUID().uuidString)")!
+        let defaults = UserDefaults(suiteName: "unfold-settings-\(UUID().uuidString)")!
         let settings = PlaybackSettings(defaults: defaults)
         settings.skipBack = 45
         settings.skipForward = 60
@@ -206,7 +180,7 @@ struct ProfileTests {
         // Each in one place: what plays next, and what is kept on this device.
         let ofUpNext = ["Continue the Series", "end of a chapter"]
         let ofDownloads = ["Download Ahead", "Next 3", "5 GB", "Use Mobile Data", "Remove When Finished", "finished on this device"]
-        for (page, here, elsewhere, all, mine) in [(ProfilePage.playback, ofUpNext, ofDownloads, 4, 1...1), (.downloads, ofDownloads, ofUpNext, 2, 0...1)] {
+        for (page, here, elsewhere, all, mine) in [(SettingsPage.playback, ofUpNext, ofDownloads, 4, 1...1), (.downloads, ofDownloads + ["Downloaded Books", "Space Used", "Space Left"], ofUpNext, 2, 0...1)] {
             let shown = try await show(app, page: page)
             defer { shown.window.isHidden = true }
             try await expect(shown.window, says: here, not: elsewhere, "\(page)")
@@ -218,8 +192,8 @@ struct ProfileTests {
     }
 
     /// The value began a little to the right of the words above it.
-    @Test(arguments: [(ProfilePage.sleep, "Go Back After Sleep", "2 Minutes"), (.downloads, "Download Ahead", "Next 3")])
-    func aValueBelowItsWordsBeginsWhereTheyDo(page: ProfilePage, title: String, value: String) async throws {
+    @Test(arguments: [(SettingsPage.sleep, "Go Back After Sleep", "2 Minutes"), (.downloads, "Download Ahead", "Next 3")])
+    func aValueBelowItsWordsBeginsWhereTheyDo(page: SettingsPage, title: String, value: String) async throws {
         let app = await start()
         let sleep = SleepSettings(), ahead = try #require(app.ahead), before = (sleep.rewind, ahead.ahead)
         defer { (sleep.rewind, ahead.ahead) = before }
@@ -237,8 +211,9 @@ struct ProfileTests {
         let shown = try await show(app, page: .account)
         defer { shown.window.isHidden = true }
         try await expect(shown.window, says: ["Sign Out"])
-        let list = try #require(subviews(UICollectionView.self, in: shown.window).last { $0.numberOfItems(inSection: 0) == 3 })
-        list.delegate?.collectionView?(list, performPrimaryActionForItemAt: IndexPath(item: 2, section: 0))
+        // Under the photo.
+        let list = try #require(subviews(UICollectionView.self, in: shown.window).last { $0.numberOfSections == 2 && $0.numberOfItems(inSection: 1) == 3 })
+        list.delegate?.collectionView?(list, performPrimaryActionForItemAt: IndexPath(item: 2, section: 1))
         func question() -> UIAlertController? {
             var top = shown.window.rootViewController
             while let next = top?.presentedViewController { top = next }
@@ -250,13 +225,16 @@ struct ProfileTests {
         #expect(words.contains("downloads stay on this device until someone else signs in") && words.contains("sent when you sign in again"), "\(words)")
     }
 
-    @Test func theOtherPagesHaveWhatSettingsHad() async throws {
+    @Test func everyRowHasItsPage() async throws {
         let app = await start(isAdmin: true)
-        let expected: [(ProfilePage, [String])] = [
-            (.downloads, ["No Downloads", "Settings", "Books on This Device", "Space Used", "Space Left"]),
-            (.recent, ["Book b1", "42 min"]),
-            (.account, ["Name", "demo", "Server", "books.example.com", "Sign Out", "Unfold", "Audiobookshelf", "2.39.0", "independent app"]),
+        let expected: [(SettingsPage, [String])] = [
+            (.account, ["Choose Photo", "Name", "demo", "Server", "books.example.com", "Sign Out"]),
+            (.playback, ["Skip Back"]),
+            (.sleep, ["Start by Itself"]),
+            (.downloads, ["Download Ahead", "Downloaded Books"]),
+            (.appearance, ["Appearance"]),
             (.users, ["Users"]),
+            (.about, ["Unfold", "Audiobookshelf", "2.39.0", "independent app"]),
         ]
         for (page, needed) in expected {
             let shown = try await show(app, page: page)
@@ -266,26 +244,72 @@ struct ProfileTests {
         }
     }
 
-    @Test func bookmarksAreThereByBookAndPlayFromTheirPlace() async throws {
-        let shown = try await show(await start(), page: .bookmarks)
+    /// Settings has the options, the Library the books: the row between them.
+    @Test func theDownloadedBooksAreInTheLibrary() {
+        let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-settings-\(UUID().uuidString)")!)
+        navigation.tab = .settings
+        navigation.libraryPath = [.book("b1")]
+        navigation.showDownloads()
+        #expect(navigation.tab == .library && navigation.libraryPath.isEmpty && navigation.libraryPage == .downloads)
+        navigation.lists[.downloads] = false
+        navigation.tab = .settings
+        navigation.showDownloads()
+        #expect(navigation.tab == .library && navigation.libraryPath == [.downloads] && navigation.libraryPage == .books)
+    }
+
+    // MARK: What was here before
+
+    /// All of Unfold, at one of its pages.
+    private func showAll(_ app: AppModel, _ go: (Navigation) -> Void) async throws -> Shown {
+        let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-settings-\(UUID().uuidString)")!)
+        go(navigation)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        let player = try #require(app.player), library = try #require(app.library), client = try #require(app.client)
+        window.rootViewController = UIHostingController(rootView: MainView(library: library, player: player, client: client, tappedBook: .constant(nil),
+                                                                          navigation: navigation)
+            .environment(app).environment(\.downloadStore, app.downloadStore))
+        window.makeKeyAndVisible()
+        return Shown(app: app, navigation: navigation, window: window)
+    }
+
+    @Test func bookmarksAreAListOfTheLibraryAndPlayFromTheirPlace() async throws {
+        let shown = try await showAll(await start()) { $0.go(to: .bookmarks) }
         defer { shown.window.isHidden = true }
-        try await expect(shown.window, says: ["Book b1", "The bell rings", "1:02:03", "Book b2", "First frost"])
+        try await expect(shown.window, says: ["Bookmarks", "Book b1", "The bell rings", "1:02:03"])
         // The first book, and its bookmark.
         let list = try #require(subviews(UICollectionView.self, in: shown.window).first { $0.numberOfSections == 2 })
         #expect((0..<2).map { list.numberOfItems(inSection: $0) } == [2, 2])
         list.delegate?.collectionView?(list, performPrimaryActionForItemAt: IndexPath(item: 1, section: 0))
-        for _ in 0..<60 where shown.app.player?.elapsed != 3723 { try await Task.sleep(for: .milliseconds(50)) }
-        #expect(shown.app.player?.session?.libraryItemId == "b1" && shown.app.player?.elapsed == 3723 && shown.app.player?.isPlaying == true)
+        #expect(try await becomes { shown.app.player?.elapsed == 3723 })
+        #expect(shown.app.player?.session?.libraryItemId == "b1" && shown.app.player?.isPlaying == true)
         await shown.app.player?.stop()
+        // Hidden like the other lists.
+        shown.navigation.lists[.bookmarks] = false
+        #expect(shown.navigation.libraryPage == .books)
+        try await expect(shown.window, says: ["Series"], not: ["Bookmarks"])
+    }
+
+    @Test func recentListeningOpensFromStats() async throws {
+        let app = await start()
+        let shown = try await showAll(app) { $0.tab = .stats }
+        defer { shown.window.isHidden = true }
+        #expect(try await becomes { app.stats?.summary != nil })
+        try await Task.sleep(for: .seconds(1))
+        let page = try #require(subviews(UIScrollView.self, in: shown.window).filter { $0.window != nil }.max { $0.contentSize.height < $1.contentSize.height })
+        page.setContentOffset(CGPoint(x: 0, y: max(0, page.contentSize.height + page.adjustedContentInset.bottom - page.bounds.height)), animated: false)
+        try await expect(shown.window, says: ["Recent Listening"])
+        shown.navigation.statsPath = [.recent]
+        try await expect(shown.window, says: ["Recent Listening", "Book b1", "42 min"])
     }
 
     @Test func withNoConnectionThePagesSayWhy() async throws {
         server.loseSignal()
         let app = await start()
-        for page in [ProfilePage.bookmarks, .recent] {
-            let shown = try await show(app, page: page)
+        for go in [{ $0.statsPath = [.recent]; $0.tab = .stats }, { $0.go(to: .bookmarks) }] as [(Navigation) -> Void] {
+            let shown = try await showAll(app, go)
             defer { shown.window.isHidden = true }
-            try await expect(shown.window, says: ["Can't Load", "Try Again"], "\(page)")
+            try await expect(shown.window, says: ["Can't Load", "Try Again"])
         }
     }
 
@@ -294,12 +318,12 @@ struct ProfileTests {
     @Test func heldWideTheRowsAndThePageAreSideBySide() async throws {
         let app = await start()
         var shown = try await show(app, isWide: true)
-        try await expect(shown.window, says: ["Space Used", "Space Left"])
+        try await expect(shown.window, says: ["Skip Back", "About"])
         shown.window.isHidden = true
-        shown = try await show(app, page: .playback, isWide: true)
+        shown = try await show(app, page: .downloads, isWide: true)
         defer { shown.window.isHidden = true }
-        try await expect(shown.window, says: ["Account and About", "Skip Back"])
-        shown.navigation.profilePage = .account
+        try await expect(shown.window, says: ["About", "Space Used"])
+        shown.navigation.settingsPage = .about
         try await expect(shown.window, says: ["independent app"])
     }
 
@@ -307,24 +331,24 @@ struct ProfileTests {
         let shown = try await show(await start(), page: .playback, isWide: true)
         defer { shown.window.isHidden = true }
         // Low enough that the rows scroll.
-        shown.window.frame.size.height = 500
+        shown.window.frame.size.height = 360
         func bars() -> [UINavigationBar] {
             subviews(UINavigationBar.self, in: shown.window).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
         }
         try await expect(shown.window, says: ["Skip Back"])
         #expect(bars().map(\.buttonNames) == [["Hide List"], []])
         let rows = try #require(subviews(UICollectionView.self, in: shown.window).min { $0.convert(CGPoint.zero, to: nil).x < $1.convert(CGPoint.zero, to: nil).x })
-        rows.setContentOffset(CGPoint(x: 0, y: 200), animated: false)
+        rows.setContentOffset(CGPoint(x: 0, y: 150), animated: false)
         try await Task.sleep(for: .milliseconds(300))
         let place = rows.contentOffset
         #expect(place.y > 100)
-        shown.navigation.areProfileRowsHidden = true
-        try await expect(shown.window, says: ["Skip Back"], not: ["Recent Listening"])
+        shown.navigation.areSettingsRowsHidden = true
+        try await expect(shown.window, says: ["Skip Back"], not: ["Appearance"])
         #expect(bars().map(\.buttonNames) == [[], ["Show List"]])
         let page = try #require(bars().last)
         #expect(page.convert(CGPoint.zero, to: nil).x == 0 && page.bounds.width == 900)
-        shown.navigation.areProfileRowsHidden = false
-        try await expect(shown.window, says: ["Recent Listening", "Skip Back"])
+        shown.navigation.areSettingsRowsHidden = false
+        try await expect(shown.window, says: ["Appearance", "Skip Back"])
         #expect(rows.window != nil && rows.contentOffset == place)
     }
 
@@ -332,29 +356,24 @@ struct ProfileTests {
     @Test func inANarrowWindowTheRowsAreAlwaysThere() async throws {
         let shown = try await show(await start())
         defer { shown.window.isHidden = true }
-        shown.navigation.areProfileRowsHidden = true
-        try await expect(shown.window, says: ["Downloads", "Appearance", "Account and About"])
+        shown.navigation.areSettingsRowsHidden = true
+        try await expect(shown.window, says: ["Downloads", "Appearance", "About"])
         #expect(subviews(UINavigationBar.self, in: shown.window).flatMap(\.buttonNames).isEmpty)
     }
 
     @Test func theOpenPageStaysWhenTheWidthChanges() async throws {
         let app = await start()
-        let player = try #require(app.player), library = try #require(app.library), client = try #require(app.client)
-        let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-profile-\(UUID().uuidString)")!)
-        navigation.tab = .profile
-        navigation.profilePage = .playback
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene)
-        window.rootViewController = UIHostingController(rootView: MainView(library: library, player: player, client: client, tappedBook: .constant(nil),
-                                                                          navigation: navigation)
-            .environment(app).environment(\.downloadStore, app.downloadStore))
-        window.makeKeyAndVisible()
+        let shown = try await showAll(app) {
+            $0.tab = .settings
+            $0.settingsPage = .playback
+        }
+        let window = shown.window, navigation = shown.navigation
         defer { window.isHidden = true }
         try await Task.sleep(for: .seconds(1))
         for size in [UIUserInterfaceSizeClass.regular, .compact, .regular, .compact] {
             window.traitOverrides.horizontalSizeClass = size
             try await Task.sleep(for: .seconds(1))
-            #expect(navigation.profilePage == .playback)
+            #expect(navigation.settingsPage == .playback)
             #expect(subviews(UINavigationBar.self, in: window).contains { $0.topItem?.title == "Playback" }, "\(size.rawValue)")
         }
     }

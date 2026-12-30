@@ -26,7 +26,7 @@ final class AppModel {
     private(set) var browse: BrowseModel?
     /// What to listen to while no book is in progress. Nil on the Mac and Apple TV, which don't show it.
     private(set) var discover: DiscoverModel?
-    /// The listening record, the same for Stats and Profile.
+    /// The listening record, for Stats and what was heard lately.
     private(set) var stats: StatsModel?
     private(set) var photo: ProfilePhoto?
     private(set) var credentials: Credentials?

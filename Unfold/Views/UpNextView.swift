@@ -145,7 +145,7 @@ struct DownloadMark: View {
     }
 }
 
-/// What decides which book plays next, the same in Up Next and under Playback on Profile.
+/// What decides which book plays next, the same in Up Next and under Playback in Settings.
 struct UpNextSettingsRows: View {
     @Bindable var upNext: UpNextModel
 

@@ -3,7 +3,7 @@ import UnfoldKit
 
 /// The tabs along the bottom, or along the top or side of a wide screen.
 enum MainTab: Hashable {
-    case library, stats, profile
+    case library, stats, settings
 }
 
 /// Where the person is: the tab, and what is open in each. One per signed-in window. The views are
@@ -16,8 +16,8 @@ final class Navigation {
     var statsPath: [LibraryStop] = [] { didSet { forgetStrips() } }
     var libraryPath: [LibraryStop] = [] { didSet { forgetStrips() } }
     @ObservationIgnored private var strips: [Shelf.ID: StripPlace] = [:]
-    /// What is open from Profile.
-    var profilePage: ProfilePage?
+    /// What is open from Settings.
+    var settingsPage: SettingsPage?
     /// The books, or the list in their place. Unfold starts with the books: the current one is above them.
     var libraryPage = BookLayouts.Screen.books
     /// The search is open, in the place of the page.
@@ -37,14 +37,15 @@ final class Navigation {
     var isListHidden: Bool {
         didSet { defaults.set(isListHidden, forKey: Self.listKey) }
     }
-    /// The same for the rows of Profile, on their own: a list put away to look at covers must not take the
+    /// The same for the rows of Settings, on their own: a list put away to look at covers must not take the
     /// way to the settings with it.
-    var areProfileRowsHidden: Bool {
-        didSet { defaults.set(areProfileRowsHidden, forKey: Self.rowsKey) }
+    var areSettingsRowsHidden: Bool {
+        didSet { defaults.set(areSettingsRowsHidden, forKey: Self.rowsKey) }
     }
     let layouts: BookLayouts
     let places = ScrollPlaces()
     private let defaults: UserDefaults
+    /// The second has the name from when Settings was Profile: a choice made then stays.
     static let listKey = "libraryListHidden", rowsKey = "profileRowsHidden"
     /// Now Playing, over everything. This and `bookPage` are the only two things opened over the tabs,
     /// for the bar, a book's page and a tap on a widget alike, and never both at once.
@@ -61,13 +62,20 @@ final class Navigation {
         layouts = BookLayouts(defaults: defaults)
         lists = ListLayout(from: defaults)
         isListHidden = defaults.bool(forKey: Self.listKey)
-        areProfileRowsHidden = defaults.bool(forKey: Self.rowsKey)
+        areSettingsRowsHidden = defaults.bool(forKey: Self.rowsKey)
     }
 
     /// Shows the books or a list, from its box or its word in the line.
     func go(to page: BookLayouts.Screen) {
         isSearching = false
         libraryPage = page
+    }
+
+    /// The downloaded books, from Settings: a list of the Library, or a page of its own where that list is hidden.
+    func showDownloads() {
+        tab = .library
+        libraryPath = lists[.downloads] ? [] : [.downloads]
+        if lists[.downloads] { go(to: .downloads) }
     }
 
     /// The button on a book's card: it plays or pauses, and the page stays as it is.
@@ -142,10 +150,10 @@ final class Navigation {
     }
 }
 
-/// Something opened from the Library, Stats or a search: a book, a series, author or narrator, a list, or all
-/// that is downloaded, up next or in Discover.
+/// Something opened from the Library, Stats or a search: a book, a series, author or narrator, a list, all that is
+/// downloaded, up next or in Discover, or what was heard lately.
 enum LibraryStop: Hashable {
-    case book(String), shelf(Shelf.ID), list(BookList.ID), downloads, upNext, discover
+    case book(String), shelf(Shelf.ID), list(BookList.ID), downloads, upNext, discover, recent
 }
 
 /// How far each page of the Library was scrolled, by what was at its top. Nothing is drawn again for it.

@@ -65,7 +65,8 @@ struct MainView: View {
             Tab("Stats", systemImage: "chart.bar", value: MainTab.stats) {
                 beside(.stats) {
                     NavigationStack(path: $navigation.statsPath) {
-                        StatsView(client: client, library: library, model: app.stats, isOpen: navigation.tab == .stats) { navigation.statsPath.append(.book($0)) }
+                        StatsView(client: client, library: library, model: app.stats, isOpen: navigation.tab == .stats,
+                                  openRecent: { navigation.statsPath.append(.recent) }) { navigation.statsPath.append(.book($0)) }
                             .navigationDestination(for: LibraryStop.self) { stop in
                                 if let browse = app.browse {
                                     LibraryStopPage(stop: stop, tools: LibraryTools(library: library, browse: browse, player: player, client: client) {
@@ -76,9 +77,9 @@ struct MainView: View {
                     }
                 }
             }
-            Tab("Profile", systemImage: "person.crop.circle", value: MainTab.profile) {
-                beside(.profile) {
-                    ProfileView(player: player, client: client, navigation: navigation, isWide: isWide && !showsPlayerBeside)
+            Tab("Settings", systemImage: "gearshape", value: MainTab.settings) {
+                beside(.settings) {
+                    SettingsView(client: client, navigation: navigation, isWide: isWide && !showsPlayerBeside)
                 }
             }
         }

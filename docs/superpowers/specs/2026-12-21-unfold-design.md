@@ -45,7 +45,7 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
   sign doesn't flicker. The retry shows nothing. The last sync is when the server last took something, or
   told every place with nothing waiting here (`synced.json`). The Library shows nothing when all is
   there, else Syncing…, Offline or Waiting in gray (with no signal nothing is wrong) or Not Synced in red; a
-  green check is in Profile only, as a check on a cover means finished. `SteadySign` keeps it from flickering:
+  green check is in Settings only, as a check on a cover means finished. `SteadySign` keeps it from flickering:
   Syncing… after 1.5 seconds and for one at least, Offline after three.
 - The place heard last wins, by the server's stamp, as Audiobookshelf itself decides it. A place on the
   server counts as this device's own only when it was taken as this device sent it: the same number at
@@ -197,6 +197,8 @@ One page since 2026-12-29, in place of Home, Library and Search.
   opened from it is one path, beside the page where there is room.
 - **Play on a row** starts the book and leaves the list. In a list of the server's, the books after it go
   to Up Next. **A series has one line that plays:** Start, Next, Carry On, or Listen Again, which asks first.
+- **Bookmarks and Downloads** are lists here too. The options of the downloads and the room they take are under
+  Settings, so there is one list of the books.
 - **Lists** are only shown and played. Making and changing them is still to come.
 - **Covers** are kept as pictures in 80 MB, no larger than their place. Six come at a time, and one
   scrolled past is not fetched (`CoverShelf`).

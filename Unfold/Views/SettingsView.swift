@@ -2,62 +2,58 @@ import PhotosUI
 import SwiftUI
 import UnfoldKit
 
-/// The pages behind the rows of Profile, in their order.
-enum ProfilePage: Hashable {
-    case downloads, bookmarks, recent
-    case playback, sleep, appearance
-    case account, users
+/// The pages behind the rows of Settings, in their order.
+enum SettingsPage: Hashable {
+    case account
+    case playback, sleep, downloads, appearance
+    case users, about
 
     var title: String {
         switch self {
-        case .downloads: "Downloads"
-        case .bookmarks: "Bookmarks"
-        case .recent: "Recent Listening"
+        case .account: "Account"
         case .playback: "Playback"
         case .sleep: "Sleep Timer"
+        case .downloads: "Downloads"
         case .appearance: "Appearance"
-        case .account: "Account and About"
         case .users: "Users"
+        case .about: "About"
         }
     }
 
     var symbol: String {
         switch self {
-        case .downloads: "arrow.down.circle"
-        case .bookmarks: "bookmark"
-        case .recent: "clock.arrow.circlepath"
+        case .account: "person.crop.circle"
         case .playback: "play.circle"
         case .sleep: "moon.zzz"
+        case .downloads: "arrow.down.circle"
         case .appearance: "paintpalette"
-        case .account: "person.crop.circle"
         case .users: "person.2"
+        case .about: "info.circle"
         }
     }
 }
 
-/// The person and their listening, and a row for each of their things and settings. A row opens its
-/// page; in a wide window the two are side by side, as in the Library, and the rows can be put away.
-struct ProfileView: View {
-    let player: Player
+/// The account, and a row for each group of settings. A row opens its page; in a wide window the two are side by side, as in the Library, and the rows can be put away.
+struct SettingsView: View {
     let client: ABSClient
     @Bindable var navigation: Navigation
     /// Room for the page beside the rows.
     let isWide: Bool
 
     /// Beside the rows there is always a page.
-    private var chosen: ProfilePage { navigation.profilePage ?? .downloads }
+    private var chosen: SettingsPage { navigation.settingsPage ?? .playback }
 
-    private var isListAway: Bool { isWide && navigation.areProfileRowsHidden }
+    private var isListAway: Bool { isWide && navigation.areSettingsRowsHidden }
 
-    private var pushed: Binding<ProfilePage?> {
-        Binding(get: { isWide ? nil : navigation.profilePage }, set: { if !isWide { navigation.profilePage = $0 } })
+    private var pushed: Binding<SettingsPage?> {
+        Binding(get: { isWide ? nil : navigation.settingsPage }, set: { if !isWide { navigation.settingsPage = $0 } })
     }
 
     var body: some View {
-        let _ = Redraws.count("ProfileView")
+        let _ = Redraws.count("SettingsView")
         ListBesidePage(isWide: isWide, isListAway: isListAway) {
             NavigationStack {
-                ProfileRows(chosen: isWide ? chosen : nil) { navigation.profilePage = $0 }
+                SettingsRows(chosen: isWide ? chosen : nil) { navigation.settingsPage = $0 }
                     // As in the Library: the room of the menu at the side.
                     .ignoresSafeArea(isWide ? .container : [], edges: .trailing)
                     .toolbar { if isWide, !isListAway { listButton } }
@@ -71,22 +67,22 @@ struct ProfileView: View {
         }
     }
 
-    private var listButton: SideListButton { SideListButton(isListAway: $navigation.areProfileRowsHidden) }
+    private var listButton: SideListButton { SideListButton(isListAway: $navigation.areSettingsRowsHidden) }
 
-    private func page(_ page: ProfilePage) -> some View { ProfilePageView(page: page, player: player, client: client) }
+    private func page(_ page: SettingsPage) -> some View { SettingsPageView(page: page, client: client) { navigation.showDownloads() } }
 }
 
-private struct ProfileRows: View {
-    let chosen: ProfilePage?
-    let open: (ProfilePage) -> Void
+private struct SettingsRows: View {
+    let chosen: SettingsPage?
+    let open: (SettingsPage) -> Void
     @Environment(AppModel.self) private var app
     @State private var refused: [String] = []
 
     var body: some View {
         PlainRows {
             Section {
-                ProfileHead()
-                    .listRowInsets(EdgeInsets())
+                AccountRow(isChosen: chosen == .account) { open(.account) }
+                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
                     .listRowSeparator(.hidden)
                 if app.signInNeeded {
                     Button("Sign In Again") { app.isAskingToSignIn = true }
@@ -103,30 +99,24 @@ private struct ProfileRows: View {
                 }
             }
             Section {
-                row(.downloads, value: downloads)
-                row(.bookmarks)
-                row(.recent)
-                SyncRow()
-            }
-            Section {
                 row(.playback)
                 row(.sleep)
+                row(.downloads, value: downloads)
                 row(.appearance)
             }
             Section {
+                SyncRow()
                 if app.credentials?.isAdmin == true { row(.users) }
-                row(.account)
+                row(.about)
             }
         }
         .onAppear { refused = app.downloadStore.refusedBooks }
-        .navigationTitle("Profile")
+        .navigationTitle("Settings")
         .toolbarTitleDisplayMode(.inlineLarge)
-        // Alone the rows need no bar. Beside a page it has the button that puts them away.
-        .toolbar(chosen == nil ? .hidden : .visible, for: .navigationBar)
     }
 
-    private func row(_ page: ProfilePage, value: String? = nil) -> some View {
-        ProfileRow(title: page.title, symbol: page.symbol, isChosen: page == chosen) { open(page) } value: { value.map { Text($0) } }
+    private func row(_ page: SettingsPage, value: String? = nil) -> some View {
+        SettingsRow(title: page.title, symbol: page.symbol, isChosen: page == chosen) { open(page) } value: { value.map { Text($0) } }
     }
 
     private var downloads: String {
@@ -136,7 +126,7 @@ private struct ProfileRows: View {
     }
 }
 
-struct ProfileRow<Value: View>: View {
+struct SettingsRow<Value: View>: View {
     let title: String
     let symbol: String
     var isChosen = false
@@ -163,62 +153,38 @@ struct ProfileRow<Value: View>: View {
     }
 }
 
-/// The photo or the initial, the name and the server, and the year in three figures.
-private struct ProfileHead: View {
+/// Whose account this is, on which server.
+private struct AccountRow: View {
+    let isChosen: Bool
+    let open: () -> Void
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(spacing: 0) {
-            if let photo = app.photo { PhotoButton(photo: photo, name: app.credentials?.username ?? "") }
-            Text(app.credentials?.username ?? "").font(.title2.bold()).padding(.top, 12)
-                .accessibilityAddTraits(.isHeader)
-            Text(app.credentials?.server.host ?? "").font(.subheadline).foregroundStyle(.secondary).padding(.top, 2)
-            Figures(tiles: app.stats?.summary?.yearInFigures ?? []).padding(.top, 22)
-        }
-        .multilineTextAlignment(.center)
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 8)
-        .padding(.vertical, 22)
-        .task { await app.stats?.open() }
-    }
-}
-
-extension ListeningSummary {
-    /// The books and the hours of the year Stats shows, and the days in a row. Nothing when there is
-    /// nothing to say.
-    var yearInFigures: [Tile] {
-        guard !isEmpty, !isUnreadable, let streak else { return [] }
-        let isThisYear = year.year == today.year, listened = Tile(hours: year.seconds, name: "")
-        return [finished.map { Tile(value: "\($0.count)", name: isThisYear ? "Books This Year" : "Books in \(year.year)") },
-                Tile(value: listened.value, spoken: "\(listened.spoken) listened", name: isThisYear ? "This Year" : "In \(year.year)"),
-                Tile(value: count(streak, "day"), name: "In a Row")].compactMap(\.self)
-    }
-}
-
-/// Figures side by side in the middle, or one under another when the text is large.
-private struct Figures: View {
-    let tiles: [Tile]
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 12)) : AnyLayout(HStackLayout(alignment: .top, spacing: 8))
-        layout {
-            ForEach(tiles, id: \.name) { tile in
-                VStack(spacing: 4) {
-                    Text(tile.value).font(.title2.bold())
-                    Text(tile.name).font(.footnote).foregroundStyle(.secondary)
+        Button(action: open) {
+            RowStack {
+                PhotoCircle(picture: app.photo?.picture, name: app.credentials?.username ?? "", size: 56)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(app.credentials?.username ?? "").font(.title3.bold())
+                    Text(app.credentials?.server.host ?? "").font(.subheadline).foregroundStyle(.secondary)
                 }
-                .frame(maxWidth: .infinity)
-                .accessibilityElement(children: .ignore)
-                .accessibilityLabel("\(tile.name), \(tile.spoken)")
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
             }
+            .padding(14)
+            .background(isChosen ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(Color(.secondarySystemBackground)), in: .rect(cornerRadius: 20))
+            .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Your photo, your server and Sign Out")
+        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
 
-/// The circle at the top. A tap opens Apple's photo picker, which shows Unfold the chosen photo and no
+/// The circle on top of Account. A tap opens Apple's photo picker, which shows Unfold the chosen photo and no
 /// other; with a photo there it asks first whether to change or remove it.
-private struct PhotoButton: View {
+struct PhotoButton: View {
     @Bindable var photo: ProfilePhoto
     let name: String
     @State private var isChoosing = false
@@ -229,16 +195,14 @@ private struct PhotoButton: View {
     var body: some View {
         Group {
             if photo.picture == nil {
-                Button { isChoosing = true } label: { circle }
-                    .accessibilityLabel("Choose Photo")
+                Button { isChoosing = true } label: { label("Choose Photo") }
             } else {
                 Menu {
                     Button("Choose Photo", systemImage: "photo") { isChoosing = true }
                     Button("Remove Photo", systemImage: "trash", role: .destructive) { Task { await photo.remove() } }
                 } label: {
-                    circle
+                    label("Change Photo")
                 }
-                .accessibilityLabel("Your Photo")
             }
         }
         .buttonStyle(.plain)
@@ -256,17 +220,32 @@ private struct PhotoButton: View {
         }
     }
 
-    private var circle: some View {
+    private func label(_ words: String) -> some View {
+        VStack(spacing: 10) {
+            PhotoCircle(picture: photo.picture, name: name, size: size)
+            Text(words).font(.subheadline).foregroundStyle(.tint)
+        }
+        .contentShape(.rect)
+    }
+}
+
+/// The person's photo, or the first letter of their name.
+private struct PhotoCircle: View {
+    let picture: CGImage?
+    let name: String
+    let size: CGFloat
+
+    var body: some View {
         Circle().fill(.tint.opacity(0.22))
             .overlay {
-                if let picture = photo.picture {
+                if let picture {
                     Image(decorative: picture, scale: 1).resizable().scaledToFill().clipShape(.circle)
                 } else {
                     Text(name.prefix(1).uppercased()).font(.system(size: size * 0.44, weight: .semibold)).foregroundStyle(.tint)
                 }
             }
-            .overlay { Circle().stroke(.tint, lineWidth: 3) }
+            .overlay { Circle().stroke(.tint, lineWidth: size > 80 ? 3 : 2) }
             .frame(width: size, height: size)
-            .contentShape(.circle)
+            .accessibilityHidden(true)
     }
 }

@@ -4,7 +4,7 @@ import UIKit
 @testable import Unfold
 @testable import UnfoldKit
 
-/// The sign on top of the Library, the row in Profile, and their sheet.
+/// The sign on top of the Library, the row in Settings, and their sheet.
 @MainActor
 @Suite(.serialized)
 struct SyncSignTests {
@@ -114,13 +114,13 @@ struct SyncSignTests {
         try await expect(shown.window, says: ["Audiobooks", "Not Synced"], not: ["Offline"])
     }
 
-    /// Profile says it at any time, and at once.
+    /// Settings says it at any time, and at once.
     @Test func profileHasTheWholeState() async throws {
-        let shown = try show(try await start()) { ProfileView(player: $1, client: $2, navigation: Navigation(), isWide: false) }
+        let shown = try show(try await start()) { SettingsView(client: $2, navigation: Navigation(), isWide: false) }
         defer { shown.window.isHidden = true }
         shown.window.frame.size.height = 1500
         try await expect(shown.window, says: ["Sync", "All on your server"], not: ["Offline"])
-        let away = try show(try await start(unsent: [("b1", "Three Parts", 1080, 0)])) { ProfileView(player: $1, client: $2, navigation: Navigation(), isWide: false) }
+        let away = try show(try await start(unsent: [("b1", "Three Parts", 1080, 0)])) { SettingsView(client: $2, navigation: Navigation(), isWide: false) }
         defer { away.window.isHidden = true }
         away.window.frame.size.height = 1500
         try await expect(away.window, says: ["Offline · 18 min"], not: ["All on your server"])
@@ -152,7 +152,7 @@ struct SyncSignTests {
     }
 
     /// Green, red, and gray for what only takes time, all of them easy to read: a small word should have a contrast of 4
-    /// or more with what is behind it, a symbol 3. Profile's green is on the symbol only.
+    /// or more with what is behind it, a symbol 3. Settings's green is on the symbol only.
     @Test func onlyGoodAndRefusedHaveAColor() {
         for (scheme, backgrounds) in [(ColorScheme.light, Shades.lightBackgrounds), (.dark, Shades.darkBackgrounds)] {
             var mode = EnvironmentValues()

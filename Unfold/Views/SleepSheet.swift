@@ -110,7 +110,7 @@ struct SleepButton: View {
     }
 }
 
-/// What Profile has about sleep.
+/// What Settings has about sleep.
 struct SleepSettingsRows: View {
     @AppStorage(SleepSettings.shakeKey) private var isShakeOn = true
     @AppStorage(SleepSettings.rewindKey) private var rewind = 30

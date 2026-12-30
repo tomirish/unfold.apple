@@ -114,7 +114,7 @@ public enum AppColor: String, CaseIterable, Sendable {
     public var iconName: String? { self == .unfold ? nil : "AppIcon-\(name)" }
 }
 
-/// How Unfold looks, chosen on Profile and kept on this device, whoever is signed in.
+/// How Unfold looks, chosen in Settings and kept on this device, whoever is signed in.
 @MainActor
 @Observable
 public final class AppearanceSettings {

@@ -221,7 +221,7 @@ struct OnePageTests {
         window.rootViewController = UIHostingController(rootView: CustomizeLists(navigation: navigation))
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
-        try await expect(window, says: ["Customize Lists", "Series", "Authors", "Narrators", "Lists", "Up Next", "Downloads", "Reset Lists"])
+        try await expect(window, says: ["Customize Lists", "Series", "Authors", "Narrators", "Lists", "Up Next", "Downloads", "Bookmarks", "Reset Lists"])
         // The switches of a list with handles can still be used.
         let first = try #require(all(UISwitch.self, in: window).min { $0.convert(CGPoint.zero, to: nil).y < $1.convert(CGPoint.zero, to: nil).y })
         #expect(first.isOn && first.isEnabled)

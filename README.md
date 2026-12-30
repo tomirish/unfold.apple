@@ -30,7 +30,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   30 seconds get softer. A shake in the last two minutes, also with the phone locked, brings the sound
   back and adds five minutes. The next Play goes back 30 seconds. On iPhone and iPad it also takes a time of
   your own, up to 12 hours, or the end of one of the next two chapters, and Add 5 Minutes gives a running one more.
-- At Night, under Sleep Timer on Profile (off at first): the timer starts by itself when a book plays
+- At Night, under Sleep Timer in Settings (off at first): the timer starts by itself when a book plays
   between two times, 10 PM and 6 AM at first. It stops the book after 5 to 60 minutes or with the chapter. The
   player says so for eight seconds. Turned off, it stays off until the next night. A timer you set is never
   replaced. It does not start with CarPlay; a car with only Bluetooth looks like a speaker, and there it
@@ -111,13 +111,13 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 ## The tabs
 
-- Library, Stats and Profile, where the system puts them: along the bottom of a phone
+- Library, Stats and Settings, where the system puts them: along the bottom of a phone
   and of an unfolded one held upright, down the side of a folded one and of an unfolded one held
   wide, along the top on iPad.
 - Library is one page and the first thing Unfold shows. On top the book in progress, with a wide button that
   plays and pauses it there; with several, one card each, a swipe apart, the latest heard first. Under it the next
   book of that series. Then the search, a box for each list with how many are in it (Series, Authors,
-  Narrators, Lists, Up Next, Downloads), and all books.
+  Narrators, Lists, Up Next, Downloads, Bookmarks), and all books.
 - Scrolled down, search and boxes become one line that stays on top. A box and its word in the line do the same:
   the page shows that list. Books goes back to the books.
 - The button at the top right filters and sorts the books, and has Customize Lists: which lists have a box and a
@@ -129,9 +129,9 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   Not Synced. Tap it for the books, the last sync and Try Again. What waits is sent by itself, every three minutes
   while Unfold is open.
 - A tapped book is pushed on a narrow screen, and opens beside the page on a wide one, lying or upright.
-- On a wide screen the list of the Library and the rows of Profile can be put away with
+- On a wide screen the list of the Library and the rows of Settings can be put away with
   Hide List. The page beside them takes the whole width, and Show List brings them back where they were. Kept
-  until it is changed, once for the Library and once for Profile. With the Library's list away, Back from a
+  until it is changed, once for the Library and once for Settings. With the Library's list away, Back from a
   book goes to Listening.
 - A series' page: its covers as one folded strip that opens at the current book and slides, from edge to
   edge of the screen. The cover it stops on unfolds, a tap on a folded cover unfolds that one, and a tap
@@ -146,16 +146,16 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   shows its page: only Play starts the sound.
 - On a wide screen the player can stay in the left half, with the menu and its pages beside it.
 
-## Profile
+## Settings
 
-- On top the account, its server, and three figures from Stats: the books finished and the hours heard
-  this year, and the days in a row. Without stats they are left out.
-- A tap on the circle chooses a photo in Apple's picker, so Unfold sees that photo and no other. A small
+- On top one row with your photo, name and server. It opens Account: the photo, the name, the server and Sign Out.
+- A tap on the photo chooses one in Apple's picker, so Unfold sees that photo and no other. A small
   copy without place or camera data stays in the app's own folder, for this account and on this device
   alone. It is never sent anywhere, and Sign Out removes it.
-- Below, a row for each page: Downloads, Bookmarks (every one in this library, by book; a tap plays from
-  there) and Recent Listening; Playback, Sleep Timer and Appearance; Users for admins, and Account and About.
+- Below, a row for each page: Playback, Sleep Timer, Downloads and Appearance; Sync, Users for admins, and About.
   What a setting does stands under it.
+- Recent Listening is at the bottom of Stats, and Bookmarks is a list in the Library: every one in it, by book; a
+  tap plays from there.
 - On a wide screen the rows stay on the left, with the open page on the right.
 
 ## Appearance
@@ -186,11 +186,12 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Up Next, a button in the player and a list in the Library: your own picks, to drag and to swipe off, then the
   rest of the series. At the end of a book the first of them starts, unless the sleep timer is set to the
   end of a chapter. Add to Up Next is on a book's page; or hold a cover or a row.
-- Its setting, there and under Playback on Profile: Continue the Series.
-- Downloads, in the Library and from Profile: by series in its order, with what is coming, paused, failed or waiting, why it
-  waits, and the room taken and left. Remove one by a swipe, or a whole series at its name. Its
-  settings are there too: Download Ahead (off, 1, 2, 3, 5 or all; 2 at first), Use Mobile Data (off at
-  first) and Remove When Finished (on at first). The Mac has them under Up Next.
+- Its setting, there and under Playback in Settings: Continue the Series.
+- Downloads, a list in the Library: by series in its order, with what is coming, paused, failed or waiting, and why it
+  waits. Remove one by a swipe, or a whole series at its name.
+- Downloads under Settings has what comes by itself, Download Ahead (off, 1, 2, 3, 5 or all; 2 at first), Use Mobile
+  Data (off at first) and Remove When Finished (on at first), and the room taken and left. The Mac has them under
+  Up Next.
 
 ## More, in the player
 
