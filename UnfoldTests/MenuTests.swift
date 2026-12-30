@@ -109,6 +109,17 @@ struct TabsTests {
         return Shown(app: app, player: player, library: library, engine: try #require(made.engine), navigation: navigation, window: window, link: link)
     }
 
+    /// Waits until nothing was drawn for half a second, for ten seconds at most.
+    private func redrawsAreStill() async throws {
+        let end = ContinuousClock.now + .seconds(10)
+        var last = Redraws.counts
+        repeat {
+            try await Task.sleep(for: .milliseconds(500))
+            if Redraws.counts == last { return }
+            last = Redraws.counts
+        } while ContinuousClock.now < end
+    }
+
     /// Each second of a playing book drew the whole menu again: a slow and warm phone.
     @Test(arguments: [MainTab.library, .stats, .settings])
     func onlyTheSmallBarFollowsABookThatPlays(tab: MainTab) async throws {
@@ -118,6 +129,10 @@ struct TabsTests {
         shown.navigation.tab = tab
         await shown.player.play("b1")
         try await Task.sleep(for: .seconds(1))
+        // A card made behind another tab has no place yet: it reads the player's once, and lets go of it at the first change.
+        shown.engine.reach(5000.5)
+        await shown.player.tick()
+        try await redrawsAreStill()
         let before = Redraws.counts
         for second in 1...60 {
             shown.engine.reach(5000 + Double(second))
