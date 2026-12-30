@@ -48,21 +48,21 @@ struct LibraryPlaceTests {
     @Test func theBarGivesWayToItsOwnCardAndToThePlayer() {
         let navigation = Navigation(defaults: defaults)
         navigation.deck.open(["b1", "n2"])
-        #expect(!navigation.showsCurrentBook( "b1", isWide: false) && navigation.showsCurrentBook( "b1", isWide: true))
+        #expect(!navigation.showsCurrentBook("b1", isWide: false) && navigation.showsCurrentBook("b1", isWide: true))
         navigation.areCardsInView = true
-        #expect(navigation.showsCurrentBook( "b1", isWide: false) && navigation.showsCurrentBook( "b1", isWide: true))
+        #expect(navigation.showsCurrentBook("b1", isWide: false) && navigation.showsCurrentBook("b1", isWide: true))
         // Another card, a book on top, a list in the place of the books, the search, another tab.
         navigation.deck.show("n2")
-        #expect(!navigation.showsCurrentBook( "b1", isWide: false))
+        #expect(!navigation.showsCurrentBook("b1", isWide: false))
         navigation.deck.show("b1")
         navigation.libraryPath = [.book("b1")]
-        #expect(!navigation.showsCurrentBook( "b1", isWide: false) && !navigation.showsCurrentBook( "b1", isWide: true))
+        #expect(!navigation.showsCurrentBook("b1", isWide: false) && !navigation.showsCurrentBook("b1", isWide: true))
         navigation.libraryPath = []
         navigation.go(to: .series)
-        #expect(!navigation.showsCurrentBook( "b1", isWide: false) && navigation.showsCurrentBook( "b1", isWide: true))
+        #expect(!navigation.showsCurrentBook("b1", isWide: false) && navigation.showsCurrentBook("b1", isWide: true))
         navigation.go(to: .books)
         navigation.isSearching = true
-        #expect(!navigation.showsCurrentBook( "b1", isWide: false) && navigation.showsCurrentBook( "b1", isWide: true))
+        #expect(!navigation.showsCurrentBook("b1", isWide: false) && navigation.showsCurrentBook("b1", isWide: true))
         navigation.isSearching = false
         // With the list away the player has all the room, and is there all the same.
         navigation.isListHidden = true
@@ -74,7 +74,7 @@ struct LibraryPlaceTests {
         navigation.playerClosed(isWide: true)
         #expect(navigation.showsCurrentBook("b1", isWide: false) && navigation.showsCurrentBook("b1", isWide: true))
         navigation.tab = .stats
-        #expect(!navigation.showsCurrentBook( "b1", isWide: false) && !navigation.showsCurrentBook( "b1", isWide: true))
+        #expect(!navigation.showsCurrentBook("b1", isWide: false) && !navigation.showsCurrentBook("b1", isWide: true))
     }
 
     @Test func eachPageKeepsItsOwnPlace() {
