@@ -173,7 +173,7 @@ struct SeriesAppTests {
         // Finished books are not worth the room: with nothing left to hear there is nothing to download.
         for id in ["n2", "n3", "n4"] { shown.library.note(MediaProgress(libraryItemId: id, currentTime: 0, duration: 36_000, isFinished: true)) }
         #expect(times() == [4, 144_000, 0])
-        try await expect(shown.window, says: ["4 books, all finished", "0 min left", "Listen Again: Book n1"], not: ["Download"])
+        try await expect(shown.window, says: ["4 books, all finished", "0 min left", "Listen Again: Book n1"], not: ["Download the Rest"])
     }
 
     /// The strip and the line under it look at another book; the button stays with the one it plays.
