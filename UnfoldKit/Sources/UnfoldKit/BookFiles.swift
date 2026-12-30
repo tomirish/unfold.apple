@@ -26,12 +26,23 @@ public struct BookFile: Codable, Sendable, Hashable, Identifiable {
     /// Where it lies, in the book's folder or in one of its own.
     public var fileName: String { "\(Self.prefix)\(DownloadStore.safe(id)).\(format.rawValue)" }
 
-    /// The name to offer where the listener shares it: the system makes a file of that name.
-    public var sharedName: String {
-        let plain = String(name.unicodeScalars.map { CharacterSet(charactersIn: "/\\:").contains($0) ? "-" : Character($0) })
-        let trimmed = String(plain.drop { $0 == "." || $0 == "-" || $0 == " " }.prefix(120))
-        guard !trimmed.isEmpty else { return fileName }
-        return trimmed.lowercased().hasSuffix(".\(format.rawValue)") ? trimmed : "\(trimmed).\(format.rawValue)"
+    /// The name to offer where the listener shares it: the book's title, and the file's own name too when it is one of
+    /// several. The system makes the file of that name, so nothing in it may lead elsewhere.
+    public func sharedName(title: String, isOnly: Bool) -> String {
+        let ending = ".\(format.rawValue)"
+        let own = name.lowercased().hasSuffix(ending) ? String(name.dropLast(ending.count)) : name
+        var plain = Self.plain(isOnly ? [title] : [title, own])
+        // A file system takes 255 bytes.
+        while plain.utf8.count > 200 { plain.removeLast() }
+        return plain.isEmpty ? fileName : plain + ending
+    }
+
+    private static func plain(_ parts: [String]) -> String {
+        parts.map { part in
+            let scalars = part.unicodeScalars.filter { ![.control, .format, .lineSeparator, .paragraphSeparator].contains($0.properties.generalCategory) }
+            let text = String(scalars.map { "/\\:".unicodeScalars.contains($0) ? "-" : Character($0) })
+            return String(text.drop { $0 == "." || $0 == "-" || $0 == " " })
+        }.filter { !$0.isEmpty }.joined(separator: " - ")
     }
 
     private static let prefix = "extra-"

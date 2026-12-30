@@ -62,10 +62,17 @@ struct BookFileReadingTests {
         let file = try #require(found.first)
         #expect(found.count == 1 && file.fileName == "extra-77.pdf")
         #expect(!file.name.unicodeScalars.contains("\n") && !file.name.unicodeScalars.contains("\u{202E}"))
-        #expect(!file.sharedName.contains("/") && !file.sharedName.hasPrefix(".") && file.sharedName.hasSuffix(".pdf"))
-        #expect(BookFile(id: "1", name: "..", format: .pdf, size: 0).sharedName == "extra-1.pdf")
-        #expect(BookFile(id: "1", name: "Map of 1/2", format: .pdf, size: 0).sharedName == "Map of 1-2.pdf")
         #expect(BookFile.isOne(file.fileName) && !BookFile.isOne("track-1.mp3"))
+    }
+
+    /// Another app gets it under the book's title.
+    @Test func itIsSharedUnderTheBooksTitle() {
+        let file = BookFile(id: "1", name: "Maps 1/2.PDF", format: .pdf, size: 0)
+        #expect(file.sharedName(title: "Three Parts: One", isOnly: true) == "Three Parts- One.pdf")
+        #expect(file.sharedName(title: "Three Parts", isOnly: false) == "Three Parts - Maps 1-2.pdf")
+        #expect(file.sharedName(title: "../../\u{202E}up\n", isOnly: true) == "up.pdf")
+        #expect(file.sharedName(title: "..", isOnly: true) == "extra-1.pdf")
+        #expect(file.sharedName(title: String(repeating: "\u{6771}", count: 300), isOnly: true).utf8.count <= 204)
     }
 
     @Test func thePlayerKnowsThemToo() throws {

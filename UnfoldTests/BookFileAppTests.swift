@@ -64,7 +64,7 @@ struct BookFileAppTests {
         }
 
         func showPDF(_ ino: String = "77") {
-            let pdf = OpenedPDF(bookID: "b1", title: "Three Parts", file: BookFile(id: ino, name: "Map.pdf", format: .pdf, size: 4_000_000))
+            let pdf = OpenedPDF(bookID: "b1", title: "Three Parts", file: BookFile(id: ino, name: "Map.pdf", format: .pdf, size: 4_000_000), among: [])
             show(PDFScreen(pdf: pdf, library: library, player: player, client: client, store: app.downloadStore) {})
         }
 
@@ -206,6 +206,19 @@ struct BookFileAppTests {
         await world.player.stop()
     }
 
+    /// Not under the name it has here.
+    @Test func anotherAppGetsAnEbookUnderTheBooksTitle() async throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let url = folder.appending(path: "extra-5.epub")
+        try Data("book".utf8).write(to: url)
+        let provider = try #require(SharedFile(url: url, name: "Three Parts.epub").provider)
+        let name = await withCheckedContinuation { done in
+            _ = provider.loadFileRepresentation(for: .epub) { file, _, _ in done.resume(returning: file?.lastPathComponent) }
+        }
+        #expect(name == "Three Parts.epub")
+    }
+
     @Test(arguments: [("https://www.example.com/map", true), ("http://www.example.com", true), ("tel:5550100", false), ("file:///etc/hosts", false),
                       ("unfold://book/b1", false), ("https:", false)])
     func onlyAWebAddressOpens(link: String, opens: Bool) throws {
@@ -215,7 +228,7 @@ struct BookFileAppTests {
     /// It lies over what it was opened from, and only there.
     @Test func itHasOnePlaceOverThePagesAndThePlayer() {
         let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-pdf-\(UUID().uuidString)")!)
-        let pdf = OpenedPDF(bookID: "b1", title: "Three Parts", file: BookFile(id: "77", name: "Map.pdf", format: .pdf, size: 0))
+        let pdf = OpenedPDF(bookID: "b1", title: "Three Parts", file: BookFile(id: "77", name: "Map.pdf", format: .pdf, size: 0), among: [])
         navigation.open(pdf)
         #expect(navigation.pdf(over: .tabs).wrappedValue == pdf && navigation.pdf(over: .player).wrappedValue == nil && navigation.isCovered)
         // The bar at its foot leads to the player, once the PDF is gone.

@@ -169,7 +169,7 @@ Play they are looked at in this order, and the first that moves the place rules 
 - **Where it is told of:** `libraryFiles` and `media.ebookFile` of the item (`BookFile`). The answer to Play has the
   item too, so the player knows its PDFs without a call of its own, and a download has them in its manifest.
 - **The server's name for a file is text.** On the device it is `extra-<number>.<format>`, and a number that is not plain is
-  left out. Only another app that gets the file is told the name.
+  left out. Another app gets the file under the title of its book (`BookFile.sharedName`).
 - **With a download:** the PDFs are asked for with the audio, at the lowest priority. They count in no progress, a book is complete without them, and
   one that fails is told nobody (`DownloadsModel.fetchPDFs`). A file the server refuses is asked for again when Unfold opens
   the next time; one lost with the connection, when that is back. A book's page that names other files than its download

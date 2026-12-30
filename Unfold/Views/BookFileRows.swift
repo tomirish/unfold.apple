@@ -19,9 +19,9 @@ struct BookFileRows: View {
                     if file != files.first { Divider().padding(.leading, 14) }
                     let name = files.count > 1 ? file.name : "Comes with this book"
                     if file.isPDF {
-                        PDFRow(name: name, pdf: OpenedPDF(bookID: bookID, title: title, file: file))
+                        PDFRow(name: name, pdf: OpenedPDF(bookID: bookID, title: title, file: file, among: files))
                     } else {
-                        EbookRow(name: name, bookID: bookID, file: file, client: client)
+                        EbookRow(name: name, sharedName: file.sharedName(title: title, isOnly: files.count == 1), bookID: bookID, file: file, client: client)
                     }
                 }
             }
@@ -48,6 +48,7 @@ private struct PDFRow: View {
 /// A tap fetches the ebook, unless it is here, and then offers it to other apps.
 private struct EbookRow: View {
     let name: String
+    let sharedName: String
     let bookID: String
     let file: BookFile
     let client: ABSClient
@@ -89,7 +90,7 @@ private struct EbookRow: View {
         opened = file
         work = Task {
             await file.open()
-            if case .ready(let url) = file.state { shared = SharedFile(url: url) }
+            if case .ready(let url) = file.state { shared = SharedFile(url: url, name: sharedName) }
         }
     }
 }
@@ -126,9 +127,18 @@ private struct BookFileLabel<End: View>: View {
     }
 }
 
-private struct SharedFile: Identifiable {
+struct SharedFile: Identifiable {
     let url: URL
+    /// What another app gets it as.
+    let name: String
     var id: URL { url }
+
+    /// The system adds the ending to the name.
+    var provider: NSItemProvider? {
+        let provider = NSItemProvider(contentsOf: url)
+        provider?.suggestedName = (name as NSString).deletingPathExtension
+        return provider
+    }
 }
 
 private extension View {
@@ -137,7 +147,7 @@ private extension View {
         #if os(macOS)
         background { SharePicker(file: file) }
         #else
-        sheet(item: file) { ShareSheet(url: $0.url, done: done).presentationDetents([.medium, .large]).ignoresSafeArea() }
+        sheet(item: file) { ShareSheet(file: $0, done: done).presentationDetents([.medium, .large]).ignoresSafeArea() }
         #endif
     }
 }
@@ -150,20 +160,22 @@ private struct SharePicker: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { NSView() }
 
     func updateNSView(_ view: NSView, context: Context) {
-        guard let file else { return }
+        guard let file, let provider = file.provider else { return }
         Task {
             self.file = nil
-            NSSharingServicePicker(items: [file.url]).show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
+            NSSharingServicePicker(items: [provider]).show(relativeTo: view.bounds, of: view, preferredEdge: .minY)
         }
     }
 }
 #else
 private struct ShareSheet: UIViewControllerRepresentable {
-    let url: URL
+    let file: SharedFile
     let done: () -> Void
 
     func makeUIViewController(context: Context) -> UIActivityViewController {
-        let sheet = UIActivityViewController(activityItems: [url], applicationActivities: nil)
+        let items = UIActivityItemsConfiguration(itemProviders: [file.provider].compactMap(\.self))
+        items.perItemMetadataProvider = { [name = file.name] _, key in key == .title ? name : nil }
+        let sheet = UIActivityViewController(activityItemsConfiguration: items)
         sheet.completionWithItemsHandler = { _, _, _, _ in done() }
         return sheet
     }

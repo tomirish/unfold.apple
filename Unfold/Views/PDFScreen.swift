@@ -8,6 +8,16 @@ struct OpenedPDF: Codable, Hashable, Identifiable {
     /// The book's.
     let title: String
     let file: BookFile
+    /// What another app gets it as.
+    let sharedName: String
+
+    /// `files` are all that come with the book.
+    init(bookID: String, title: String, file: BookFile, among files: [BookFile]) {
+        self.bookID = bookID
+        self.title = title
+        self.file = file
+        sharedName = file.sharedName(title: title, isOnly: files.count == 1)
+    }
 
     var id: String { "\(bookID)|\(file.id)" }
 }
@@ -24,7 +34,9 @@ struct PDFButton: View {
 
     var body: some View {
         if let session = player.session {
-            let all = session.extras.filter(\.isPDF).map { OpenedPDF(bookID: session.libraryItemId, title: session.displayTitle ?? "", file: $0) }
+            let all = session.extras.filter(\.isPDF).map {
+                OpenedPDF(bookID: session.libraryItemId, title: session.displayTitle ?? "", file: $0, among: session.extras)
+            }
             if all.count == 1 {
                 Button("Open the PDF", systemImage: "doc.richtext") { openPDF(all[0]) }
             } else if !all.isEmpty {
@@ -138,7 +150,7 @@ struct PDFScreen: View {
             }
             #endif
             ToolbarItem(placement: .primaryAction) {
-                ShareLink(item: SharedPDF(url: url, name: pdf.file.sharedName), preview: SharePreview(pdf.file.name))
+                ShareLink(item: SharedPDF(url: url, name: pdf.sharedName), preview: SharePreview(pdf.sharedName))
             }
         }
     }
@@ -197,7 +209,7 @@ private struct PDFPlayerBar: View {
     }
 }
 
-/// A PDF as it is given to another app, under the name it has on the server.
+/// A PDF as it is given to another app.
 private struct SharedPDF: Transferable {
     let url: URL
     let name: String
