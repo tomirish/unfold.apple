@@ -50,7 +50,7 @@ struct CurrentBooks: View {
         .onChange(of: ids) { navigation.deck.follow(ids) }
         // Not in the body: the places move while a book plays, and `turns` tells what matters here.
         .onChange(of: Source(ids: ids, turns: tools.library.turns, rounds: tools.browse.rounds, loaded: tools.player.session?.id,
-                                  upNext: app.upNext?.books.map(\.id), continuesSeries: app.upNext?.continuesSeries), initial: true) {
+                             upNext: app.upNext?.books.map(\.id), continuesSeries: app.upNext?.continuesSeries), initial: true) {
             next = Dictionary(uniqueKeysWithValues: ids.compactMap { id in
                 (id == ids.first ? app.upNext?.next(after: id, inSeries: inSeries) : inSeries(id)).map { (id, $0) }
             })
@@ -470,7 +470,7 @@ private struct StartedTile: View {
                     if !type.isAccessibilitySize { CoverView(bookID: book.id, client: tools.client, size: 40) }
                     VStack(alignment: .leading, spacing: 2) {
                         Text(book.title).font(.footnote.weight(.semibold))
-                        Text(tools.library.leftText(for: book)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                        Text(tools.library.leftText(for: book)).font(.caption).foregroundStyle(.secondary).monospacedDigit().minimumScaleFactor(0.8)
                     }
                     .lineLimit(type.isAccessibilitySize ? 2 : 1)
                     .multilineTextAlignment(.leading)

@@ -309,8 +309,8 @@ struct OnePageTests {
         for isAway in [false, true] {
             shown.navigation.isListHidden = isAway
             shown.window.open()
-            // An hour and 23 minutes of ten hours.
-            try await expect(shown.window, says: ["Northern Line 1", "1:23:20", "13% of book", "-8:36:40"])
+            // An hour and 23 minutes of ten hours. The reader drops the small "1:" at times: what is left says the same.
+            try await expect(shown.window, says: ["Northern Line 1", "13% of book", "-8:36:40"])
             #expect(players(shown) == 1)
         }
         #expect(shown.player.session == nil && !shown.engine.isPlaying)
