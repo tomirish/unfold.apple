@@ -170,8 +170,10 @@ struct StatsPageTests {
     private func longestGap(_ picture: UIImage, butTheEnd: Bool = false) throws -> Int? {
         let (pixels, width, height) = try self.pixels(picture)
         let empty = Array(repeating: pixels.prefix(4), count: width).flatMap(\.self)
+        // At times the window's foot, far below the page, stays white: one color from edge to edge is nothing of the page.
+        let isPlain = (0..<height).map { y in isSame(pixels, from: y * width * 4, pixels, from: (y * width + 1) * 4, count: (width - 1) * 4) }
         let halves = [40..<(width / 2 - 40), (width / 2 + 40)..<(width - 40)].map { half in
-            (0..<height).map { y in !isSame(pixels, from: (y * width + half.lowerBound) * 4, empty, count: half.count * 4) }
+            (0..<height).map { y in !isPlain[y] && !isSame(pixels, from: (y * width + half.lowerBound) * 4, empty, count: half.count * 4) }
         }
         let rows = (0..<height).filter { halves[0][$0] || halves[1][$0] }
         guard let top = rows.first, let bottom = rows.last, bottom - top > 300 else { return nil }
