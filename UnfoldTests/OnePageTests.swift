@@ -13,33 +13,52 @@ struct OnePageTests {
         private let small = SmallServer()
         private let places: String
         private let begun: [String]
+        private let picks: [String]
         private static func item(_ id: String, _ title: String, _ series: String = "") -> String {
-            #"{"id":"\#(id)","media":{"metadata":{"title":"\#(title)","authorName":"Ada Example","narratorName":"Cy Reader","seriesName":"\#(series)"},"duration":36000}}"#
+            // "North #2" as the server has it in full.
+            let parts = series.components(separatedBy: " #")
+            let listed = parts.count < 2 ? "" : #","series":[{"id":"\#(parts[0])","name":"\#(parts[0])","sequence":"\#(parts[1])"}]"#
+            return #"{"id":"\#(id)","libraryId":"lib","media":{"metadata":{"title":"\#(title)","authorName":"Ada Example","narratorName":"Cy Reader","seriesName":"\#(series)"\#(listed)},"duration":36000}}"#
         }
         private let items = [item("b1", "Three Parts")] + (1...3).flatMap {
             [item("n\($0)", "Northern Line \($0)", "North #\($0)"), item("s\($0)", "Salt Harbor \($0)", "South #\($0)")]
         } + (10...39).map { item("w\($0)", "Winter Book \($0)", "Winter #\($0)") }
 
-        /// `begun` are in progress, the first heard last.
-        init(begun: [String], finished: [String] = []) {
+        /// `begun` are in progress, the first heard last. `picks` are the listener's own up next.
+        init(begun: [String], finished: [String] = [], picks: [String] = []) {
             self.begun = begun
+            self.picks = picks
             let all = begun.enumerated().map { ($1, 5000, false, 900 - $0) } + finished.map { ($0, 36_000, true, 5) }
             places = all.map { #"{"libraryItemId":"\#($0)","currentTime":\#($1),"duration":36000,"isFinished":\#($2),"lastUpdate":\#($3)}"# }.joined(separator: ",")
         }
 
+        private var playlist: String? {
+            guard !picks.isEmpty else { return nil }
+            let books = picks.compactMap { id in items.first { $0.contains(#""id":"\#(id)""#) }.map { #"{"libraryItemId":"\#(id)","libraryItem":\#($0)}"# } }
+            return #"{"id":"up","name":"Up Next","description":"\#(Playlist.mark)","createdAt":1,"items":[\#(books.joined(separator: ","))]}"#
+        }
+
+        func count(_ suffix: String) -> Int { small.count(suffix) }
         func loseSignal(_ lost: Bool = true) { small.loseSignal(lost) }
 
         func send(_ request: URLRequest) async throws -> HTTPResponse {
             let answer = try await small.send(request)
             let path = request.url?.path() ?? ""
             func ok(_ json: String) -> HTTPResponse { HTTPResponse(status: 200, body: Data(json.utf8)) }
+            if path.hasPrefix("/api/items/"), let item = items.first(where: { $0.contains(#""id":"\#(request.url!.lastPathComponent)""#) }) { return ok(item) }
+            if let filter = request.url.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) })?.queryItems?.first(where: { $0.name == "filter" })?.value,
+               let series = Data(base64Encoded: String(filter.dropFirst("series.".count))).map({ String(decoding: $0, as: UTF8.self) }) {
+                let books = items.filter { $0.contains(#""series":[{"id":"\#(series)""#) }
+                return ok(#"{"results":[\#(books.joined(separator: ","))],"total":\#(books.count)}"#)
+            }
             if path.hasSuffix("/items") { return ok(#"{"results":[\#(items.joined(separator: ","))],"total":\#(items.count)}"#) }
             if path.hasSuffix("/items-in-progress") {
                 let begun = begun.compactMap { id in items.first { $0.contains(#""id":"\#(id)""#) } }
                 return ok(#"{"libraryItems":[\#(begun.joined(separator: ","))]}"#)
             }
             if path == "/api/me" { return ok(#"{"mediaProgress":[\#(places)],"bookmarks":[]}"#) }
-            if path.hasSuffix("/playlists") { return ok(#"{"results":[]}"#) }
+            if path.hasSuffix("/playlists") { return ok(#"{"results":[\#(playlist ?? "")]}"#) }
+            if path.hasSuffix("/playlists/up") { return ok(playlist ?? "{}") }
             if path.hasSuffix("/collections") { return ok(#"{"results":[{"id":"c1","name":"Winter Evenings","books":[\#(items[3]),\#(items[6])]}]}"#) }
             return answer
         }
@@ -72,6 +91,7 @@ struct OnePageTests {
         let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-page-\(UUID().uuidString)")!)
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
+        window.closed()
         if let type { window.traitOverrides.preferredContentSizeCategory = type }
         window.rootViewController = UIHostingController(rootView: MainView(library: library, player: player, client: client, tappedBook: .constant(nil),
                                                                           navigation: navigation)
@@ -95,7 +115,7 @@ struct OnePageTests {
         let shown = try await Self.show(PageServer(begun: ["n1"]))
         defer { shown.window.isHidden = true }
         #expect(shown.navigation.deck.ids == ["n1"] && shown.navigation.areCardsInView)
-        try await expect(shown.window, says: ["Northern Line 1", "North, Book 1", "8 h 37 min left", "Resume", "Next in the series", "Northern Line 2"], not: ["Discover"])
+        try await expect(shown.window, says: ["Northern Line 1", "North, Book 1", "8 h 37 min left", "Resume", "Up Next", "Northern Line 2"], not: ["Discover"])
         // Alone it has no dots.
         #expect(dots(shown) == nil)
     }
@@ -120,11 +140,11 @@ struct OnePageTests {
         defer { shown.window.isHidden = true }
         #expect(shown.navigation.deck.ids == ["n1", "b1", "s1"])
         #expect(try await becomes { dots(shown)?.numberOfPages == 3 && dots(shown)?.currentPage == 0 })
-        try await expect(shown.window, says: ["Next in the series", "Northern Line 2"])
+        try await expect(shown.window, says: ["Up Next", "Northern Line 2"])
         let height = try books(shown).contentSize.height
         // In no series: the row keeps its place, and nothing below moves.
         shown.navigation.deck.show("b1")
-        try await expect(shown.window, says: ["Three Parts"], not: ["Next in the series"])
+        try await expect(shown.window, says: ["Three Parts"], not: ["Next in the series", "Northern Line 2"])
         #expect(dots(shown)?.currentPage == 1)
         #expect(try books(shown).contentSize.height == height)
         // Its second book was heard already.
@@ -165,7 +185,7 @@ struct OnePageTests {
     @Test func theLineComesOnTopAndTheBarAtTheBottom() async throws {
         let shown = try await Self.show(PageServer(begun: ["b1"]))
         defer { shown.window.isHidden = true }
-        func bar() -> Bool { !shown.navigation.showsCard(of: "b1", isWide: false) }
+        func bar() -> Bool { !shown.navigation.showsCurrentBook("b1", isWide: false) }
         /// "Authors" in the top of the window, where no box can be. The places are measured from the bottom.
         func line() throws -> Bool { try Screen.lines(of: shown.window).contains { $0.text.contains("Authors") && $0.place.minY > shown.window.bounds.height - 140 } }
         #expect(!bar())
@@ -234,9 +254,9 @@ struct OnePageTests {
         let shown = try await Self.show(PageServer(begun: ["b1"]))
         defer { shown.window.isHidden = true }
         shown.navigation.isSearching = true
-        try await expect(shown.window, says: ["Cancel"], not: ["Resume"])
+        try await expect(shown.window, says: ["Cance"], not: ["Resume"])
         shown.app.browse?.query = "salt"
-        try await expect(shown.window, says: ["Cancel", "Books", "Salt Harbor 1"], not: ["Winter"])
+        try await expect(shown.window, says: ["Cance", "Books", "Salt Harbor 1"], not: ["Winter"])
     }
 
     /// What is downloaded stands in for the library, and the notice says why.
@@ -252,21 +272,84 @@ struct OnePageTests {
         try await expect(shown.window, says: ["Three Parts", "Resume"], not: ["Check your connection"])
     }
 
-    /// In the right half what is being heard, until something is opened there, and again when that is closed.
-    @Test func aWidePageHasTheBooksAndWhatIsBeingHeard() async throws {
-        let shown = try await Self.show(PageServer(begun: ["n1"]))
+    /// The player's own controls on the screen: one set of them, or none.
+    private func players(_ shown: Shown) -> Int { all(UISlider.self, in: shown.window).filter { $0.window != nil }.count }
+
+    /// In the right half the player, until something is opened there, and again when that is closed.
+    @Test func aWidePageHasTheBooksAndThePlayer() async throws {
+        let shown = try await Self.show(PageServer(begun: ["n1", "b1"]))
         defer { shown.window.isHidden = true }
-        // An open Duo's size, whatever this simulator is.
-        shown.window.frame = CGRect(x: 0, y: 0, width: 960, height: 690)
-        shown.window.traitOverrides.horizontalSizeClass = .regular
-        try await expect(shown.window, says: ["Listening", "Next in the series", "Series"])
-        #expect(try await becomes { shown.navigation.showsCard(of: "n1", isWide: true) })
+        shown.window.open()
+        await shown.player.play("n1")
+        try await expect(shown.window, says: ["Series", "Also Started", "Three Parts", "Northern Line 1"], not: ["Resume", "Next in the series", "Listening"])
+        #expect(try await becomes { players(shown) == 1 })
+        #expect(shown.navigation.showsCurrentBook("n1", isWide: true))
         shown.navigation.libraryPath = [.book("s1")]
-        try await expect(shown.window, says: ["Salt Harbor 1", "Series"], not: ["Next in the series"])
-        #expect(!shown.navigation.showsCard(of: "n1", isWide: true))
-        shown.navigation.libraryPath = []
-        try await expect(shown.window, says: ["Next in the series"])
-        #expect(try await becomes { shown.navigation.showsCard(of: "n1", isWide: true) })
+        try await expect(shown.window, says: ["Salt Harbor 1", "Series"])
+        #expect(try await becomes { players(shown) == 0 })
+        #expect(!shown.navigation.showsCurrentBook("n1", isWide: true))
+        // The small bar's tap, and Play on a book's page.
+        shown.navigation.show("n1", isLoaded: true, isWide: true)
+        #expect(try await becomes { players(shown) == 1 })
+        #expect(shown.navigation.nowPlaying == nil && shown.player.isPlaying)
+        // The list goes and comes back: the same one player, and the sound goes on.
+        for isAway in [true, false] {
+            shown.navigation.isListHidden = isAway
+            try await Task.sleep(for: .seconds(1))
+            #expect(players(shown) == 1 && shown.player.isPlaying && shown.player.session?.libraryItemId == "n1")
+        }
+        await shown.player.stop()
+    }
+
+    /// Looking at the book heard last asks the server for nothing: only Play opens it.
+    @Test func aBookThatWaitsInThePlayerIsNotLoaded() async throws {
+        let server = PageServer(begun: ["n1", "b1"])
+        let shown = try await Self.show(server)
+        defer { shown.window.isHidden = true }
+        for isAway in [false, true] {
+            shown.navigation.isListHidden = isAway
+            shown.window.open()
+            // An hour and 23 minutes of ten hours.
+            try await expect(shown.window, says: ["Northern Line 1", "1:23:20", "13% of book", "-8:36:40"])
+            #expect(players(shown) == 1)
+        }
+        #expect(shown.player.session == nil && !shown.engine.isPlaying)
+        #expect(server.count("/play") == 0)
+    }
+
+    @Test func aWidePageWithNothingBegunHasBooksToBegin() async throws {
+        let shown = try await Self.show(PageServer(begun: []))
+        defer { shown.window.isHidden = true }
+        shown.window.open()
+        try await expect(shown.window, says: ["Discover", "All Books"], not: ["Also Started"])
+        #expect(players(shown) == 0)
+    }
+
+    /// What will play, by the rule the player has: the listener's picks first, then the series if it goes on.
+    @Test func theRowUnderTheBookInThePlayerIsWhatWillPlay() async throws {
+        let shown = try await Self.show(PageServer(begun: ["n1", "s1"], picks: ["w10"]))
+        defer { shown.window.isHidden = true }
+        let upNext = try #require(shown.app.upNext)
+        // Nothing is loaded: the first card is the one that would be.
+        #expect(try await becomes { upNext.books.first?.id == "w10" })
+        try await expect(shown.window, says: ["Up Next", "Winter Book 10"], not: ["Next in the series"])
+        await shown.player.play("n1")
+        #expect(upNext.next(whenSleepIs: .off) == "w10")
+        try await expect(shown.window, says: ["Winter Book 10"], not: ["Next in the series"])
+        shown.navigation.deck.show("s1")
+        try await expect(shown.window, says: ["Next in the series", "Salt Harbor 2"])
+        await shown.player.stop()
+    }
+
+    @Test func withTheSeriesNotGoingOnTheRowPromisesNothing() async throws {
+        let shown = try await Self.show(PageServer(begun: ["n1", "s1"]))
+        defer { shown.window.isHidden = true; shown.app.upNext?.continuesSeries = true }
+        try await expect(shown.window, says: ["Northern Line 2"])
+        shown.app.upNext?.continuesSeries = false
+        try await expect(shown.window, says: ["Northern Line 1"], not: ["Northern Line 2"])
+        // The others say what their series has, whatever plays.
+        shown.navigation.deck.show("s1")
+        try await expect(shown.window, says: ["Next in the series", "Salt Harbor 2"])
     }
 
     @Test func theLargestTextFits() async throws {

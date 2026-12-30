@@ -2,8 +2,8 @@ import SwiftUI
 import UnfoldKit
 
 /// The Library: its page, and what is opened from it. In a narrow window the page pushes the book; in a wide
-/// one, lying or upright, the two are side by side, and the list can be put away. The other half has what is
-/// being heard until something is opened. The system's split view hides the pages upright.
+/// one, lying or upright, the two are side by side, and the list can be put away. The other half has the player
+/// until something is opened. The system's split view hides the pages upright.
 struct LibraryView: View {
     @Bindable var library: LibraryModel
     let browse: BrowseModel
@@ -41,34 +41,24 @@ struct LibraryView: View {
         }
     }
 
-    /// What was opened from the list, beside it, or what is being heard. The button for the list stays in its bar:
-    /// the list has none.
+    /// What was opened from the list, beside it, or the player, whose bar has the button for the list.
     @ViewBuilder private var chosen: some View {
         if let first = navigation.libraryPath.first {
             NavigationStack(path: rest) {
                 page(first)
                     .toolbar {
-                        // First, so it is in the same place on every page.
-                        listButton
-                        ToolbarSpacer(.fixed, placement: .topBarLeading)
-                        ToolbarItem(placement: .topBarLeading) {
+                        // Back to the player. The system has no button for it: this is the first page here.
+                        NearListItem {
                             Button("Back", systemImage: "chevron.backward") { navigation.libraryPath = [] }
                         }
                     }
-                    .navigationDestination(for: LibraryStop.self) { page($0).toolbar { listButton } }
+                    .navigationDestination(for: LibraryStop.self) { page($0) }
             }
             .id(first)
         } else {
-            NavigationStack {
-                ListeningPage(tools: tools { navigation.libraryPath = [$0] }, navigation: navigation)
-                    .navigationTitle("Listening")
-                    .inlineTitle()
-                    .toolbar { listButton }
-            }
+            PlayerHalf(tools: tools { navigation.libraryPath = [$0] }, navigation: navigation)
         }
     }
-
-    private var listButton: SideListButton { SideListButton(isListAway: $navigation.isListHidden, isOnPage: true) }
 
     private func page(_ stop: LibraryStop) -> some View {
         LibraryStopPage(stop: stop, tools: tools { navigation.libraryPath.append($0) }, path: $navigation.libraryPath, openPlayer: openPlayer)
@@ -152,61 +142,6 @@ struct LibraryEmpty: View {
             ContentUnavailableView("No Books Yet", systemImage: "books.vertical",
                                    description: Text("Books added to this library on your server show up here."))
         }
-    }
-}
-
-/// The Spotify-style sidebar player: the player in the left half, the library in the right. It lies on the
-/// cover's color and is dark, as when it has the whole window.
-struct PlayerSidebar: View {
-    let player: Player
-    let client: ABSClient
-    let close: () -> Void
-    let open: (PlayerPanel?) -> Void
-    @State private var bookmarks: BookmarksModel?
-    @State private var panel: PlayerPanel?
-    @Environment(\.tabBarPlacement) private var menu
-    @Environment(\.accent) private var accent
-
-    var body: some View {
-        Group {
-            if menu == .topBar {
-                // An iPad held upright: the system keeps its menu off a navigation stack, and lays it over the
-                // buttons of anything else.
-                NavigationStack { controls.toolbar(.hidden, for: .navigationBar) }
-            } else {
-                controls
-            }
-        }
-        .onChange(of: panel) { _, chosen in
-            if let chosen {
-                open(chosen)
-                panel = nil
-            }
-        }
-        .task(id: player.session?.libraryItemId) {
-            guard let id = player.session?.libraryItemId else { return }
-            let model = BookmarksModel(bookID: id, api: client)
-            bookmarks = model
-            await model.load()
-        }
-    }
-
-    private var controls: some View {
-        ScrollView {
-            HStack {
-                Button("Hide Player", systemImage: "xmark", action: close)
-                Spacer()
-                Button("Expand Player", systemImage: "arrow.up.left.and.arrow.down.right") { open(nil) }
-            }
-            .labelStyle(.iconOnly)
-            .padding([.horizontal, .top])
-            if let id = player.session?.libraryItemId { CoverView(bookID: id, client: client, size: 180) }
-            PlayerControls(player: player, client: client, bookmarks: bookmarks, panel: $panel, compact: true)
-        }
-        .background { CoverFade(bookID: player.session?.libraryItemId, client: client) }
-        .environment(\.colorScheme, .dark)
-        // With no color picked the buttons take the window's, and that is the one for the system's look.
-        .tint(accent)
     }
 }
 

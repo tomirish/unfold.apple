@@ -79,8 +79,8 @@ CarPlay Audio on.
 - Time listened is wall time spent playing, not distance moved: a skip adds nothing.
 - Nothing in `MainView` or the pages may read `player.elapsed` or `CurrentBook`: each second would draw
   all the tabs again. `TabsTests` counts it (`Redraws`). `LeftText` is a view of its own for that.
-- The player beside the pages sits inside each tab: with half the window, the system hides the menu of
-  a phone held wide.
+- `NowPlayingView` is the only player: over everything, or with `isListAway` as a part of the wide Library. There it
+  sets its dark colours itself, as `preferredColorScheme` would reach the list beside it.
 - Skip lengths come from `player.settings` (`SkipButton`), never a number in a view.
 - What the Lock Screen and the car show is made in one place, `NowPlayingCard`.
 - The colors to pick from are one table, `AppColor.shades` in `UnfoldKit`. After changing one run

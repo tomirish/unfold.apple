@@ -7,15 +7,33 @@ import UIKit
 /// One owner of what opens over the tabs: the player and a book's page are never both there.
 @MainActor
 struct NavigationTests {
-    private let navigation = Navigation()
+    private let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-menu-\(UUID().uuidString)")!)
 
-    @Test func thePlayerOpensOverEverythingUnlessItIsBeside() {
-        navigation.isPlayerBeside = true
-        navigation.openPlayer(isWide: true)
-        #expect(navigation.nowPlaying == nil)
-        // Folded there is no room beside.
+    /// A wide Library has the player beside the list: what is open there makes room for it.
+    @Test func thePlayerOpensOverEverythingButInAWideLibrary() {
+        navigation.libraryPath = [.book("b2")]
+        navigation.show("b1", isLoaded: true, isWide: true)
+        #expect(navigation.nowPlaying == nil && navigation.libraryPath.isEmpty)
+        // Folded there is no room beside, and the other tabs have none.
         navigation.openPlayer(isWide: false)
         #expect(navigation.nowPlaying != nil)
+        navigation.closeEverything()
+        navigation.tab = .stats
+        navigation.openPlayer(isWide: true)
+        #expect(navigation.nowPlaying != nil)
+    }
+
+    /// Opened on a folded phone and closed on an open one: under it the same player would be there without the list.
+    @Test func closingThePlayerOverAWideLibraryShowsTheList() {
+        navigation.isListHidden = true
+        navigation.playerClosed(isWide: false)
+        #expect(navigation.isListHidden)
+        navigation.tab = .stats
+        navigation.playerClosed(isWide: true)
+        #expect(navigation.isListHidden)
+        navigation.tab = .library
+        navigation.playerClosed(isWide: true)
+        #expect(!navigation.isListHidden)
     }
 
     @Test func aBookThatIsLoadedShowsThePlayerAndAnotherItsPage() {
@@ -96,6 +114,7 @@ struct TabsTests {
     func onlyTheSmallBarFollowsABookThatPlays(tab: MainTab) async throws {
         let shown = try await show()
         defer { shown.window.isHidden = true }
+        shown.window.closed()
         shown.navigation.tab = tab
         await shown.player.play("b1")
         try await Task.sleep(for: .seconds(1))
@@ -118,15 +137,30 @@ struct TabsTests {
         await shown.player.stop()
     }
 
-    /// Upright, an iPad has its menu at the top, over the inner corner of the player beside the pages.
-    @Test(.enabled("only an iPad has its menu there") { await UIDevice.current.userInterfaceIdiom == .pad },
-          arguments: [MainTab.library, .stats, .settings])
-    func theMenuLiesOnNoButtonOfThePlayerBeside(tab: MainTab) async throws {
+    /// The player beside the list follows the time, and nothing around it does: no list, no small bar.
+    @Test func besideTheListOnlyThePlayerFollowsTheTime() async throws {
+        let shown = try await show()
+        defer { shown.window.isHidden = true }
+        shown.window.open()
+        await shown.player.play("b1")
+        try await Task.sleep(for: .seconds(2))
+        let before = Redraws.counts
+        for second in 1...30 {
+            shown.engine.reach(5000 + Double(second))
+            await shown.player.tick()
+            try await Task.sleep(for: .milliseconds(40))
+        }
+        let redrawn = Redraws.counts.filter { $0.value != before[$0.key] }
+        #expect(redrawn.isEmpty, "\(redrawn), before \(before)")
+        await shown.player.stop()
+    }
+
+    /// Upright, an iPad has its menu at the top, over the inner corner of the player beside the list.
+    @Test(.enabled("only an iPad has its menu there") { await UIDevice.current.userInterfaceIdiom == .pad })
+    func theMenuLiesOnNoButtonOfThePlayer() async throws {
         let shown = try await show()
         defer { shown.window.isHidden = true }
         await shown.player.play("b1")
-        shown.navigation.isPlayerBeside = true
-        shown.navigation.tab = tab
         func subviews<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
             view.subviews.flatMap { (($0 as? T).map { [$0] } ?? []) + subviews(type, in: $0) }
         }
@@ -134,11 +168,11 @@ struct TabsTests {
             controller as? UITabBarController ?? controller?.children.lazy.compactMap { tabs($0) }.first
         }
         let menu = try #require(tabs(shown.window.rootViewController))
-        /// The page has the other half.
+        /// The list has the other half.
         func side() -> UIScrollView? {
             subviews(UIScrollView.self, in: menu.view).first {
                 let place = $0.convert($0.bounds, to: menu.view)
-                return $0.window != nil && place.height > 400 && place.width < menu.view.bounds.width * 0.6 && place.maxX < menu.view.bounds.width - 100
+                return $0.window != nil && place.height > 400 && place.width < menu.view.bounds.width * 0.6 && place.minX > 100
             }
         }
         #expect(try await becomes { side() != nil })
@@ -165,6 +199,7 @@ struct TabsTests {
     @Test func showingABookNeverStartsTheSound() async throws {
         let shown = try await show()
         defer { shown.window.isHidden = true }
+        shown.window.closed()
         shown.navigation.show("b1", isLoaded: false, isWide: false)
         try await Task.sleep(for: .seconds(1.5))
         #expect(shown.window.rootViewController?.presentedViewController != nil)

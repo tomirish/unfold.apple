@@ -12,7 +12,7 @@ Status: all built but slice 6 and what is marked as waiting on a yes.
    background audio.
 2. **The two-pane layout and listening controls:** full-width library with the book on the right;
    full-width Now Playing; Details, Chapters and Bookmarks open in the right pane of a window on
-   its side, and in an upright one the lists take the cover's place; a toggle to a sidebar player. Chapters, speed per book, sleep timer, bookmarks, filters and sort, collections
+   its side, and in an upright one the lists take the cover's place. Chapters, speed per book, sleep timer, bookmarks, filters and sort, collections
    and playlists. Going back a little after a stop. Planned and waiting on a yes: equalizer.
    **Up Next** (rules below): the listener's picks, then the rest of the series.
 3. **Downloads and offline**, with progress synced on reconnect.
@@ -172,20 +172,26 @@ One page since 2026-12-29, in place of Home, Library and Search.
   the screen: a book that starts moves none while they are looked at, and the order is made anew when the page
   comes back. A book started elsewhere meanwhile is then the one shown. While any of them has a next book, the row for
   it keeps its room, so nothing below jumps from card to card.
-- **Next in the series** follows the rule of Up Next (`BrowseModel.next`).
+- **The row under a card:** for the first one, the book in the player or next to go there, it is Up Next, by the rule
+  the player itself has (`UpNextModel.next(after:)`): the listener's picks, then the series if it goes on, else
+  nothing. For the others it is the next in the series (`BrowseModel.next`).
 - **The line on top** takes the place of search and boxes once they are scrolled away, and stands above every list.
   It lies over the books and takes no room of its own, so nothing moves when it comes.
 - **Which lists, in which order** (`ListLayout`) is one choice for boxes and line, kept on the device. Hiding one
   takes away its box and its word; what leads there from elsewhere still does.
-- **The small bar** is away only while the card of its own book is on the screen. Between shown and gone there is a
+- **The small bar** is away only while the card of its own book, or on a wide page the player, is on the screen. Between shown and gone there is a
   stretch where it stays as it was, so it can't flicker. On iOS 26.0 it always stays.
 - **Discover** (`DiscoverModel`) stands there with nothing in progress: books that were not started, of a series the
   first one only, and none of a series that was begun. Their order comes from the day and the book's id, so it
   holds for a day. It is worked out on the device, beside the screen: after a load, when a book is begun or
   finished (`LibraryModel.turns`), and when Up Next changes. Never as a place moves on.
-- **A wide page** has the books on the left and Listening on the right: the cards, the next book, Up Next. What is
-  opened takes the place of Listening. The two meet at the open Duo's fold (`BookPlace`), and so do the two halves of
-  Listening with the list put away.
+- **A wide page** (since 2026-12-30) has the books on the left and the player on the right, `NowPlayingView` itself:
+  there is one player, never a second arrangement. What is opened takes its place, with the small bar below, and Back
+  or the bar brings it back. The list put away, the same player has the whole page, cover and controls meeting at the
+  open Duo's fold (`BookPlace`). Its lists take the cover's place beside the list, so no sheet lies over the fold.
+  Nothing loaded, it shows the book heard last (`WaitingBook`) from what the library knows: no session, no sound,
+  until Play. The other books in progress are **Also Started**, above all books. Stats and Settings keep the small
+  bar, and the player opens over them.
 - **Series, authors and narrators** are worked out on the device from the list of books, beside the
   screen (`BrowseModel`): what was there stays until the new is ready, and another library's is never
   shown. Offline the downloads stand in, with their own series and narrators. A series whose name has a

@@ -29,8 +29,9 @@ enum PlayerPanel: String, CaseIterable, Identifiable {
 
     /// Whether it can take the cover's place in a window of this size that stands up. The buttons need some
     /// 350 points, more at the largest text sizes. Details are a text to read, which wants the whole height.
-    func fitsCoversPlace(in space: CGSize, textSize: DynamicTypeSize) -> Bool {
-        self != .details && space.height >= space.width && space.height >= 740 && !textSize.isAccessibilitySize
+    /// Beside the list a shorter one will do, as on an open Duo: a sheet would lie over both halves and the fold.
+    func fitsCoversPlace(in space: CGSize, textSize: DynamicTypeSize, isBesideList: Bool = false) -> Bool {
+        self != .details && space.height >= space.width && space.height >= (isBesideList ? 540 : 740) && !textSize.isAccessibilitySize
     }
 }
 

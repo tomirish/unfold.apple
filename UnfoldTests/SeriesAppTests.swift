@@ -40,13 +40,6 @@ struct WayToTheSeriesTests {
         #expect(navigation.bookPage == nil && navigation.nowPlaying == nil && navigation.libraryPath == [north])
     }
 
-    @Test func thePlayerBesideThePagesStays() {
-        let navigation = Navigation(defaults: defaults)
-        navigation.isPlayerBeside = true
-        navigation.openSeries(id)
-        #expect(navigation.isPlayerBeside && navigation.libraryPath == [north])
-    }
-
     /// Back leads to what was open in the Library, and never twice to the same series.
     @Test func theSeriesStandsOnWhatWasOpen() {
         let navigation = Navigation(defaults: defaults)
@@ -259,7 +252,7 @@ struct SeriesAppTests {
         let open = halves(shown), width = shown.window.bounds.width
         try #require(open.count == 2)
         #expect(open[0].minX >= 0 && open[1].minX > 0)
-        #expect(buttons(shown) == [[], ["Hide List", "Back"]])
+        #expect(buttons(shown) == [[], ["Back"]])
         let player = try #require(shown.app.player)
         await player.play("n1")
         shown.navigation.isListHidden = true
@@ -270,17 +263,17 @@ struct SeriesAppTests {
         // It keeps its size, off to the side, and so its place.
         #expect(away[0].maxX <= width - away[1].width + 1 && abs(away[0].width - open[0].width) < 1)
         #expect(away[1].width > open[1].width + open[0].width - 2)
-        #expect(buttons(shown) == [[], ["Show List", "Back"]])
+        #expect(buttons(shown) == [[], ["Back"]])
         // Folded there are no halves, and opened again the list is still away.
         try await turn(shown, .compact)
         #expect(halves(shown).count == 1 && halves(shown)[0].minX >= 0 && shown.navigation.libraryPath == [north])
         #expect(buttons(shown) == [[]])
         try await turn(shown, .regular)
         #expect(halves(shown) == away)
-        // A book on top of the series, and with nothing chosen: away all the same, and there is a way back.
+        // A book on top of the series, and with nothing chosen the player: away all the same, and there is a way back.
         shown.navigation.libraryPath = [north, .book("n2")]
         try await Task.sleep(for: .seconds(1))
-        #expect(halves(shown) == away && buttons(shown).last?.contains("Show List") == true)
+        #expect(halves(shown) == away)
         shown.navigation.libraryPath = []
         try await Task.sleep(for: .seconds(1))
         #expect(halves(shown) == away && buttons(shown) == [[], ["Show List"]])

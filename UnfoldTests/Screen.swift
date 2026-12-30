@@ -81,6 +81,22 @@ extension UINavigationBar {
     return isSo()
 }
 
+extension UIWindow {
+    /// The size of a closed phone, also where the simulator is an open one: the page is another there.
+    func closed() {
+        guard traitCollection.horizontalSizeClass == .regular else { return }
+        frame = CGRect(x: 0, y: 0, width: 466, height: 678)
+        traitOverrides.horizontalSizeClass = .compact
+    }
+
+    /// An open Duo's, whatever the simulator is.
+    func open() {
+        frame = CGRect(x: 0, y: 0, width: 960, height: 690)
+        traitOverrides.horizontalSizeClass = .regular
+        traitOverrides.verticalSizeClass = .regular
+    }
+}
+
 /// The reader forgives a misreading, and never a wrong number.
 @MainActor
 struct ScreenTests {

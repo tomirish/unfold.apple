@@ -7,7 +7,7 @@ enum MainTab: Hashable {
 }
 
 /// Where the person is: the tab, and what is open in each. One per signed-in window. The views are
-/// laid out again when the phone folds, turns or shows the player beside them, and this stays.
+/// laid out again when the phone folds or turns, and this stays.
 @MainActor
 @Observable
 final class Navigation {
@@ -33,7 +33,7 @@ final class Navigation {
     var deck = CardDeck()
     /// Whether their cards are scrolled into view, where the page has them.
     var areCardsInView = false
-    /// Where the Library shows its list beside the page: the list is put away, for all its pages.
+    /// Where the Library shows its list beside the player: the list is put away, and the player has all the room.
     var isListHidden: Bool {
         didSet { defaults.set(isListHidden, forKey: Self.listKey) }
     }
@@ -54,8 +54,6 @@ final class Navigation {
     var bookPage: BookPageRequest?
     /// The player opens once the page over the tabs has gone.
     private var playerIsNext = false
-    /// On a wide screen: the player keeps the left half, with the page on the right.
-    var isPlayerBeside = false
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -75,7 +73,9 @@ final class Navigation {
     func showDownloads() {
         tab = .library
         libraryPath = lists[.downloads] ? [] : [.downloads]
-        if lists[.downloads] { go(to: .downloads) }
+        guard lists[.downloads] else { return }
+        go(to: .downloads)
+        if isListHidden { isListHidden = false }
     }
 
     /// The button on a book's card: it plays or pauses, and the page stays as it is.
@@ -84,20 +84,31 @@ final class Navigation {
         if player.session?.libraryItemId == id { await player.toggle() } else { await player.play(id) }
     }
 
-    /// Whether the card of this book, the one in the small bar, is on the screen: then the bar says nothing new.
-    /// `isWide` when the Library has its two halves: the cards are in the right one until something is opened there.
-    func showsCard(of bookID: String?, isWide: Bool) -> Bool {
-        tab == .library && libraryPath.isEmpty && areCardsInView && deck.chosen == bookID && (isWide || (libraryPage == .books && !isSearching))
+    /// Whether this book, the one in the small bar, is on the screen in larger form: then the bar says nothing new.
+    /// `isWide` when the Library has its two halves: the player is in the right one until something is opened there.
+    /// In a narrow one it is the book's card.
+    func showsCurrentBook(_ bookID: String?, isWide: Bool) -> Bool {
+        guard tab == .library, libraryPath.isEmpty else { return false }
+        return isWide || (areCardsInView && deck.chosen == bookID && libraryPage == .books && !isSearching)
     }
 
-    /// Opens Now Playing, unless the player is on the screen already. A page over the tabs goes first.
+    /// Shows the player: in a wide Library beside the list, where what was opened makes room for it, and over
+    /// everything elsewhere. A page over the tabs goes first.
     func openPlayer(isWide: Bool) {
         if bookPage != nil {
             playerIsNext = true
             bookPage = nil
-        } else if !(isPlayerBeside && isWide), nowPlaying == nil {
-            nowPlaying = NowPlayingRequest(panel: nil)
+        } else if isWide, tab == .library {
+            libraryPath = []
+        } else if nowPlaying == nil {
+            nowPlaying = NowPlayingRequest()
         }
+    }
+
+    /// The player over everything was closed. Opened on a folded phone, it can lie over a wide Library: the same
+    /// player without the list would look as if nothing had closed.
+    func playerClosed(isWide: Bool) {
+        if isWide, tab == .library, libraryPath.isEmpty, isListHidden { isListHidden = false }
     }
 
     /// The page over the tabs has gone.
@@ -115,7 +126,7 @@ final class Navigation {
     }
 
     /// Opens a series in the Library, on top of what is open there. The player and a page over the tabs
-    /// go; the player beside the pages stays.
+    /// go.
     func openSeries(_ id: Shelf.ID) {
         closeEverything()
         Self.goToSeries(id, in: &libraryPath)
@@ -170,10 +181,9 @@ final class ScrollPlaces {
     func forget(_ page: BookLayouts.Screen) { top[page] = nil }
 }
 
-/// Opens Now Playing, optionally on one of its panels.
+/// Opens Now Playing.
 struct NowPlayingRequest: Identifiable {
     let id = UUID()
-    let panel: PlayerPanel?
 }
 
 struct BookPageRequest: Identifiable {
@@ -193,6 +203,11 @@ struct CurrentBook: Equatable {
     /// The book the bar is about.
     @MainActor static func id(player: Player, library: LibraryModel) -> String? {
         player.session?.libraryItemId ?? library.continueListening.first?.id
+    }
+
+    /// The one the player beside the list shows. A book just heard to its end stays there until another plays.
+    @MainActor static func idInPlayer(player: Player, library: LibraryModel) -> String? {
+        player.session == nil ? player.finished?.libraryItemId ?? library.continueListening.first?.id : player.session?.libraryItemId
     }
 
     @MainActor init?(player: Player, library: LibraryModel) {

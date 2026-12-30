@@ -1,16 +1,17 @@
 import SwiftUI
 import UnfoldKit
 
-/// The books in progress, one card on the screen and the others a swipe away, with the next book of its series
-/// under it. With nothing in progress, books to begin. On a narrow page this is above the books, on a wide one
-/// it is in the right half.
+/// The books in progress, one card on the screen and the others a swipe away, with the book that
+/// follows under it. With nothing in progress, books to begin. On a narrow page this is above the books; a wide one
+/// has the player beside them.
 struct CurrentBooks: View {
     let tools: LibraryTools
     @Bindable var navigation: Navigation
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// The next book of each one's series.
+    /// What follows each: after the first, the one in the player or next to go there, what will play, and after the
+    /// others the next book of their series.
     @State private var next: [String: BookSummary] = [:]
 
     /// The latest heard first. That is the one in the player, before anything of it was heard too.
@@ -48,18 +49,23 @@ struct CurrentBooks: View {
         .onChange(of: phase) { if phase == .active { navigation.deck.open(ids) } }
         .onChange(of: ids) { navigation.deck.follow(ids) }
         // Not in the body: the places move while a book plays, and `turns` tells what matters here.
-        .onChange(of: Source(ids: ids, turns: tools.library.turns, rounds: tools.browse.rounds, loaded: tools.player.session?.id), initial: true) {
+        .onChange(of: Source(ids: ids, turns: tools.library.turns, rounds: tools.browse.rounds, loaded: tools.player.session?.id,
+                                  upNext: app.upNext?.books.map(\.id), continuesSeries: app.upNext?.continuesSeries), initial: true) {
             next = Dictionary(uniqueKeysWithValues: ids.compactMap { id in
-                tools.browse.next(after: id, isAgain: app.upNext?.isHeardAgain(id) == true).map { (id, $0) }
+                (id == ids.first ? app.upNext?.next(after: id, inSeries: inSeries) : inSeries(id)).map { (id, $0) }
             })
         }
     }
+
+    private func inSeries(_ id: String) -> BookSummary? { tools.browse.next(after: id, isAgain: app.upNext?.isHeardAgain(id) == true) }
 
     private struct Source: Equatable {
         let ids: [String]
         let turns: Int
         let rounds: Int
         let loaded: String?
+        let upNext: [String]?
+        let continuesSeries: Bool?
     }
 
     /// Between the two it stays as it was, so that a finger resting there makes nothing come and go.
@@ -94,7 +100,7 @@ struct CurrentBooks: View {
     @ViewBuilder private func nextRow(_ cards: [String]) -> some View {
         let mine = navigation.deck.chosen.flatMap { next[$0] }
         if let book = mine ?? cards.lazy.compactMap({ next[$0] }).first {
-            NextRow(book: book, tools: tools)
+            NextRow(title: navigation.deck.chosen == ids.first ? PlayerPanel.upNext.title : "Next in the series", book: book, tools: tools)
                 .opacity(mine == nil ? 0 : 1)
                 .disabled(mine == nil)
                 .accessibilityHidden(mine == nil)
@@ -267,8 +273,9 @@ private struct ResumeButton: View {
     }
 }
 
-/// The next book of the series of the card above. A tap shows it, its button plays it.
+/// The book after the one on the card above. A tap shows it, its button plays it.
 private struct NextRow: View {
+    let title: String
     let book: BookSummary
     let tools: LibraryTools
     @Environment(\.dynamicTypeSize) private var type
@@ -279,7 +286,7 @@ private struct NextRow: View {
                 HStack(spacing: 12) {
                     if !type.isAccessibilitySize { CoverView(bookID: book.id, client: tools.client, size: 48) }
                     VStack(alignment: .leading, spacing: 2) {
-                        Text("Next in the series").font(.footnote).foregroundStyle(.secondary)
+                        Text(title).font(.footnote).foregroundStyle(.secondary)
                         // Each as high as the others.
                         Text(book.title).font(.subheadline.weight(.semibold)).lineLimit(type.isAccessibilitySize ? 2 : 1, reservesSpace: true)
                     }
@@ -390,53 +397,95 @@ struct DiscoverPage: View {
     }
 }
 
-/// The right half of a wide page while nothing is opened there: the books in progress, and what plays after them.
-/// With the list put away it has the whole width, and the two stand on both sides of an open Duo's fold.
-struct ListeningPage: View {
+/// The right half of a wide Library while nothing is opened there: the player, with the book heard last when none is
+/// loaded. Before any was begun, books to begin.
+struct PlayerHalf: View {
     let tools: LibraryTools
-    let navigation: Navigation
+    @Bindable var navigation: Navigation
     @Environment(AppModel.self) private var app
-    @Environment(\.dynamicTypeSize) private var type
-    @State private var place = BookPlace()
-    private var isSideBySide: Bool { place.width >= 700 && !type.isAccessibilitySize }
 
     var body: some View {
-        ScrollView {
-            let layout = isSideBySide ? AnyLayout(HStackLayout(alignment: .top, spacing: 0)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 28))
-            layout {
-                CurrentBooks(tools: tools, navigation: navigation).frame(width: isSideBySide ? place.crease : nil)
-                upNext
-            }
-            .padding(.vertical)
-            // Never wider than the page offers, as its width is measured here.
-            .frame(minWidth: 0, maxWidth: .infinity, alignment: .topLeading)
-            .onGeometryChange(for: CGRect.self) { CGRect(x: $0.frame(in: .global).minX, y: 0, width: $0.size.width, height: 0) } action: { place = BookPlace($0) }
-        }
-        .refreshable { await tools.library.load() }
-        .overlay {
-            if navigation.deck.ids.isEmpty, app.discover?.books.isEmpty != false, app.upNext?.books.isEmpty != false {
-                ContentUnavailableView {
-                    Label("Choose a Book", systemImage: "book")
-                } actions: {
-                    // The books, and what keeps them from loading, are all in the list.
-                    if navigation.isListHidden { Button("Show List") { navigation.isListHidden = false } }
+        if CurrentBook.idInPlayer(player: tools.player, library: tools.library) != nil {
+            NowPlayingView(player: tools.player, client: tools.client, isListAway: $navigation.isListHidden)
+        } else {
+            NavigationStack {
+                ScrollView {
+                    if let books = app.discover?.books, !books.isEmpty { DiscoverRow(books: Array(books.prefix(12)), tools: tools).padding(.vertical) }
                 }
+                .refreshable { await tools.library.load() }
+                .overlay {
+                    if app.discover?.books.isEmpty != false {
+                        ContentUnavailableView {
+                            Label("Choose a Book", systemImage: "book")
+                        } actions: {
+                            // The books, and what keeps them from loading, are all in the list.
+                            if navigation.isListHidden { Button("Show List") { navigation.isListHidden = false } }
+                        }
+                    }
+                }
+                .inlineTitle()
+                .toolbar { SideListButton(isListAway: $navigation.isListHidden, isOnPage: true) }
             }
         }
     }
+}
 
-    @ViewBuilder private var upNext: some View {
-        if let books = app.upNext?.books, !books.isEmpty {
-            VStack(alignment: .leading, spacing: 4) {
-                MoreTitle(PlayerPanel.upNext.title) { tools.open(.upNext) }
-                LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(books.prefix(12)) { book in
-                        LibraryRow(book: book.summary, tools: tools)
+/// The books in progress that the player beside the list does not have. Two fit, the others slide in.
+struct AlsoStarted: View {
+    let tools: LibraryTools
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        let current = CurrentBook.idInPlayer(player: tools.player, library: tools.library)
+        let books = tools.library.continueListening.filter { $0.id != current }
+        if !books.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("Also Started").font(.title2.bold()).accessibilityAddTraits(.isHeader).padding(.horizontal)
+                ScrollView(.horizontal) {
+                    LazyHStack(spacing: 10) {
+                        ForEach(books, id: \.id.asCard) { book in
+                            StartedTile(book: book, tools: tools).containerRelativeFrame(.horizontal, count: type.isAccessibilitySize ? 1 : 2, spacing: 10)
+                        }
                     }
+                    .scrollTargetLayout()
                 }
+                .contentMargins(.horizontal, 16, for: .scrollContent)
+                .scrollIndicators(.hidden)
+                .scrollTargetBehavior(.viewAligned)
+                .clipped()
             }
-            .padding(.horizontal)
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+private struct StartedTile: View {
+    let book: BookSummary
+    let tools: LibraryTools
+    @Environment(\.dynamicTypeSize) private var type
+
+    var body: some View {
+        HStack(spacing: 2) {
+            Button { tools.open(.book(book.id)) } label: {
+                HStack(spacing: 8) {
+                    if !type.isAccessibilitySize { CoverView(bookID: book.id, client: tools.client, size: 40) }
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(book.title).font(.footnote.weight(.semibold))
+                        Text(tools.library.leftText(for: book)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                    }
+                    .lineLimit(type.isAccessibilitySize ? 2 : 1)
+                    .multilineTextAlignment(.leading)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .contentShape(.rect)
+                .accessibilityElement(children: .combine)
+            }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows the book")
+            .bookMenu(book.id)
+            PlayBookButton(book: book, player: tools.player)
+        }
+        .padding(.vertical, 6)
+        .padding(.leading, 8)
+        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 14))
     }
 }

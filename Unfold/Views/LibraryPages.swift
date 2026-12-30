@@ -3,7 +3,7 @@ import UnfoldKit
 
 /// The whole library on one page: the books, with what is being heard, the search and a box for each list above
 /// them. Scrolled down, search and boxes become one line on top, and a list stands in the place of the books
-/// with that line above it. Beside a page what is being heard is in the other half.
+/// with that line above it. Beside the player only the other books in progress are there.
 struct LibraryPages: View {
     let tools: LibraryTools
     @Bindable var navigation: Navigation
@@ -432,6 +432,7 @@ private struct BooksPage<Head: View>: View {
                     }
                     .padding(.horizontal)
                     .onGeometryChange(for: Bool.self) { [height = ListLine.height] in $0.frame(in: .named("books")).maxY < height } action: { isFlat = $0 }
+                    if isBesidePage { AlsoStarted(tools: tools) }
                     heading(shown.count)
                     if shown.isEmpty {
                         ContentUnavailableView("No \(library.filter.title) Books", systemImage: "line.3.horizontal.decrease.circle")

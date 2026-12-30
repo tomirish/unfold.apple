@@ -37,7 +37,18 @@ struct ListBesidePage<List: View, Page: View>: View {
 struct SideListButton: ToolbarContent {
     @Binding var isListAway: Bool
     var isOnPage = false
-    private var isLeading: Bool { isListAway || isOnPage }
+
+    var body: some ToolbarContent {
+        NearListItem(isLeading: isListAway || isOnPage) {
+            Button(isListAway ? "Show List" : "Hide List", systemImage: "sidebar.left") { isListAway.toggle() }
+        }
+    }
+}
+
+/// A button in the bar's corner where list and page meet.
+struct NearListItem<Content: View>: ToolbarContent {
+    var isLeading = true
+    @ViewBuilder let button: Content
 
     var body: some ToolbarContent {
         #if compiler(>=6.4)
@@ -50,9 +61,5 @@ struct SideListButton: ToolbarContent {
         #else
         ToolbarItem(placement: isLeading ? .topBarLeading : .topBarTrailing) { button }
         #endif
-    }
-
-    private var button: some View {
-        Button(isListAway ? "Show List" : "Hide List", systemImage: "sidebar.left") { isListAway.toggle() }
     }
 }

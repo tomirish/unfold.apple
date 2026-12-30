@@ -153,32 +153,25 @@ struct OpenListTests {
         await player.stop()
     }
 
-    /// From the player beside a page: the list came up twice, in the player and as a sheet over it.
-    @Test(arguments: [PlayerPanel.chapters, .bookmarks, .sleep]) func fromTheSideThereIsOneList(panel: PlayerPanel) async throws {
+    /// In the half beside the Library's list a list takes the cover's place: a sheet would lie over both halves.
+    @Test(arguments: [PlayerPanel.chapters, .bookmarks, .sleep]) func besideTheListNoSheetComesUp(panel: PlayerPanel) async throws {
         let (app, player, client) = try await playing()
-        let library = try #require(app.library)
-        let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-lists-\(UUID().uuidString)")!)
-        navigation.isPlayerBeside = true
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
-        window.traitOverrides.horizontalSizeClass = .regular
-        window.traitOverrides.verticalSizeClass = .regular
-        window.frame = CGRect(x: 0, y: 0, width: 940, height: 660)
-        let host = UIHostingController(rootView: MainView(library: library, player: player, client: client, tappedBook: .constant(nil), navigation: navigation)
-            .environment(app))
+        // Half of an open Duo.
+        window.frame = CGRect(x: 0, y: 0, width: 475, height: 665)
+        let host = UIHostingController(rootView: NowPlayingView(player: player, client: client, panel: panel, isListAway: .constant(false)).environment(app))
+        host.traitOverrides.horizontalSizeClass = .regular
+        host.traitOverrides.verticalSizeClass = .regular
         window.rootViewController = host
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
-        try await Task.sleep(for: .milliseconds(500))
-        navigation.nowPlaying = NowPlayingRequest(panel: panel)
-        #expect(try await becomes(true) { host.presentedViewController != nil })
         let end = ContinuousClock.now + .seconds(2)
         while ContinuousClock.now < end {
-            try #require(host.presentedViewController?.presentedViewController == nil, "a sheet over the list")
+            try #require(host.presentedViewController == nil, "a sheet over the list")
             try await Task.sleep(for: .milliseconds(20))
         }
-        let size = try #require(host.presentedViewController).view.bounds.size
-        #expect(size.width > size.height, "\(size)")
+        try await expect(window, says: [panel.title])
         await player.stop()
     }
 

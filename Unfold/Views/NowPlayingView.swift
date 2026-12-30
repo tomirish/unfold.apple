@@ -10,10 +10,14 @@ import UnfoldKit
 /// again when the player is opened the next time (`KeptList`). The background
 /// takes the cover's colour, so everything on it is drawn as in dark mode, and so is what opens from it:
 /// lists, menus and questions. A book heard to its end offers Listen Again.
+///
+/// In a wide Library it is a part of the page: in the half beside the list, or in all of it with the list put away.
+/// With nothing loaded it shows the book heard last there, ready to go on, and only Play loads it.
 struct NowPlayingView: View {
     let player: Player
     let client: ABSClient
-    let toSidebar: (() -> Void)?
+    /// In the Library, whether the list beside it is put away. Nil when the player lies over everything.
+    private let isListAway: Binding<Bool>?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.verticalSizeClass) private var height
@@ -30,24 +34,33 @@ struct NowPlayingView: View {
     @State private var isBarAtSide: Bool?
     @Namespace private var fold
 
-    init(player: Player, client: ABSClient, panel: PlayerPanel? = nil, toSidebar: (() -> Void)? = nil) {
+    init(player: Player, client: ABSClient, panel: PlayerPanel? = nil, isListAway: Binding<Bool>? = nil) {
         self.player = player
         self.client = client
-        self.toSidebar = toSidebar
+        self.isListAway = isListAway
         _panel = State(initialValue: panel)
     }
 
+    private var isBesideList: Bool { isListAway?.wrappedValue == false }
+
+    /// With nothing loaded in the Library: the book that Play goes on with.
+    private var waiting: WaitingBook? {
+        guard isListAway != nil, player.session == nil, player.finished == nil, let library = app.library else { return nil }
+        return library.continueListening.first.map { WaitingBook($0, in: library) }
+    }
+
     var body: some View {
+        let waiting = waiting
         NavigationStack {
             GeometryReader { space in
-                if player.session == nil {
+                if player.session == nil, waiting == nil {
                     if let book = player.finished {
                         FinishedBook(book: book, player: player, client: client)
                     } else {
                         ContentUnavailableView("Nothing Playing", systemImage: "headphones",
                                                description: app.failure(on: nil).map { Text($0) })
                     }
-                } else if width == .regular, space.size.width > space.size.height {
+                } else if width == .regular, space.size.width > space.size.height, !isBesideList {
                     // An open Duo on its side has the bar's buttons at the right edge, and the list beside them.
                     let isBarAbove = space.safeAreaInsets.leading + space.safeAreaInsets.trailing == 0
                     HStack(spacing: 0) {
@@ -66,7 +79,7 @@ struct NowPlayingView: View {
                             .frame(maxWidth: .infinity)
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                         } else {
-                            sideBySide(in: space.size)
+                            sideBySide(in: space.size, waiting)
                         }
                     }
                     .modifier(KeptList(panel: $panel, isOpening: $isOpening, has: has))
@@ -74,10 +87,10 @@ struct NowPlayingView: View {
                     let listInPlace = listInPlace(in: space.size)
                     Group {
                         if height == .compact {
-                            HStack(spacing: 0) { sideBySide(in: space.size) }
+                            HStack(spacing: 0) { sideBySide(in: space.size, waiting) }
                         } else {
                             PlayerColumn(player: player, client: client, bookmarks: bookmarks, panel: $panel,
-                                         largestCover: 800, fold: fold, listInPlace: listInPlace, isMoreInBar: isMoreInBar)
+                                         largestCover: 800, fold: fold, listInPlace: listInPlace, isMoreInBar: isMoreInBar, waiting: waiting)
                         }
                     }
                     // Over the tabs the player is drawn once without a size before it gets its shape: a list
@@ -108,12 +121,12 @@ struct NowPlayingView: View {
             .ignoresSafeArea(.keyboard)
             .animation(reduceMotion ? nil : .spring(duration: 0.55, bounce: 0.18), value: width)
             .animation(reduceMotion ? nil : .smooth, value: panel)
-            .background { CoverFade(bookID: player.session?.libraryItemId, client: client) }
+            .background { CoverFade(bookID: player.session?.libraryItemId ?? waiting?.id, client: client) }
             .overlay(alignment: .topLeading) { if isBarAtSide != nil, !hasRoomInBar { NightNotice(player: player, isInBar: false) } }
             .environment(\.colorScheme, .dark)
             // With no color picked the buttons take the window's, and that is the one for the system's look.
             .tint(accent)
-            .environment(\.closePlayer) { dismiss() }
+            .environment(\.closePlayer) { close() }
             .onChange(of: player.finished != nil) { _, isFinished in if isFinished { panel = nil } }
             .task(id: player.session?.libraryItemId) {
                 guard let id = player.session?.libraryItemId else { return }
@@ -122,22 +135,18 @@ struct NowPlayingView: View {
                 await model.load()
             }
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close", systemImage: "chevron.down") { dismiss() }
+                if let isListAway {
+                    SideListButton(isListAway: isListAway, isOnPage: true)
+                } else {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Close", systemImage: "chevron.down") { close() }
+                    }
                 }
                 if hasRoomInBar { ToolbarItem(placement: .principal) { NightNotice(player: player) } }
                 if player.session != nil, isMoreInBar {
                     ToolbarItem(placement: .topBarTrailing) {
                         MoreMenu(player: player, client: client, bookmarks: bookmarks, panel: $panel, isInBar: true)
-                            .environment(\.closePlayer) { dismiss() }
-                    }
-                }
-                if width == .regular, let toSidebar {
-                    ToolbarItem(placement: .topBarTrailing) {
-                        Button("Show Library Beside the Player", systemImage: "sidebar.left") {
-                            dismiss()
-                            toSidebar()
-                        }
+                            .environment(\.closePlayer) { close() }
                     }
                 }
             }
@@ -145,13 +154,16 @@ struct NowPlayingView: View {
             // The bar would come up for a large title at times, and then it leaves out what is in its middle: the notice.
             .navigationBarTitleDisplayMode(.inline)
         }
-        // Reaches the questions and menus too, which are the system's.
-        .preferredColorScheme(.dark)
+        // Reaches the questions and menus too, which are the system's. As a part of a page it would reach the list.
+        .preferredColorScheme(isListAway == nil ? .dark : nil)
     }
+
+    /// Beside the list there is nothing to close.
+    private func close() { if isListAway == nil { dismiss() } }
 
     /// The open panel, if it takes the cover's place and is no sheet.
     private func listInPlace(in space: CGSize) -> PlayerPanel? {
-        guard let panel, width == .regular, panel.fitsCoversPlace(in: space, textSize: textSize) else { return nil }
+        guard let panel, width == .regular, panel.fitsCoversPlace(in: space, textSize: textSize, isBesideList: isBesideList) else { return nil }
         return panel
     }
 
@@ -182,14 +194,14 @@ struct NowPlayingView: View {
     }
 
     /// The cover on the left and the controls on the right, which scroll when they don't fit.
-    @ViewBuilder private func sideBySide(in space: CGSize) -> some View {
-        if let id = player.session?.libraryItemId {
+    @ViewBuilder private func sideBySide(in space: CGSize, _ waiting: WaitingBook?) -> some View {
+        if let id = player.session?.libraryItemId ?? waiting?.id {
             MovingCover(bookID: id, client: client, size: max(120, min(space.width / 2 - 64, space.height - 48)), places: fold)
                 .shadow(color: .black.opacity(0.45), radius: 24, y: 14)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         ScrollView {
-            PlayerControls(player: player, client: client, bookmarks: bookmarks, panel: $panel, compact: height == .compact)
+            PlayerControls(player: player, client: client, bookmarks: bookmarks, panel: $panel, compact: height == .compact, waiting: waiting)
                 .matchedGeometryEffect(id: "controls", in: fold)
                 .frame(maxWidth: 520)
                 .frame(minHeight: space.height)
@@ -249,6 +261,7 @@ struct PlayerColumn: View {
     /// The panel in the cover's place; the cover is small then, beside the title.
     var listInPlace: PlayerPanel?
     var isMoreInBar = false
+    var waiting: WaitingBook?
     @State private var controlsHeight: CGFloat = 340
     private static let gap: CGFloat = 4
 
@@ -262,13 +275,13 @@ struct PlayerColumn: View {
                             .padding(.horizontal)
                             .frame(maxWidth: 640)
                             .transition(.opacity)
-                    } else if let id = player.session?.libraryItemId {
+                    } else if let id = player.session?.libraryItemId ?? waiting?.id {
                         MovingCover(bookID: id, client: client,
                                     size: Self.cover(in: space.size, beside: controlsHeight, largest: largestCover), places: fold)
                             .shadow(color: .black.opacity(0.45), radius: 20, y: 12)
                     }
                     PlayerControls(player: player, client: client, bookmarks: bookmarks, panel: $panel,
-                                   compact: space.size.height < 680, smallCover: listInPlace == nil ? nil : fold, isMoreInBar: isMoreInBar)
+                                   compact: space.size.height < 680, smallCover: listInPlace == nil ? nil : fold, isMoreInBar: isMoreInBar, waiting: waiting)
                         // The system leaves a margin of its own at the bottom of most screens.
                         .padding(.bottom, space.safeAreaInsets.bottom > 0 ? -12 : 0)
                         .matchedGeometryEffect(id: "controls", in: fold)
@@ -287,6 +300,23 @@ struct PlayerColumn: View {
 
     static func list(in space: CGSize, beside controls: CGFloat) -> CGFloat {
         max(240, space.height - controls - 2 * gap)
+    }
+}
+
+/// The book the player beside the list goes on with, while nothing is loaded: what the library knows of it.
+struct WaitingBook {
+    let id: String
+    let title: String
+    let place: Double
+    let duration: Double
+    let speed: Double
+
+    @MainActor init(_ book: BookSummary, in library: LibraryModel) {
+        id = book.id
+        title = book.title
+        duration = max(book.duration, 1)
+        place = min(library.progress[book.id]?.currentTime ?? 0, duration)
+        speed = library.speed(of: book.id)
     }
 }
 
@@ -357,6 +387,9 @@ struct PlayerControls: View {
     /// Where the cover comes from, when it is small and beside the title.
     var smallCover: Namespace.ID?
     var isMoreInBar = false
+    /// Shown while nothing is loaded. Only Play can be used then.
+    var waiting: WaitingBook?
+    @State private var isOpening = false
     @State private var scrub: Scrub?
     @GestureState private var isHeld = false
     @Environment(AppModel.self) private var app
@@ -385,7 +418,7 @@ struct PlayerControls: View {
         VStack(alignment: .leading, spacing: height == .compact ? 8 : compact || width == .compact ? 12 : 20) {
             header
             // Above the controls, which can fill the rest of the screen.
-            if let failure = player.session.flatMap({ player.failure(of: $0.libraryItemId) }) ?? app.playProblem {
+            if let failure = player.session.flatMap({ player.failure(of: $0.libraryItemId) }) ?? (waiting == nil ? app.playProblem : nil) {
                 Text(failure).foregroundStyle(.red)
             }
             if player.isPlaceOnDeviceOnly {
@@ -395,7 +428,7 @@ struct PlayerControls: View {
             MovedNotice(player: player)
             scrubber
             transport
-            PlayerStrip(player: player, panel: $panel)
+            PlayerStrip(player: player, panel: $panel).disabled(waiting != nil).opacity(waiting == nil ? 1 : 0.5)
         }
         .onChange(of: player.session?.libraryItemId) { scrub = nil }
         .padding()
@@ -414,10 +447,10 @@ struct PlayerControls: View {
                     .padding(.trailing, 8)
             }
             VStack(alignment: .leading, spacing: 4) {
-                Text(player.session?.displayTitle ?? "")
+                Text(player.session?.displayTitle ?? waiting?.title ?? "")
                     .font(compact ? .title3.bold() : .title2.bold())
                     .lineLimit(textSize.isAccessibilitySize ? nil : isShortPhone ? 1 : 2)
-                if let id = player.session?.libraryItemId {
+                if let id = player.session?.libraryItemId ?? waiting?.id {
                     // The number stays when the name is too long.
                     SeriesLine(bookID: id).lineLimit(isShortPhone && !textSize.isAccessibilitySize ? 1 : nil).truncationMode(.middle)
                 }
@@ -429,6 +462,7 @@ struct PlayerControls: View {
                     .frame(minWidth: 44, minHeight: 44)
                     .labelStyle(.iconOnly)
                     .font(.title3)
+                    .disabled(waiting != nil)
                     .dynamicTypeSize(...DynamicTypeSize.accessibility1)
             }
         }
@@ -441,8 +475,8 @@ struct PlayerControls: View {
     /// What is left is told at the listener's speed.
     private var scrubber: some View {
         let isChapter = scrub?.isChapter ?? (player.chapterSpan != nil)
-        let span = scrub?.span ?? player.chapterSpan ?? 0...max(player.duration, 1)
-        let here = min(max(scrub?.place ?? player.elapsed, span.lowerBound), span.upperBound)
+        let span = scrub?.span ?? player.chapterSpan ?? 0...max(duration, 1)
+        let here = min(max(scrub?.place ?? elapsed, span.lowerBound), span.upperBound)
         let chapter = isChapter ? player.chapters.index(at: span.lowerBound).map { player.chapters[$0].title } : nil
         return VStack(alignment: .leading, spacing: 6) {
             if !compact, let chapter { chapterLine(chapter) }
@@ -453,6 +487,7 @@ struct PlayerControls: View {
                 scrub = Scrub(span: span, isChapter: isChapter, place: $0, report: (scrub?.report ?? 0) + 1)
             }), in: span)
                 .sliderThumbVisibility(player.settings.isBarLocked ? .hidden : .automatic)
+                .disabled(waiting != nil)
                 .allowsHitTesting(!player.settings.isBarLocked)
                 .simultaneousGesture(DragGesture(minimumDistance: 0).updating($isHeld) { _, held, _ in held = true })
                 .task(id: Movement(report: scrub?.report, isHeld: isHeld)) {
@@ -467,7 +502,7 @@ struct PlayerControls: View {
             .accessibilityAdjustableAction { direction in
                 if direction == .increment { player.skipForward() } else { player.skipBack() }
             }
-            times(from: DurationText.clock(here - span.lowerBound), to: "-" + DurationText.clock(player.timeLeft(from: here, to: span.upperBound)),
+            times(from: DurationText.clock(here - span.lowerBound), to: "-" + DurationText.clock(timeLeft(from: here, to: span.upperBound)),
                   chapter: compact ? chapter : nil, hasBook: compact || chapter == nil)
         }
     }
@@ -529,13 +564,28 @@ struct PlayerControls: View {
         .foregroundStyle(.secondary)
     }
 
-    private var bookDone: String { "\(Int((scrub?.place ?? player.elapsed) / max(player.duration, 1) * 100))%" }
-    private var bookLeft: String { DurationText.length(player.timeLeft(from: scrub?.place ?? player.elapsed, to: player.duration)) + " left" }
+    private var bookDone: String { "\(Int((scrub?.place ?? elapsed) / max(duration, 1) * 100))%" }
+    private var bookLeft: String { DurationText.length(timeLeft(from: scrub?.place ?? elapsed, to: duration)) + " left" }
+
+    private var elapsed: Double { waiting?.place ?? player.elapsed }
+    private var duration: Double { waiting?.duration ?? player.duration }
+    private func timeLeft(from place: Double, to end: Double) -> Double {
+        waiting.map { max(0, end - place) / $0.speed } ?? player.timeLeft(from: place, to: end)
+    }
 
     private func letGo() {
         guard let scrub else { return }
         self.scrub = nil
         player.slide(to: scrub.place, in: scrub.isChapter ? scrub.span : nil)
+    }
+
+    private func playOrPause() {
+        guard let waiting else { return _ = Task { await player.toggle() } }
+        isOpening = true
+        Task {
+            await player.play(waiting.id)
+            isOpening = false
+        }
     }
 
     private var transport: some View {
@@ -546,15 +596,18 @@ struct PlayerControls: View {
             Spacer()
             SkipButton(player: player, isForward: false)
                 .font(.title)
+                .disabled(waiting != nil)
             Spacer()
             Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.circle.fill" : "play.circle.fill") {
-                Task { await player.toggle() }
+                playOrPause()
             }
+            .disabled(isOpening)
             .font(.system(size: min(playSize, 84) * (compact ? 0.8 : 1)))
             .sensoryFeedback(.impact(weight: .medium), trigger: player.isPlaying)
             Spacer()
             SkipButton(player: player, isForward: true)
                 .font(.title)
+                .disabled(waiting != nil)
             Spacer()
             Button("Next Chapter", systemImage: "forward.end.fill") { player.nextChapter() }
                 .disabled(player.chapters.isEmpty)

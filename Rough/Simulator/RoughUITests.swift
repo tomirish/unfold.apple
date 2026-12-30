@@ -77,7 +77,7 @@ final class RoughUITests: XCTestCase {
         for _ in 0..<7 { list.swipeDown(velocity: .fast) }
     }
 
-    /// The lists beside a page, put away and brought back while the phone folds and turns. Open and upright
+    /// The list beside the player and the rows of Settings, put away and brought back while the phone folds and turns. Open and upright
     /// again, the button has to be there and do both.
     private func menus() {
         mark("menus")
@@ -193,7 +193,7 @@ final class RoughUITests: XCTestCase {
             press("More")
             guard choice.waitForExistence(timeout: 5) else { _ = miss("menu"); continue }
             sleep(1)
-            // Beside the player the same choice closes the details again.
+            // With the details beside it the same choice closes the details again.
             let wereOpen = details.exists
             choice.press(forDuration: 1.3)
             sleep(1)
@@ -307,7 +307,7 @@ final class RoughUITests: XCTestCase {
         field.typeText(title + "\n")
         let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", title + ",")).firstMatch
         guard row.waitForExistence(timeout: 10), tap({ row.exists ? row : nil }) else { return miss("book") }
-        // On an open Duo the book takes the place of the card of another one, with its own wide button.
+        // On an open Duo the book takes the place of the player beside the list.
         sleep(1)
         let start = app.buttons.matching(NSPredicate(format: "label IN {'Resume', 'Play', 'Listen Again', 'Now Playing'}"))
         guard start.firstMatch.waitForExistence(timeout: 20) else { return miss("book-page") }
