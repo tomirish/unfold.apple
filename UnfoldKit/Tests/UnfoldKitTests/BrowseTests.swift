@@ -390,6 +390,23 @@ struct BrowseModelTests {
         #expect(browse.lists == nil)
     }
 
+    /// By the rule of Up Next, and of two series the one heard most.
+    @Test func theNextBookOfASeriesComesAfterThisOne() async {
+        let (library, browse) = models()
+        await fail(library)
+        browse.downloaded = [book("1", "One", in: "Lanterns #1"), book("2", "Two", in: "Lanterns #2"), book("3", "Three", in: "Lanterns #3, Harbor #1"),
+                             book("4", "Four", in: "Lanterns #4"), book("5", "Five", in: "Harbor #2"), book("6", "Six", in: "Loose"), book("7", "Seven")]
+        await browse.settled()
+        #expect(browse.next(after: "1")?.id == "2")
+        func finish(_ id: String) { library.note(MediaProgress(libraryItemId: id, currentTime: 0, duration: 10, isFinished: true, lastUpdate: 1)) }
+        finish("2")
+        #expect(browse.next(after: "1")?.id == "3")
+        #expect(browse.next(after: "1", isAgain: true)?.id == "2")
+        #expect(browse.next(after: "3")?.id == "4")
+        // The last of its series, one with no number, one in no series, and one that isn't there.
+        for id in ["4", "6", "7", "gone"] { #expect(browse.next(after: id) == nil) }
+    }
+
     @Test func theListsAreTheirBooksInOrderWithoutUpNext() async {
         let (library, browse) = models()
         await library.load()

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UnfoldKit
 
-/// The sign on Home that says whether the server has everything, and the retry behind it. What the server
+/// The sign on the Library that says whether the server has everything, and the retry behind it. What the server
 /// counted (`listened`) must always come out as what was heard: nothing lost, nothing twice.
 @MainActor
 struct SyncTests {

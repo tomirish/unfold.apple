@@ -117,6 +117,9 @@ public final class UpNextModel {
         return shelf.bookID
     }
 
+    /// Whether a book had been finished when it was opened, and its series is heard again.
+    public func isHeardAgain(_ bookID: String) -> Bool { saved.again == bookID }
+
     /// The player loaded a book, whoever chose it.
     public func opened(_ bookID: String) {
         if places()(bookID)?.isFinished == true { saved.again = bookID }

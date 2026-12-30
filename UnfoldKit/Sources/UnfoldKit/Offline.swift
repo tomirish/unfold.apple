@@ -775,7 +775,7 @@ public actor OfflinePlayback {
     // MARK: What the server is missing, told
 
     /// What is not on the server yet, and whether it is being sent. The book playing goes out every 15
-    /// seconds and is left out until that fails, or the sign on Home would come and go.
+    /// seconds and is left out until that fails, or the sign on the Library would come and go.
     func report() -> SyncReport {
         let records = listening.records()
         let refused = Set(records.filter(\.isRefused).map(\.bookID))

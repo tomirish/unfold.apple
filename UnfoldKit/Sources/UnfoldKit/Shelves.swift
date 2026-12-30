@@ -192,6 +192,13 @@ extension Shelf {
         entries.count { places[$0.id]?.isFinished == true }
     }
 
+    /// The one that follows a book by the rule of Up Next.
+    func book(after id: String, isAgain: Bool = false, in places: [String: MediaProgress]) -> BookSummary? {
+        let books = entries.map { SeriesBook(book: UpNextBook($0.book), number: $0.place) }
+        let after = SeriesOrder.following(id, in: books, isAgain: isAgain, place: { places[$0] }).first
+        return after.flatMap { after in entries.first { $0.id == after.id }?.book }
+    }
+
     /// The book heard last, or the one after it when that is finished, by the rule of Up Next. With
     /// nothing after it, the first one not heard. Nil when none of the books can play.
     public func next(in places: [String: MediaProgress]) -> Next? {
@@ -205,9 +212,7 @@ extension Shelf {
         }) else { return .start(first) }
 
         if places[last.id]?.isFinished != true, last.book.isPlayable { return .carryOn(last.book) }
-        let books = entries.map { SeriesBook(book: UpNextBook($0.book), number: $0.place) }
-        if let after = SeriesOrder.following(last.id, in: books, place: { places[$0] }).first,
-           let book = playable.first(where: { $0.id == after.id })?.book { return .carryOn(book) }
+        if let after = book(after: last.id, in: places) { return .carryOn(after) }
 
         // A second edition of a book that was heard is not one still to hear.
         let done = entries.filter { places[$0.id]?.isFinished == true }.compactMap(\.place)

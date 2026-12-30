@@ -1,0 +1,56 @@
+import Foundation
+
+/// The lists of the Library in the listener's order, and which of them are on: one choice for the boxes on
+/// the page and for the line they become. The books are always there and not among them.
+public struct ListLayout: Equatable, Sendable {
+    public typealias List = BookLayouts.Screen
+
+    /// Every list there is, in the order the page has them at first.
+    static let all: [List] = [.series, .authors, .narrators, .lists, .upNext, .downloads]
+    /// All of them, those that are off too.
+    public private(set) var rows = Self.all
+    private var off: Set<List> = []
+    /// Those that are on, in their order.
+    public var shown: [List] { rows.filter { self[$0] } }
+
+    public init() {}
+
+    /// From what was kept: a list's name, with a minus before it when it is off. A list this Unfold doesn't know
+    /// is passed over, and one that is new to the listener comes last.
+    init(kept: [String]) {
+        rows = []
+        for text in kept {
+            let isOff = text.hasPrefix("-")
+            guard let list = List(rawValue: isOff ? String(text.dropFirst()) : text), Self.all.contains(list), !rows.contains(list) else { continue }
+            rows.append(list)
+            self[list] = !isOff
+        }
+        rows += Self.all.filter { !rows.contains($0) }
+    }
+
+    var kept: [String] { rows.map { self[$0] ? $0.rawValue : "-" + $0.rawValue } }
+
+    public subscript(list: List) -> Bool {
+        get { !off.contains(list) }
+        set { if newValue { off.remove(list) } else { off.insert(list) } }
+    }
+
+    /// Moves lists as a list's drag to reorder gives them.
+    public mutating func move(from offsets: IndexSet, to offset: Int) {
+        let moving = offsets.map { rows[$0] }
+        let place = offset - offsets.count { $0 < offset }
+        rows.removeAll(where: moving.contains)
+        rows.insert(contentsOf: moving, at: place)
+    }
+}
+
+extension ListLayout {
+    private static let key = "libraryLists"
+
+    /// As it was kept on this device.
+    public init(from defaults: UserDefaults) {
+        self = defaults.stringArray(forKey: Self.key).map(Self.init(kept:)) ?? Self()
+    }
+
+    public func keep(in defaults: UserDefaults) { defaults.set(kept, forKey: Self.key) }
+}
