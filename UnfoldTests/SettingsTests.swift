@@ -121,17 +121,27 @@ struct SettingsTests {
         return try #require(card.first)...(try #require(card.last))
     }
 
+    /// A page may still slide in when its words can be read.
+    private func settledCard(with words: String, in window: UIWindow) async throws -> ClosedRange<Int> {
+        var last: ClosedRange<Int>?, now = try card(with: words, in: window)
+        for _ in 0..<20 where now != last {
+            try await Task.sleep(for: .milliseconds(500))
+            (last, now) = (now, try card(with: words, in: window))
+        }
+        return now
+    }
+
     /// The same column on every page, also where a Duo keeps its side free.
     @Test func theCardsOfSettingsStandWhereThoseOfProfileDo() async throws {
         let app = await start(), settings = try await show(app)
         try await expect(settings.window, says: ["Playback", "Sleep Timer"])
-        let card = try card(with: "Playback", in: settings.window)
+        let card = try await settledCard(with: "Playback", in: settings.window)
         settings.window.isHidden = true
         let profile = try await show(app)
         defer { profile.window.isHidden = true }
         profile.navigation.profilePath = []
         try await expect(profile.window, says: ["Listening Stats"], not: ["Playback"])
-        let other = try self.card(with: "Listening Stats", in: profile.window)
+        let other = try await settledCard(with: "Listening Stats", in: profile.window)
         #expect(abs(card.lowerBound - other.lowerBound) <= 1 && abs(card.upperBound - other.upperBound) <= 1, "\(card) \(other)")
     }
 

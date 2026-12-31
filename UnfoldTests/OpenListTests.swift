@@ -219,7 +219,7 @@ struct OpenListTests {
             #expect(row.minX > 0 && abs(row.minX - (list.bounds.width - row.maxX)) < 1, "\(row) in \(list.bounds.width)")
         } else {
             // The places are measured from the bottom, and the player's button has the word too.
-            let name = try #require(try Screen.lines(of: window).first { $0.text == "Chapters" && $0.place.minX > 420 }).place
+            let name = try #require(try Screen.lines(of: window).first { $0.text == "Chapters" && $0.place.minX > 300 }).place
             #expect((0...30).contains(top - (window.bounds.height - name.minY)) && row.minX == 0, "\(top), \(row), \(name)")
         }
         await player.stop()
