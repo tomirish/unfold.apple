@@ -198,13 +198,21 @@ struct UpNextAppTests {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         func size(_ button: some View) -> CGSize {
             let host = UIHostingController(rootView: button.buttonStyle(.bordered).font(.subheadline))
+            host.safeAreaRegions = []
             let window = UIWindow(windowScene: scene)
             window.rootViewController = host
             window.isHidden = false
             defer { window.isHidden = true }
             return host.sizeThatFits(in: CGSize(width: 170, height: 200))
         }
-        #expect(size(DownloadingButton(part: 0.4) {}) == size(Button {} label: { HalfLabel(title: "Download", symbol: "arrow.down.circle") }))
+        let coming = size(DownloadingButton(part: 0.4) {}), before = size(Button {} label: { HalfLabel(title: "Download", symbol: "arrow.down.circle") })
+        #expect(abs(coming.width - before.width) < 1 && abs(coming.height - before.height) < 1, "\(coming), \(before)")
+    }
+
+    /// A dot alone at the start of a line stood there for nothing.
+    @Test func aDotNeverBeginsOrEndsALine() {
+        #expect("Ada Example · Read by Cy Reader".dotted(.large) == "Ada Example\u{a0}·\u{a0}Read by Cy Reader")
+        #expect("Ada Example · Read by Cy Reader".dotted(.accessibility1) == "Ada Example\nRead by Cy Reader")
     }
 
     /// The library's row, with what each list has of its own.

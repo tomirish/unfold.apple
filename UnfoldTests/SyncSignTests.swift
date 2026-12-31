@@ -140,7 +140,7 @@ struct SyncSignTests {
         #expect(try await becomes { sync.lastSynced != nil })
         let shown = try show(app) { SyncSheet(sync: sync, library: $0, client: $2) }
         defer { shown.window.isHidden = true }
-        try await expect(shown.window, says: ["All on your server", "Last synced", "Today"], not: ["Try Again"])
+        try await expect(shown.window, says: ["All on your server", "Last Synced", "Today"], not: ["Try Again"])
     }
 
     /// With no other notice in the Library, this is where it says why, and where to try again.

@@ -151,7 +151,7 @@ public final class LibraryModel {
 
     /// What is left of a book, or why there is nothing to hear of it.
     public func leftText(for book: BookSummary) -> String {
-        guard book.isPlayable else { return book.isPDF ? "PDF" : BookSummary.noAudio }
+        guard book.isPlayable else { return !book.isPDF ? BookSummary.noAudio : progress[book.id]?.isFinished == true ? "Finished" : "PDF" }
         return DurationText.left(duration: book.duration, progress: progress[book.id], speed: speed(of: book.id))
     }
 

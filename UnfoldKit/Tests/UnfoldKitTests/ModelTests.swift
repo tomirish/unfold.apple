@@ -167,7 +167,10 @@ struct LibraryModelTests {
         #expect(model.leftText(for: model.books[1]) == hard("10 min left"))
         #expect(model.leftText(for: model.books[0]) == hard("6 h 57 min"))
         // What has no audio has no time, not "0 min".
-        #expect(model.leftText(for: BookSummary(id: "p", title: "Paper", author: "", duration: 0, isPlayable: false, isPDF: true)) == "PDF")
+        let paper = BookSummary(id: "p", title: "Paper", author: "", duration: 0, isPlayable: false, isPDF: true)
+        #expect(model.leftText(for: paper) == "PDF")
+        model.note(MediaProgress(libraryItemId: "p", currentTime: 0, duration: 0, isFinished: true))
+        #expect(model.leftText(for: paper) == "Finished")
         #expect(model.leftText(for: BookSummary(id: "e", title: "Empty", author: "", duration: 0, isPlayable: false)) == "No audio on your server")
     }
 

@@ -128,13 +128,14 @@ struct UpNextRow: View {
 /// Who wrote it and what is left of it, or that it can't play now. A view of its own: the places move while a book plays.
 private struct UpNextLine: View {
     let book: UpNextBook
+    @Environment(\.dynamicTypeSize) private var type
     @Environment(AppModel.self) private var app
 
     var body: some View {
         if let library = app.library {
             let isAway = library.isOffline && !library.downloadedIDs.contains(book.id)
             let left = DurationText.left(duration: book.duration, progress: library.progress[book.id], speed: library.speed(of: book.id))
-            Text(isAway ? UpNextBook.needsConnection : book.line(left: left)).font(.subheadline).foregroundStyle(.secondary)
+            Text(isAway ? UpNextBook.needsConnection : book.line(left: left).dotted(type)).font(.subheadline).foregroundStyle(.secondary)
         }
     }
 }
@@ -171,6 +172,10 @@ struct UpNextSettingsRows: View {
             Text("Continue the Series")
             Text("After your own picks. At the end of a book the next one starts by itself, unless the sleep timer is set to the end of a chapter.")
         }
+        #if os(iOS)
+        // Green as every switch, in the player's own color too.
+        .tint(.green)
+        #endif
     }
 }
 
@@ -233,7 +238,6 @@ struct UpNextButton: View {
             HalfLabel(title: isPicked ? "Take Off Up Next" : "Add to Up Next", symbol: isPicked ? "minus.circle" : "text.badge.plus")
         }
         .buttonStyle(.bordered)
-        .font(.subheadline)
         .disabled(isWorking || (!isPicked && !upNext.canAdd(bookID)))
         .sensoryFeedback(.success, trigger: isPicked) { _, now in now }
     }

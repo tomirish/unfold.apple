@@ -240,7 +240,7 @@ struct SyncSheet: View {
                     }
                 }
                 if let last = sync.lastSynced {
-                    Section { LabeledContent("Last synced") { Text(Self.time(last)) } }
+                    Section { LabeledContent("Last Synced") { Text(Self.time(last)) } }
                 }
                 if canTry {
                     Section { again.disabled(isTrying || status.state == .sending).listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }

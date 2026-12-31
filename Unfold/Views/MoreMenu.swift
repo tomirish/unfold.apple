@@ -43,6 +43,8 @@ struct MoreMenu: View {
                 Button("Remove from Continue Listening", systemImage: "minus.circle") { Task { await remove(id) } }
             }
         }
+        // White in a bar, and the same outside of one.
+        .tint(.primary)
         .finishQuestion(isPresented: $asksToFinish) {
             await app.finish?.markFinished()
             closePlayer()

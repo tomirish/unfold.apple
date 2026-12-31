@@ -136,11 +136,15 @@ private struct LibraryHead: View {
 
     private var menu: some View {
         Menu {
-            Picker("Show", selection: Bindable(library).filter) {
-                ForEach(ProgressFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+            Section("Show") {
+                Picker("Show", selection: Bindable(library).filter) {
+                    ForEach(ProgressFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
             }
-            Picker("Sort By", selection: Bindable(library).sort) {
-                ForEach(BookSort.allCases, id: \.self) { Text($0.title).tag($0) }
+            Section("Sort By") {
+                Picker("Sort By", selection: Bindable(library).sort) {
+                    ForEach(BookSort.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
             }
             Divider()
             Button("Customize Lists", systemImage: "slider.horizontal.3") { isCustomizing = true }

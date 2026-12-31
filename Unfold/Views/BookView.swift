@@ -39,6 +39,7 @@ struct BookView: View {
     let openPlayer: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.openPDF) private var openPDF
+    @Environment(\.dynamicTypeSize) private var type
     @State private var page = BookPage()
     @State private var asksToFinish = false
 
@@ -89,13 +90,13 @@ struct BookView: View {
                 .padding(.bottom, 8)
             Text(title).font(.title2.bold()).multilineTextAlignment(.center)
             SeriesLine(bookID: bookID).multilineTextAlignment(.center)
-            Text(byline).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(byline.dotted(type)).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             if let pdf {
-                Text(progress?.isFinished == true ? "\(pdf.detail) · Finished" : pdf.detail).font(.subheadline).foregroundStyle(.secondary)
+                Text((progress?.isFinished == true ? "\(pdf.detail) · Finished" : pdf.detail).dotted(type)).font(.subheadline).foregroundStyle(.secondary)
                 mainButton("Read") { openPDF(OpenedPDF(bookID: bookID, title: title, file: pdf, among: extras)) }
             } else {
-                Text(kind == .other ? BookSummary.noAudio
-                     : DurationText.lengthAndLeft(duration: length, progress: progress, speed: app.library?.speed(of: bookID) ?? 1)).font(.subheadline).foregroundStyle(.secondary)
+                Text((kind == .other ? BookSummary.noAudio
+                      : DurationText.lengthAndLeft(duration: length, progress: progress, speed: app.library?.speed(of: bookID) ?? 1)).dotted(type)).font(.subheadline).foregroundStyle(.secondary)
                 // It plays, as on the main page, or shows the book that does.
                 mainButton(isPlaying ? "Now Playing" : progress.playWord, symbol: isPlaying ? nil : "play.fill") {
                     Task {
@@ -154,12 +155,13 @@ struct SeriesLine: View {
     let bookID: String
     @Environment(AppModel.self) private var app
     @Environment(\.openSeries) private var openSeries
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         if let openSeries, let place = app.browse?.series(of: bookID).first, let name = place.series {
             Button { openSeries(Shelf.id(.series, name)) } label: {
                 // The arrow is part of the line, and never stands alone on the next.
-                Text("\(name)\(place.number.map { " · Book\u{a0}\($0)" } ?? "")\u{a0}\(Image(systemName: "chevron.forward"))")
+                Text("\(name)\(place.number.map { " · Book\u{a0}\($0)".dotted(type) } ?? "")\u{a0}\(Image(systemName: "chevron.forward"))")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     // A finger gets more than the line, and the line no more room for it.
@@ -174,17 +176,32 @@ struct SeriesLine: View {
     }
 }
 
-/// The two buttons of a book's page: side by side, and one under the other when the text is large.
+extension String {
+    /// The dots between its parts never begin or end a line. With large text a part may need all of one: then each
+    /// has its own.
+    func dotted(_ type: DynamicTypeSize) -> String { replacing(" · ", with: type.isAccessibilitySize ? "\n" : "\u{a0}·\u{a0}") }
+}
+
+/// The two buttons of a book's page: side by side, both a little smaller where that is all it takes, else one under the
+/// other.
 private struct BookButtons<Content: View>: View {
     @ViewBuilder let content: Content
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        let layout = type.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 10))
-        layout { content }
-            // Both as high as the one with more lines.
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.top, 4)
+        Group {
+            if type.isAccessibilitySize {
+                VStack(spacing: 10) { content }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 10) { content }
+                    HStack(spacing: 10) { content }.font(.footnote)
+                    VStack(spacing: 10) { content }
+                }
+            }
+        }
+        .font(.subheadline)
+        .padding(.top, 4)
     }
 }
 
@@ -203,19 +220,13 @@ private struct BookButtonsNote: View {
     }
 }
 
-/// A button's words over all of its half, 44 points high with the border: on one line, a little smaller
-/// where that is all it takes, else on two. Beside a list the half is narrow.
+/// A button's words over all of its half, 44 points high with the border.
 struct HalfLabel: View {
     let title: String
     let symbol: String
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            Label(title, systemImage: symbol).lineLimit(1)
-            Label(title, systemImage: symbol).lineLimit(1).font(.footnote)
-            Label(title, systemImage: symbol)
-        }
-        .frame(maxWidth: .infinity, minHeight: 30, maxHeight: .infinity)
+        Label(title, systemImage: symbol).frame(maxWidth: .infinity, minHeight: 30)
     }
 }
 
@@ -284,7 +295,6 @@ struct DownloadControl: View {
             }
         }
         .buttonStyle(.bordered)
-        .font(.subheadline)
         .frame(maxWidth: .infinity, minHeight: 44)
         .sensoryFeedback(trigger: downloads.state(of: book.id)) { _, now in
             switch now {
@@ -314,7 +324,7 @@ struct DownloadingButton: View {
                 ProgressView(value: part)
                 Image(systemName: "stop.circle")
             }
-            .frame(maxWidth: .infinity, minHeight: 30, maxHeight: .infinity)
+            .frame(maxWidth: .infinity, minHeight: 30)
         }
         .accessibilityLabel("Cancel Download")
         .accessibilityValue("\(part.formatted(.percent.precision(.fractionLength(0)))) downloaded")

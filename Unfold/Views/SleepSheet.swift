@@ -48,8 +48,10 @@ struct SleepPanel: View {
                 .frame(maxWidth: .infinity)
                 .accessibilityLabel("Time left")
                 .accessibilityValue(DurationText.clock(left))
+                // The line under it goes all the way.
+                .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             Button("Add 5 Minutes", systemImage: "plus") { player.addSleepTime() }
-            Button("Turn Off", systemImage: "moon.zzz", role: .destructive) { player.setSleep(.off) }
+            Button("Turn Off", systemImage: "moon.zzz", role: .destructive) { player.setSleep(.off) }.tint(.red)
         }
     }
 
