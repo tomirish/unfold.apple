@@ -91,7 +91,7 @@ final class WidgetBridge {
                                     isPlaying: player.isPlaying, written: now(), failure: reason(for: session.libraryItemId, player.failure(of: session.libraryItemId)),
                                     next: next(after: session.libraryItemId)))
         }
-        if let book = library.continueListening.first {
+        if !library.couldNotLoad, let book = library.continueListening.first {
             return .book(WidgetBook(id: book.id, title: book.title, author: book.author,
                                     place: library.progress[book.id]?.currentTime ?? 0, duration: book.duration,
                                     speed: BookSpeeds().speed(for: book.id), isPlaying: false, written: now(), failure: reason(for: book.id),

@@ -559,12 +559,37 @@ struct BooksPageTests {
         let server = FakeLibraryAPI()
         server.fail("libraries", with: ABSError.offline)
         let model = LibraryModel(api: server, defaults: MemoryDefaults())
-        model.downloadedIDs = ["1", "2"]
+        model.downloaded = [book("1", "A"), book("2", "B")]
         model.placeHere = { $0 == "1" ? place(600) : nil }
         await model.load()
         #expect(model.leftText(for: book("1", "A")) == hard("50 min left") && model.progress["2"] == nil)
         model.filter = .inProgress
         #expect(model.arranged([book("1", "A"), book("2", "B")]).map(\.id) == ["1"])
+    }
+
+    /// Opened with no connection there was no book to go on with, though it was on the device.
+    @Test func offlineTheDownloadedBooksThatWereBegunCanBeGoneOnWith() async {
+        let server = FakeLibraryAPI()
+        server.fail("libraries", with: ABSError.offline)
+        let model = LibraryModel(api: server, defaults: MemoryDefaults())
+        func heard(_ id: String, at time: Double, isFinished: Bool = false, isHidden: Bool = false, to seconds: Double = 600) -> MediaProgress {
+            MediaProgress(libraryItemId: id, currentTime: seconds, duration: 3600, isFinished: isFinished, lastUpdate: time, isHidden: isHidden)
+        }
+        let places = [heard("old", at: 1), heard("new", at: 3), heard("done", at: 4, isFinished: true), heard("away", at: 5, isHidden: true, to: 30)]
+        model.placeHere = { id in places.first { $0.libraryItemId == id } }
+        model.downloaded = ["old", "new", "done", "away", "fresh"].map { book($0, $0) }
+        #expect(model.continueListening.isEmpty)
+        await model.load()
+        #expect(model.continueListening.map(\.id) == ["new", "old"])
+        // One heard now comes first, and one whose download goes is no longer there to be heard.
+        model.note(heard("fresh", at: 6))
+        #expect(model.continueListening.map(\.id) == ["fresh", "new", "old"])
+        model.downloaded.removeAll { $0.id == "new" }
+        #expect(model.continueListening.map(\.id) == ["fresh", "old"])
+        // Back in reach, what the server says counts.
+        server.fail("libraries", with: nil)
+        await model.load()
+        #expect(!model.couldNotLoad && !model.continueListening.contains { $0.id == "fresh" })
     }
 
     /// The downloads that stand in for a library that can't load are filtered and sorted like it.

@@ -61,8 +61,16 @@ public final class LibraryModel {
     public var onProgress: (([String: MediaProgress]) -> Void)?
     /// Told after each load that got the books.
     @ObservationIgnored public var onLoad: (() -> Void)?
-    /// The books on the phone, which the Downloaded filter shows (set by the app from its downloads).
-    public var downloadedIDs: Set<String> = []
+    /// The books on this device (set by the app from its downloads). While the library can't load they stand in for it.
+    public var downloaded: [BookSummary] = [] {
+        didSet {
+            guard downloaded != oldValue else { return }
+            downloadedIDs = Set(downloaded.map(\.id))
+            standIn()
+        }
+    }
+    /// The same, which the Downloaded filter shows.
+    public private(set) var downloadedIDs: Set<String> = []
     /// The newest place this device knows for a book, heard here or told by the server (set by the
     /// app). It decides between the two: the clocks of the devices may differ.
     public var placeHere: ((String) -> MediaProgress?)?
@@ -185,9 +193,24 @@ public final class LibraryModel {
     private func show(_ failure: any Error) {
         if failure is CancellationError { return }
         error = failure as? ABSError ?? .server(0)
-        // The books on the device stand in then, with the places known here.
-        if books.isEmpty { for id in downloadedIDs where progress[id] == nil { recall(id) } }
+        standIn()
     }
+
+    /// The server's own Continue Listening is never kept, so a start with no signal had no book to go on with, not even
+    /// one that is on the device. The downloaded books have the places known here, and those begun are in the list, the
+    /// one heard last first.
+    private func standIn() {
+        guard couldNotLoad else { return }
+        for id in downloadedIDs where progress[id] == nil { recall(id) }
+        func heardAt(_ book: BookSummary) -> Double { progress[book.id]?.lastUpdate ?? 0 }
+        continueListening = downloaded.filter { book in
+            guard let place = progress[book.id] else { return false }
+            return place.isBegun && !place.isFinished && !place.isPutAway && !hidden.contains(book.id)
+        }.sorted { heardAt($0) > heardAt($1) }
+    }
+
+    /// A book of this library, or one on the device that stands in for it.
+    private func known(_ id: String) -> BookSummary? { (couldNotLoad ? downloaded : books).first { $0.id == id } }
 
     /// False only for a book that is known to be gone: its library is the one loaded, and it is not in it.
     public func mayHave(_ book: DayBook) -> Bool {
@@ -251,7 +274,7 @@ public final class LibraryModel {
 
     /// The server would not have it: the book is back where it was.
     func unhide(_ id: String, at index: Int) {
-        guard hidden.remove(id) != nil, let book = books.first(where: { $0.id == id }) else { return }
+        guard hidden.remove(id) != nil, let book = known(id) else { return }
         continueListening.insert(book, at: min(index, continueListening.count))
     }
 
@@ -296,7 +319,7 @@ public final class LibraryModel {
     private func show(_ place: MediaProgress, of id: String) {
         put(place, of: id)
         guard place.isFinished || continueListening.first?.id != id,
-              let book = books.first(where: { $0.id == id }) else { return }
+              let book = known(id) else { return }
         let wasThere = continueListening.contains { $0.id == id }
         continueListening.removeAll { $0.id == id }
         // A book that is at its beginning and was not in the list is one never begun.

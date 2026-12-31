@@ -63,11 +63,11 @@ struct OnePageTests {
         let window: UIWindow
     }
 
-    static func show(_ server: PageServer, type: UIContentSizeCategory? = nil) async throws -> Shown {
+    static func show(_ server: PageServer, type: UIContentSizeCategory? = nil, store: DownloadStore? = nil) async throws -> Shown {
         final class Made { var engine: SilentEngine? }
         let made = Made()
         let folder = FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)")
-        let app = AppModel(store: InMemorySecretStore(person()), transport: server, downloadStore: DownloadStore(root: folder)) {
+        let app = AppModel(store: InMemorySecretStore(person()), transport: server, downloadStore: store ?? DownloadStore(root: folder)) {
             let engine = SilentEngine()
             made.engine = engine
             return engine
@@ -77,7 +77,8 @@ struct OnePageTests {
         library.filter = .all
         library.sort = .title
         await library.load()
-        await app.discover?.settled()
+        // With no library there is nothing to work it out from.
+        if !library.couldNotLoad { await app.discover?.settled() }
         let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-page-\(UUID().uuidString)")!)
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
@@ -281,6 +282,24 @@ struct OnePageTests {
         server.loseSignal(false)
         await shown.library.load()
         try await expect(shown.window, says: ["Three Parts", "Resume"], not: ["Check your connection"])
+    }
+
+    /// Opened with no signal: the book in progress was nowhere, though it was on the device with its place.
+    @Test func withNoServerTheDownloadedBookIsThereToGoOnWith() async throws {
+        let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)"))
+        let server = PageServer(begun: ["n1", "b1"])
+        try await Self.show(server, store: store).window.isHidden = true
+        let file = DownloadedBook.File(track: AudioTrack(index: 1, duration: 36_000), name: "track-1.mp3")
+        try store.save(DownloadedBook(id: "b1", title: "Three Parts", author: "Ada Example", duration: 36_000, chapters: [], files: [file], downloadedAt: Date()))
+        try Data([0]).write(to: store.fileURL(for: "b1", name: file.name))
+        server.loseSignal()
+        let shown = try await Self.show(server, store: store)
+        defer { shown.window.isHidden = true }
+        #expect(shown.library.books.isEmpty && shown.library.continueListening.map(\.id) == ["b1"])
+        try await expect(shown.window, says: ["Three Parts", "8 h 37 min left", "Resume"], not: ["Northern Line 1"])
+        // On another tab the small player has it.
+        shown.navigation.tab = .settings
+        try await expect(shown.window, says: ["Three Parts", "13% · 8 h 37 min left"])
     }
 
     /// The player's own controls on the screen: one set of them, or none.
