@@ -265,17 +265,25 @@ public final class LibraryModel {
         takeIn(started: try? await started, places: try? await places)
     }
 
+    /// Told when a book was taken off Continue Listening here, or is back because the server would not have it.
+    @ObservationIgnored var onTakenOff: (() -> Void)?
+
     /// Taken off Continue Listening here, whatever the server says until it knows.
     func hide(_ id: String) {
         hidden.insert(id)
         heard.removeAll { $0 == id }
         continueListening.removeAll { $0.id == id }
+        onTakenOff?()
     }
+
+    /// Whether the listener took a book off Continue Listening, here or on another device.
+    func isTakenOff(_ id: String) -> Bool { hidden.contains(id) || progress[id]?.hideFromContinueListening == true }
 
     /// The server would not have it: the book is back where it was.
     func unhide(_ id: String, at index: Int) {
         guard hidden.remove(id) != nil, let book = known(id) else { return }
         continueListening.insert(book, at: min(index, continueListening.count))
+        onTakenOff?()
     }
 
     private func takeIn(started: [BookSummary]?, places: [String: MediaProgress]?) {

@@ -130,7 +130,12 @@ public final class UpNextModel {
     }
 
     /// A book was begun, finished or no longer is, which changes what is left of its series.
-    func placesTurned() { settle() }
+    func placesTurned() {
+        let before = saved.current
+        settle()
+        // The series of another book.
+        if saved.current != before { Task { await refresh() } }
+    }
 
     // MARK: The listener's changes
 
@@ -358,8 +363,11 @@ public final class UpNextModel {
 
     // MARK: The series
 
-    /// The book the list follows on: the one loaded, else the one heard last.
-    var current: String? { playing ?? heardLast { _ in true }?.id ?? saved.current }
+    /// The book the list follows on: the one loaded, else the one heard last. One taken off Continue Listening is over.
+    public var current: String? {
+        if let playing, playing == loaded || !library.isTakenOff(playing) { return playing }
+        return heardLast { !library.isTakenOff($0.id) }?.id ?? saved.current
+    }
 
     /// The same with what is known of it.
     public var currentBook: UpNextBook? {

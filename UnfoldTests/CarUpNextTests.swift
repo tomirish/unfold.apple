@@ -137,11 +137,44 @@ struct CarUpNextTests {
         #expect(items.map(\.detailText) == ["Needs a connection", hard("Ben Example · 10 h"), "Needs a connection"])
         // The book heard before the tunnel, with its place. New and Library have what is on the phone.
         #expect(rows(car.continueTab).first?.text == "Book n1")
-        #expect(rows(car.newTab).map(\.text) == ["Book n3"] && rows(car.libraryTab).map(\.text) == ["Book n3"])
+        #expect(await wait { rows(car.newTab).map(\.text) == ["Book n3"] && rows(car.libraryTab).map(\.text) == ["Book n3"] }, "\(rows(car.newTab).map(\.text)) \(rows(car.libraryTab).map(\.text))")
         #expect(car.libraryTab.sections.map(\.header) == ["Downloads"])
         await tap(items[1])
         #expect(app.player?.session?.libraryItemId == "n3" && app.player?.isPlaying == true)
         await app.player?.stop()
+    }
+
+    /// Opened by the car with no signal and no window on the phone: a downloaded book outside any series that was begun.
+    @Test func withNoConnectionABegunDownloadIsThereToGoOnWith() async throws {
+        let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)"))
+        await seriesApp(server, store).start()
+        let owner = try #require(store.owner)
+        let file = DownloadedBook.File(track: AudioTrack(index: 1, duration: 36_000), name: "track-1.mp3")
+        try store.save(DownloadedBook(id: "alone", title: "Book alone", author: "Ben Example", duration: 36_000, chapters: [], files: [file], downloadedAt: Date()))
+        try Data([0]).write(to: store.fileURL(for: "alone", name: file.name))
+        store.noteServerPlaces(["alone": MediaProgress(libraryItemId: "alone", currentTime: 5000, duration: 36_000, isFinished: false, lastUpdate: 1)], for: owner)
+        server.loseSignal()
+        let app = seriesApp(server, store), car = await car(app)
+        #expect(await wait { rows(car.continueTab).map(\.text) == ["Book alone"] }, "\(rows(car.continueTab).map(\.text))")
+        #expect(rows(car.continueTab).first?.detailText == hard("8 h 37 min left"))
+    }
+
+    /// Two books in progress. The one taken off Continue Listening leaves the car, and what is up next follows the other.
+    @Test func theBookAndWhatIsUpNextBelongTogether() async throws {
+        let app = seriesApp(server), car = await car(app)
+        let library = try #require(app.library), player = try #require(app.player), client = try #require(app.client)
+        library.note(MediaProgress(libraryItemId: "n1", currentTime: 5000, duration: 36_000, isFinished: false, lastUpdate: 1))
+        library.note(MediaProgress(libraryItemId: "alone", currentTime: 5000, duration: 36_000, isFinished: false, lastUpdate: 2))
+        await app.upNext?.refresh()
+        #expect(await wait { rows(car.continueTab).first?.text == "Book alone" })
+        _ = await library.removeFromContinueListening("alone", player: player, client: client)
+        #expect(await wait { rows(car.continueTab).map(\.text) == ["Book n1", "Book n2", "Book n3", "Book n4"] }, "\(rows(car.continueTab).map(\.text))")
+        // The last one heard was finished: its series goes on, and not under another book.
+        library.note(MediaProgress(libraryItemId: "alone", currentTime: 5000, duration: 36_000, isFinished: false, lastUpdate: 3))
+        library.note(MediaProgress(libraryItemId: "n1", currentTime: 36_000, duration: 36_000, isFinished: true, lastUpdate: 4))
+        await app.upNext?.refresh()
+        #expect(await wait { rows(car.continueTab).map(\.text) == ["Book n2", "Book n3", "Book n4"] }, "\(rows(car.continueTab).map(\.text))")
+        #expect(car.continueTab.sections.map(\.header) == ["Up Next"])
     }
 
     @Test func withNothingUpNextThereIsOnlyTheBook() async {

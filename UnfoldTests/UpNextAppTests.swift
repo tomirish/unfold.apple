@@ -45,7 +45,7 @@ final class SeriesServer: HTTPTransport, @unchecked Sendable {
                 return ok(#"{"id":"s-\#(parts[2])","libraryItemId":"\#(parts[2])","displayTitle":"Book \#(parts[2])","currentTime":5000,"duration":36000,"audioTracks":[{"index":1,"duration":36000}]}"#)
             }
             if parts.count == 3, parts[1] == "items" { return ok(book(parts[2])) }
-            return HTTPResponse(status: path.contains("/session/") ? 200 : 404, body: Data("{}".utf8))
+            return HTTPResponse(status: path.contains("/session/") || request.httpMethod == "PATCH" ? 200 : 404, body: Data("{}".utf8))
         }
     }
 }

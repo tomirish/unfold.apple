@@ -112,12 +112,17 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
                  here: Set(app.downloads.downloaded.map(\.id) + [app.player?.session?.libraryItemId].compactMap(\.self)), isOffline: library.isOffline)
     }
 
-    /// The book in the player, or the one heard last. With no library that is the one Up Next goes by.
+    /// The book in the player, or the one Up Next follows, so that what stands below it is what plays after it. Once that one
+    /// is finished, what is up next is what to go on with; with nothing there it is the first in Continue Listening.
     private func current(_ library: LibraryModel, _ upNext: UpNextModel, _ facts: CarFacts) -> BookSummary? {
         if let session = app.player?.session {
             return BookSummary(id: session.libraryItemId, title: session.displayTitle ?? "", author: session.displayAuthor ?? "", duration: session.duration)
         }
-        return library.continueListening.first ?? (library.couldNotLoad ? upNext.currentBook?.summary : nil).flatMap { facts.isInProgress($0.id) ? $0 : nil }
+        guard let id = upNext.current else { return library.continueListening.first }
+        if let book = library.continueListening.first(where: { $0.id == id }) { return book }
+        // With no library it is known from its series.
+        if library.couldNotLoad, let book = upNext.currentBook, facts.isInProgress(id) { return book.summary }
+        return upNext.books.isEmpty ? library.continueListening.first : nil
     }
 
     private enum Content: Equatable {

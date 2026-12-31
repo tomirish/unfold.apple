@@ -19,6 +19,7 @@ extension Player {
             downloads.heard($0)
             if library.turns != turns { upNext.placesTurned() }
         }
+        library.onTakenOff = { upNext.placesTurned() }
         onEnded = { downloads.check() }
         upNext.loadedBook = { [weak self] in self?.session?.libraryItemId }
         let told = upNext.onChange
