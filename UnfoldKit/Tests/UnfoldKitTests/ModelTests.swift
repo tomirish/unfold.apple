@@ -36,18 +36,18 @@ struct BookTimelineTests {
 
 struct DurationTextTests {
     @Test func lengths() {
-        #expect(DurationText.length(16 * 3600 + 10 * 60) == "16 h 10 min")
-        #expect(DurationText.length(45 * 60) == "45 min")
-        #expect(DurationText.length(20) == "1 min")
-        #expect(DurationText.length(0) == "0 min")
+        #expect(DurationText.length(16 * 3600 + 10 * 60) == hard("16 h 10 min"))
+        #expect(DurationText.length(45 * 60) == hard("45 min"))
+        #expect(DurationText.length(20) == hard("1 min"))
+        #expect(DurationText.length(0) == hard("0 min"))
     }
 
     @Test func timeLeft() {
         let started = MediaProgress(libraryItemId: "b", currentTime: 3600, duration: 4 * 3600 + 12 * 60, isFinished: false)
-        #expect(DurationText.left(duration: 4 * 3600 + 12 * 60, progress: started, speed: 1) == "3 h 12 min left")
+        #expect(DurationText.left(duration: 4 * 3600 + 12 * 60, progress: started, speed: 1) == hard("3 h 12 min left"))
         let done = MediaProgress(libraryItemId: "b", currentTime: 100, duration: 100, isFinished: true)
         #expect(DurationText.left(duration: 100, progress: done, speed: 1) == "Finished")
-        #expect(DurationText.left(duration: 45 * 60, progress: nil, speed: 1) == "45 min")
+        #expect(DurationText.left(duration: 45 * 60, progress: nil, speed: 1) == hard("45 min"))
     }
 
     @Test func theButtonSaysWhatItDoes() {
@@ -66,12 +66,12 @@ struct DurationTextTests {
     /// The same book said 10 h 33 min in one place and 7 h 2 min in another.
     @Test func timeLeftIsAtTheBooksSpeed() {
         let started = MediaProgress(libraryItemId: "b", currentTime: 3600, duration: 4 * 3600, isFinished: false)
-        #expect(DurationText.left(duration: 4 * 3600, progress: started, speed: 1.5) == "2 h 0 min left")
+        #expect(DurationText.left(duration: 4 * 3600, progress: started, speed: 1.5) == hard("2 h left"))
         // A length stays a length.
-        #expect(DurationText.left(duration: 4 * 3600, progress: nil, speed: 1.5) == "4 h 0 min")
+        #expect(DurationText.left(duration: 4 * 3600, progress: nil, speed: 1.5) == hard("4 h"))
         // As the players have it.
-        #expect(DurationText.heardAndLeft(duration: 4 * 3600, place: 3600, speed: 1.5) == "25% · 2 h 0 min left")
-        #expect(DurationText.heardAndLeft(duration: 4 * 3600, place: 0, speed: 1.5) == "4 h 0 min")
+        #expect(DurationText.heardAndLeft(duration: 4 * 3600, place: 3600, speed: 1.5) == hard("25% · 2 h left"))
+        #expect(DurationText.heardAndLeft(duration: 4 * 3600, place: 0, speed: 1.5) == hard("4 h"))
     }
 
     @Test func aPageSaysTheLengthOfABookNotBegunOnce() {
@@ -79,8 +79,8 @@ struct DurationTextTests {
         func at(_ time: Double, finished: Bool = false) -> MediaProgress {
             MediaProgress(libraryItemId: "b", currentTime: time, duration: 13 * 3600, isFinished: finished)
         }
-        #expect(line(nil) == "13 h 0 min" && line(at(0)) == "13 h 0 min")
-        #expect(line(at(3600)) == "13 h 0 min · 6 h 0 min left" && line(at(0, finished: true)) == "13 h 0 min · Finished")
+        #expect(line(nil) == hard("13 h") && line(at(0)) == hard("13 h"))
+        #expect(line(at(3600)) == hard("13 h · 6 h left") && line(at(0, finished: true)) == hard("13 h · Finished"))
     }
 
     @Test func clock() {
@@ -164,8 +164,8 @@ struct LibraryModelTests {
         let model = LibraryModel(api: FakeLibraryAPI(), defaults: defaults())
         await model.load()
         #expect(model.continueListening.map(\.id) == ["2"])
-        #expect(model.leftText(for: model.books[1]) == "10 min left")
-        #expect(model.leftText(for: model.books[0]) == "6 h 57 min")
+        #expect(model.leftText(for: model.books[1]) == hard("10 min left"))
+        #expect(model.leftText(for: model.books[0]) == hard("6 h 57 min"))
         // What has no audio has no time, not "0 min".
         #expect(model.leftText(for: BookSummary(id: "p", title: "Paper", author: "", duration: 0, isPlayable: false, isPDF: true)) == "PDF")
         #expect(model.leftText(for: BookSummary(id: "e", title: "Empty", author: "", duration: 0, isPlayable: false)) == "No audio on your server")
@@ -177,12 +177,12 @@ struct LibraryModelTests {
         BookSpeeds(defaults: kept).set(2, for: "2")
         let model = LibraryModel(api: FakeLibraryAPI(), defaults: kept)
         await model.load()
-        #expect(model.leftText(for: model.books[1]) == "5 min left")
+        #expect(model.leftText(for: model.books[1]) == hard("5 min left"))
         let player = PlayerRig(defaults: kept).player()
         player.onSpeed = { model.readSpeeds() }
         await player.play("2")
         player.setSpeed(1.25)
-        #expect(model.leftText(for: model.books[1]) == "8 min left" && model.speed(of: "1") == 1)
+        #expect(model.leftText(for: model.books[1]) == hard("8 min left") && model.speed(of: "1") == 1)
     }
 
     private func place(_ time: Double, in id: String, at lastUpdate: Double, finished: Bool = false) -> MediaProgress {
@@ -196,7 +196,7 @@ struct LibraryModelTests {
         model.placeHere = { [self] id in id == "1" ? place(7000, in: "1", at: 5000) : nil }
         model.note(place(7000, in: "1", at: 5000))
         #expect(model.continueListening.map(\.id) == ["1", "2"])
-        #expect(model.leftText(for: model.books[0]) == "5 h 0 min left")
+        #expect(model.leftText(for: model.books[0]) == hard("5 h left"))
         // The server does not have it yet.
         await model.load()
         #expect(model.continueListening.map(\.id) == ["1", "2"] && model.progress["1"]?.currentTime == 7000)

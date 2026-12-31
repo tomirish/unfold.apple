@@ -4,6 +4,11 @@ import Testing
 @testable import Unfold
 @testable import UnfoldKit
 
+/// "16 h 10 min left" with the spaces that don't break in its time, as `DurationText` writes it.
+func hard(_ words: String) -> String {
+    words.replacing(/(\d) (h|min|m)\b/) { "\($0.1)\u{a0}\($0.2)" }.replacing(/h (\d)/) { "h\u{a0}\($0.1)" }
+}
+
 /// A small server: one book, one session, the place it was last told, and sign-in answers a test can change.
 final class SmallServer: HTTPTransport, @unchecked Sendable {
     private let lock = NSLock()
@@ -166,7 +171,7 @@ struct AccountAppTests {
         #expect(CurrentBook(player: player, library: library) == nil)
         await library.load()
         let last = try #require(CurrentBook(player: player, library: library))
-        #expect(last.id == "b1" && last.title == "Three Parts" && last.left == "8 h 37 min left" && last.line == "13% · 8 h 37 min left")
+        #expect(last.id == "b1" && last.title == "Three Parts" && last.left == hard("8 h 37 min left") && last.line == hard("13% · 8 h 37 min left"))
         #expect(abs(last.heard - 5000.0 / 36000) < 0.001)
         await player.play("b1")
         // A test that was stopped may have left another one for this book.
@@ -174,7 +179,7 @@ struct AccountAppTests {
         engines().first?.reach(18000)
         await wait { player.elapsed == 18000 }
         let loaded = try #require(CurrentBook(player: player, library: library))
-        #expect(loaded.left == "5 h 0 min left" && loaded.line == "50% · 5 h 0 min left" && loaded.heard == 0.5)
+        #expect(loaded.left == hard("5 h left") && loaded.line == hard("50% · 5 h left") && loaded.heard == 0.5)
         await player.stop()
     }
 

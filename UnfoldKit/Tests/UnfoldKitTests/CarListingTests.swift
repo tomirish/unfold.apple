@@ -40,7 +40,7 @@ struct CarListingTests {
         let sections = CarListing.books(books, facts(["2": place(75000 - 600), "4": place(0, finished: true), "1": place(0)]), limit: 4)
         #expect(sections.map(\.header) == [nil])
         #expect(sections[0].rows.map(\.id) == ["3", "1", "2", "4"])
-        #expect(sections[0].rows.map(\.detail) == ["Jane Austen", "Ursula K. Le Guin", "5 min left", "Finished"])
+        #expect(sections[0].rows.map(\.detail) == ["Jane Austen", "Ursula K. Le Guin", hard("5 min left"), "Finished"])
         #expect(CarListing.books([], facts(), limit: 10).isEmpty)
     }
 
@@ -72,7 +72,7 @@ struct CarListingTests {
         }
         let sections = CarListing.downloads([saved("alone", nil), saved("c", "10"), saved("a", "1"), saved("b", "2")], facts(["b": place(60)]), limit: 3)
         #expect(sections.map(\.header) == ["Downloads"])
-        #expect(sections[0].rows.map(\.id) == ["a", "b", "c"] && sections[0].rows.map(\.detail) == ["Ben Example", "2 min left", "Ben Example"])
+        #expect(sections[0].rows.map(\.id) == ["a", "b", "c"] && sections[0].rows.map(\.detail) == ["Ben Example", hard("2 min left"), "Ben Example"])
         #expect(CarListing.downloads([], facts(), limit: 10).isEmpty)
     }
 
@@ -93,9 +93,9 @@ struct CarListingTests {
     @Test func continueIsTheBookAndUpNext() {
         let sections = CarListing.continuing(books[2], upNext: queue, facts(["2": place(75000 - 600), "s4": place(3600)]), limit: 10)
         #expect(sections.map(\.header) == [nil, "Up Next"])
-        #expect(sections[0].rows == [CarRow(id: "2", title: "Dune", detail: "5 min left")])
+        #expect(sections[0].rows == [CarRow(id: "2", title: "Dune", detail: hard("5 min left"))])
         #expect(sections[1].rows.map(\.id) == ["p1", "s4", "s2"])
-        #expect(sections[1].rows.map(\.detail) == ["Ana Example · 1 h 0 min", "Ben Example · 1 h 0 min left", "Ben Example · 2 h 0 min"])
+        #expect(sections[1].rows.map(\.detail) == [hard("Ana Example · 1 h"), hard("Ben Example · 1 h left"), hard("Ben Example · 2 h")])
         #expect(CarListing.continuing(nil, upNext: queue, facts(), limit: 10).map(\.header) == ["Up Next"])
         #expect(CarListing.continuing(books[2], upNext: [], facts(), limit: 10).map(\.header) == [nil])
         #expect(CarListing.continuing(nil, upNext: [], facts(), limit: 10).isEmpty)
@@ -110,7 +110,7 @@ struct CarListingTests {
     @Test func withNoConnectionItSaysWhatIsNotHere() {
         let rows = CarListing.continuing(books[2], upNext: queue, facts(here: ["s4"], isOffline: true), limit: 10).flatMap(\.rows)
         #expect(rows.map(\.id) == ["2", "p1", "s4", "s2"])
-        #expect(rows.map(\.detail) == ["Needs a connection", "Needs a connection", "Ben Example · 2 h 0 min", "Needs a connection"])
+        #expect(rows.map(\.detail) == ["Needs a connection", "Needs a connection", hard("Ben Example · 2 h"), "Needs a connection"])
     }
 
     @Test func theRateButtonStepsAndWraps() {

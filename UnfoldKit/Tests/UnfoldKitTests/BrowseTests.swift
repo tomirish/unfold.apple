@@ -189,10 +189,10 @@ struct NextLineTests {
         #expect(line(.start(one)) == ["Start: One", whole, "Play One, the start of the series, \(spoken) left", "play"])
         #expect(line(.carryOn(one)) == ["Next: One", whole, "Play One, next in the series, \(spoken) left", "play"])
         let left = one.duration - 600
-        #expect(line(.carryOn(one), place(600)) == ["Carry On: One", "\(DurationText.length(left)) left",
-                                                    "Carry on with One, \(DurationText.spoken(left)) left", "play"])
+        #expect(line(.carryOn(one), place(600)) == ["Resume: One", "\(DurationText.length(left)) left",
+                                                    "Resume One, \(DurationText.spoken(left)) left", "play"])
         #expect(line(.carryOn(one), place(600), speed: 2)[1...2] == ["\(DurationText.length(left / 2)) left",
-                                                                     "Carry on with One, \(DurationText.spoken(left / 2)) left"])
+                                                                     "Resume One, \(DurationText.spoken(left / 2)) left"])
         #expect(line(.again(one), place(0, finished: true)) == ["Listen Again: One", "From the beginning",
                                                                "Listen to the series again, from the beginning of One", "askFirst"])
     }
@@ -562,7 +562,7 @@ struct BooksPageTests {
         model.downloadedIDs = ["1", "2"]
         model.placeHere = { $0 == "1" ? place(600) : nil }
         await model.load()
-        #expect(model.leftText(for: book("1", "A")) == "50 min left" && model.progress["2"] == nil)
+        #expect(model.leftText(for: book("1", "A")) == hard("50 min left") && model.progress["2"] == nil)
         model.filter = .inProgress
         #expect(model.arranged([book("1", "A"), book("2", "B")]).map(\.id) == ["1"])
     }

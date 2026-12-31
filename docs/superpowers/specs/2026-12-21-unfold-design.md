@@ -230,7 +230,7 @@ One page since 2026-12-29, in place of Home, Library and Search.
 - **Each list** comes back at the order and the place it was left at, folded or open (`ScrollPlaces`). What is
   opened from it is one path, beside the page where there is room.
 - **Play on a row** starts the book and leaves the list. In a list of the server's, the books after it go
-  to Up Next. **A series has one line that plays:** Start, Next, Carry On, or Listen Again, which asks first.
+  to Up Next. **A series has one line that plays:** Start, Next, Resume, or Listen Again, which asks first.
 - **Bookmarks and Downloads** are lists here too. The options of the downloads and the room they take are under
   Settings, so there is one list of the books.
 - **Lists** are only shown and played. Making and changing them is still to come.

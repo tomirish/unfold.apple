@@ -37,7 +37,7 @@ struct SystemControlTests {
         let (_, player, _, bridge) = try await playing()
         bridge.refresh()
         #expect(info?[MPMediaItemPropertyTitle] as? String == "Three Parts")
-        #expect(info?[MPMediaItemPropertyArtist] as? String == "13% · 8 h 37 min left")
+        #expect(info?[MPMediaItemPropertyArtist] as? String == hard("13% · 8 h 37 min left"))
         #expect(info?[MPMediaItemPropertyPlaybackDuration] as? Double == 36_000)
         #expect(info?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double == player.elapsed)
         // No news: what is there stays, whatever it is.

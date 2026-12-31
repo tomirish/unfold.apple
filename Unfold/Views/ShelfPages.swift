@@ -226,7 +226,7 @@ private struct SeriesProgress: View {
     /// The open book takes the room the times have, so that nothing below moves while the strip slides.
     @ViewBuilder private func words(_ sum: Shelf.Figures, open: Int, isNext: Bool) -> some View {
         let hasTimes = sum.length > 0, showsBook = open >= 0 && !(isNext && hasTimes)
-        pair(hasTimes ? "\(DurationText.length(sum.listened)) listened" : " ", hasTimes ? "\(DurationText.length(sum.left)) left" : " ")
+        pair(hasTimes ? "\(DurationText.length(sum.listened)) listened" : " ", sum.left > 0 ? "\(DurationText.length(sum.left)) left" : " ")
             .opacity(showsBook ? 0 : 1)
             .overlay(alignment: .topLeading) {
                 if showsBook {

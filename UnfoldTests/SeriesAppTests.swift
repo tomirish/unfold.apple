@@ -158,15 +158,15 @@ struct SeriesAppTests {
         }
         #expect(times() == [0, 5000, 139_000])
         try await expect(shown.window, says: ["Ben Example · 4 books · 40 h", "1 h 23 min listened", "38 h 37 min left",
-                                              "Carry On: Book n1 · 8 h 37 min left", "Books", "Download the Rest (4)"])
+                                              "Resume: Book n1 · 8 h 37 min left", "Books", "Download the Rest (4)"])
         shown.library.note(MediaProgress(libraryItemId: "n1", currentTime: 36_000, duration: 36_000, isFinished: true))
         #expect(times() == [1, 36_000, 108_000])
-        try await expect(shown.window, says: ["4 books, 1 finished", "10 h 0 min listened", "30 h 0 min left", "Next: Book n2 · 10 h 0 min", "Download the Rest (3)"],
+        try await expect(shown.window, says: ["4 books, 1 finished", "10 h listened", "30 h left", "Next: Book n2 · 10 h", "Download the Rest (3)"],
                          not: ["Book n1 · 8 h"])
         // Finished books are not worth the room: with nothing left to hear there is nothing to download.
         for id in ["n2", "n3", "n4"] { shown.library.note(MediaProgress(libraryItemId: id, currentTime: 0, duration: 36_000, isFinished: true)) }
         #expect(times() == [4, 144_000, 0])
-        try await expect(shown.window, says: ["4 books, all finished", "0 min left", "Listen Again: Book n1"], not: ["Download the Rest"])
+        try await expect(shown.window, says: ["4 books, all finished", "Listen Again: Book n1"], not: ["min left", "Download the Rest"])
     }
 
     /// The strip and the line under it look at another book; the button stays with the one it plays.
@@ -183,7 +183,7 @@ struct SeriesAppTests {
         let (finger, line) = try #require(hand(in: shown.window))
         #expect(line.bounds.height == 44)
         finger.line?.ended(line.bounds.width * 0.6)
-        try await expect(shown.window, says: ["Book 3 · Book n3", "Carry On: Book n1 · 8 h 37 min left"], not: ["listened"])
+        try await expect(shown.window, says: ["Book 3 · Book n3", "Resume: Book n1 · 8 h 37 min left"], not: ["listened"])
         // Heard before book 1, which stays the next one.
         shown.library.note(MediaProgress(libraryItemId: "n3", currentTime: 0, duration: 36_000, isFinished: true, lastUpdate: -1))
         try await expect(shown.window, says: ["Book 3 · Book n3", "Finished"])
@@ -196,11 +196,11 @@ struct SeriesAppTests {
         defer { shown.window.isHidden = true }
         shown.navigation.libraryPath = [north]
         let player = try #require(shown.app.player)
-        try await expect(shown.window, says: ["Carry On: Book n1"])
+        try await expect(shown.window, says: ["Resume: Book n1"])
         await player.play("n1")
-        try await expect(shown.window, says: ["Now Playing: Book n1"], not: ["Carry On: Book n1"])
+        try await expect(shown.window, says: ["Now Playing: Book n1"], not: ["Resume: Book n1"])
         await player.pause()
-        try await expect(shown.window, says: ["Carry On: Book n1"], not: ["Now Playing"])
+        try await expect(shown.window, says: ["Resume: Book n1"], not: ["Now Playing"])
         await player.stop()
     }
 

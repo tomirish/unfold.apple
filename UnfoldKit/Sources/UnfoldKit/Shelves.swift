@@ -244,7 +244,7 @@ public struct NextLine: Sendable, Equatable {
         }
         switch next {
         case .start: (word, spoken, tap) = ("Start", "Play \(book.title), the start of the series\(left)", .play)
-        case .carryOn where isBegun: (word, spoken, tap) = ("Carry On", "Carry on with \(book.title)\(left)", .play)
+        case .carryOn where isBegun: (word, spoken, tap) = ("Resume", "Resume \(book.title)\(left)", .play)
         case .carryOn: (word, spoken, tap) = ("Next", "Play \(book.title), next in the series\(left)", .play)
         case .again: (word, spoken, tap) = ("Listen Again", "Listen to the series again, from the beginning of \(book.title)", .askFirst)
         }

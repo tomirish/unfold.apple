@@ -60,7 +60,7 @@ struct CarUpNextTests {
         let app = seriesApp(server), car = await car(app)
         #expect(await wait { titles(car) == ["Book n2", "Book n3", "Book n4"] }, "\(titles(car))")
         #expect(car.continueTab.sections.map(\.header) == [nil, "Up Next"])
-        #expect(rows(car.continueTab).first?.text == "Book n1" && rows(car.continueTab).first?.detailText == "8 h 37 min left")
+        #expect(rows(car.continueTab).first?.text == "Book n1" && rows(car.continueTab).first?.detailText == hard("8 h 37 min left"))
         // Added on the phone, with nobody touching the car.
         await app.upNext?.add(["alone"])
         #expect(await wait { titles(car).first == "Book alone" }, "\(titles(car))")
@@ -82,7 +82,7 @@ struct CarUpNextTests {
         #expect(await wait { titles(car).count == 3 })
         let row = try #require(rows(car.continueTab).first)
         app.library?.note(MediaProgress(libraryItemId: "n1", currentTime: 8600, duration: 36_000, isFinished: false))
-        #expect(await wait { row.detailText == "7 h 37 min left" })
+        #expect(await wait { row.detailText == hard("7 h 37 min left") })
         #expect(rows(car.continueTab).first === row)
     }
 
@@ -134,7 +134,7 @@ struct CarUpNextTests {
         let app = seriesApp(server, store), car = await car(app)
         #expect(await wait { titles(car) == ["Book n2", "Book n3", "Book n4"] }, "\(titles(car))")
         let items = Array(rows(car.continueTab).dropFirst())
-        #expect(items.map(\.detailText) == ["Needs a connection", "Ben Example · 10 h 0 min", "Needs a connection"])
+        #expect(items.map(\.detailText) == ["Needs a connection", hard("Ben Example · 10 h"), "Needs a connection"])
         // The book heard before the tunnel, with its place. New and Library have what is on the phone.
         #expect(rows(car.continueTab).first?.text == "Book n1")
         #expect(rows(car.newTab).map(\.text) == ["Book n3"] && rows(car.libraryTab).map(\.text) == ["Book n3"])

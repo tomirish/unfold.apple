@@ -114,13 +114,13 @@ struct UpNextAppTests {
         let library = try #require(app.library), player = try #require(app.player), client = try #require(app.client)
         library.note(MediaProgress(libraryItemId: "alone", currentTime: 18_000, duration: 36_000, isFinished: false))
         await upNext.add(["alone"])
-        try await expect(try panel(app), of: app, says: ["Ben Example · 5 h 0 min left", "Ben Example · 10 h 0 min"], not: ["Needs a connection"])
+        try await expect(try panel(app), of: app, says: ["Ben Example · 5 h left", "Ben Example · 10 h"], not: ["Needs a connection"])
         // Its page takes it off again.
         try await expect(BookView(bookID: "alone", player: player, client: client) {}, of: app, says: ["Resume", "Take Off Up Next"], not: ["In Up Next", "Starts at"])
         server.loseSignal()
         await library.load()
         #expect(library.isOffline)
-        try await expect(try panel(app), of: app, says: ["Book alone", "Needs a connection"], not: ["5 h 0 min left"])
+        try await expect(try panel(app), of: app, says: ["Book alone", "Needs a connection"], not: ["5 h left"])
     }
 
     /// The bar said "No connection" under the title of the book that had played.
@@ -152,7 +152,7 @@ struct UpNextAppTests {
         server.loseSignal()
         try await expect(PanelView(panel: .details, player: player, client: client, bookmarks: nil) {}, of: app, says: ["Can't Load", "reach the server", "Try Again"])
         server.loseSignal(false)
-        try await expect(PanelView(panel: .details, player: player, client: client, bookmarks: nil) {}, of: app, says: ["Ben Example", "10 h 0 min"], not: ["Try Again"])
+        try await expect(PanelView(panel: .details, player: player, client: client, bookmarks: nil) {}, of: app, says: ["Ben Example", "10 h"], not: ["Try Again"])
         await player.stop()
     }
 
@@ -213,8 +213,8 @@ struct UpNextAppTests {
         try keep("n3", in: app)
         let tools = try tools(app)
         await app.browse?.settled()
-        try await expect(NavigationStack { DownloadsView(tools: tools) }, of: app, says: ["Book n3", "Ben Example", "10 h 0 min · 2 MB"])
+        try await expect(NavigationStack { DownloadsView(tools: tools) }, of: app, says: ["Book n3", "Ben Example", "10 h · 2 MB"])
         await upNext.add(["alone"])
-        try await expect(UpNextPage(tools: tools), of: app, says: ["Your Picks", "Book alone", "Ben Example", "10 h 0 min", "The Rest of North", "Book n2", "Continue the Series"], not: ["Settings"])
+        try await expect(UpNextPage(tools: tools), of: app, says: ["Your Picks", "Book alone", "Ben Example", "10 h", "The Rest of North", "Book n2", "Continue the Series"], not: ["Settings"])
     }
 }

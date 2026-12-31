@@ -143,13 +143,13 @@ struct TimeStepsTests {
     /// A day the screen calls "30 min" is never coloured as under 30 min.
     @Test func theColourAgreesWithTheRoundedTime() {
         let steps = TimeSteps(starts: [1800])
-        #expect(DurationText.length(1780) == "30 min")
+        #expect(DurationText.length(1780) == hard("30 min"))
         #expect(steps.level(1780) == 2)
     }
 
     @Test func theKeySaysTheRealTimes() {
-        #expect(TimeSteps(starts: [1800, 3600, 7200]).key == ["under 30 min", "30 min", "1 h", "2 h or more"])
-        #expect(TimeSteps(starts: [900, 5400]).key == ["under 15 min", "15 min", "90 min or more"])
+        #expect(TimeSteps(starts: [1800, 3600, 7200]).key == [hard("under 30 min"), hard("30 min"), hard("1 h"), hard("2 h or more")])
+        #expect(TimeSteps(starts: [900, 5400]).key == [hard("under 15 min"), hard("15 min"), hard("90 min or more")])
         #expect(TimeSteps(starts: []).key == [])
     }
 }
@@ -357,8 +357,8 @@ struct SpokenDurationTests {
     }
 
     @Test func shortIsForTightPlaces() {
-        #expect(DurationText.short(16260) == "4 h 31 m")
-        #expect(DurationText.short(2520) == "42 min")
-        #expect(DurationText.short(7200) == "2 h")
+        #expect(DurationText.short(16260) == hard("4 h 31 m"))
+        #expect(DurationText.short(2520) == hard("42 min"))
+        #expect(DurationText.short(7200) == hard("2 h"))
     }
 }

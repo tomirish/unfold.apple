@@ -41,7 +41,7 @@ struct NowPlayingCardTests {
         rig.speeds.set(1.5, for: "book")
         await longBook(at: 12_600)
         let card = try #require(card)
-        #expect(card.title == "Part 4" && card.line == "35% · 4 h 20 min left" && card.last == "Three Parts")
+        #expect(card.title == "Part 4" && card.line == hard("35% · 4 h 20 min left") && card.last == "Three Parts")
         #expect(card.elapsed == 1800 && card.length == 3600)
         #expect(card.speed == 1.5 && card.isMoving)
         #expect(feed.update() == .same)
@@ -53,7 +53,7 @@ struct NowPlayingCardTests {
         rig.api.startAt = 12_600
         await player.play("other")
         let card = try #require(card)
-        #expect(card.title == "Three Parts" && card.line == "35% · 6 h 30 min left" && card.last == "Ben Example")
+        #expect(card.title == "Three Parts" && card.line == hard("35% · 6 h 30 min left") && card.last == "Ben Example")
         #expect(card.elapsed == 12_600 && card.length == 36_000)
         feed.slide(to: 20_000)
         #expect(player.elapsed == 20_000)
@@ -63,9 +63,9 @@ struct NowPlayingCardTests {
     @Test func aBookAtItsBeginningHasItsLength() async throws {
         rig.speeds.set(2, for: "book")
         await longBook()
-        #expect(try #require(card).line == "10 h 0 min")
+        #expect(try #require(card).line == hard("10 h"))
         player.skipForward()
-        #expect(try #require(card).line == "0% · 5 h 0 min left")
+        #expect(try #require(card).line == hard("0% · 5 h left"))
     }
 
     @Test func aChapterWithNoTitleHasItsNumber() async throws {

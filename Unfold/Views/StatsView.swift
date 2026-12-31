@@ -475,7 +475,7 @@ extension RangeTotal.Bar {
     /// Over the bar.
     func time(_ total: RangeTotal, isTight: Bool = false) -> String {
         let time = total.piece != .day && seconds >= 3600 ? "\(Int(seconds / 3600)) h" : DurationText.brief(seconds)
-        return isTight ? time.replacing(" ", with: "") : time
+        return isTight ? time.filter { !$0.isWhitespace } : time
     }
 
     /// The day with its date, the month with its year.

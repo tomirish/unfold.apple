@@ -86,7 +86,7 @@ struct SeriesFiguresTests {
         #expect(facts(series(10, 8, 6)) == "Ada Example · 3 books · 24 h")
         #expect(facts(series(10, 8, 6), "1", "2") == "Ada Example · 3 books, 2 finished · 24 h")
         #expect(facts(series(10, 8.5), "1", "2") == "Ada Example · 2 books, all finished · 19 h")
-        #expect(facts(series(0.75)) == "Ada Example · 1 book · 45 min")
+        #expect(facts(series(0.75)) == hard("Ada Example · 1 book · 45 min"))
         #expect(facts(series(1)) == "Ada Example · 1 book · 1 h" && facts(series(0), "1") == "Ada Example · 1 book, finished")
         func by(_ authors: String...) -> String {
             let books = authors.enumerated().map { BookSummary(id: "\($0)", title: "", author: $1, duration: 7200, seriesName: "Lanterns #\($0)", isPlayable: true, size: 0) }

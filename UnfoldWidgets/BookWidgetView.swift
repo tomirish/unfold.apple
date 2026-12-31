@@ -88,7 +88,7 @@ struct TimeLeft: View {
     let book: WidgetBook
 
     /// On two lines it breaks before "left", never inside the time.
-    private var left: String { DurationText.length(book.remaining).replacing(" ", with: "\u{00A0}") + (book.isBegun ? " left" : "") }
+    private var left: String { DurationText.length(book.remaining) + (book.isBegun ? " left" : "") }
 
     var body: some View {
         Text(book.failure ?? left).monospacedDigit().invalidatableContent()

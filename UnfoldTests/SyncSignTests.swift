@@ -60,7 +60,7 @@ struct SyncSignTests {
         let shown = try page(try await start(unsent: [("b1", "Three Parts", 1080, 0), ("b1", "Three Parts", 420, 0)]))
         defer { shown.window.isHidden = true }
         #expect(try await becomes { status(shown).state == .waiting })
-        #expect(status(shown).sign == .offline && status(shown).line(for: .offline) == "Offline · 25 min" && shown.sync.waiting.map(\.title) == ["Three Parts"])
+        #expect(status(shown).sign == .offline && status(shown).line(for: .offline) == hard("Offline · 25 min") && shown.sync.waiting.map(\.title) == ["Three Parts"])
         #expect(status(shown).spoken.hasPrefix("25 minutes still to send to your server"))
         try await expect(shown.window, says: ["Audiobooks", "Offline"], not: ["25 min", "Check your connection"])
         server.loseSignal(false)

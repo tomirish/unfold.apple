@@ -257,9 +257,9 @@ struct StatsPageTests {
             return summary.total(of: range, back: back)?.line(summary, back: back)
         }
         let days: [String: Double] = ["2026-12-24": 3600, "2026-12-17": 60, "2026-12-10": 7200, "2026-11-24": 3600 + 7260 + 7200, "2025-12-24": 60]
-        #expect(try line(.week, days) == "59 min more than last week by Thursday")
-        #expect(try line(.week, days, back: 1) == "1 h 59 min less than the week before")
-        #expect(try line(.month, days) == "2 h 0 min less than November by the 24th")
+        #expect(try line(.week, days) == hard("59 min more than last week by Thursday"))
+        #expect(try line(.week, days, back: 1) == hard("1 h 59 min less than the week before"))
+        #expect(try line(.month, days) == hard("2 h less than November by the 24th"))
         #expect(try line(.year, ["2026-12-24": 3600, "2025-12-24": 3590]) == "As much as 2025 by December 24")
         #expect(try line(.all, days) == "Since December 24, 2025")
         #expect(try line(.week, ["2026-12-24": 60]) == "Your first week" && line(.year, ["2026-12-24": 60]) == "Your first year")

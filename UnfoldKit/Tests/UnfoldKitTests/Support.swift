@@ -185,3 +185,8 @@ struct Dice {
     }
     mutating func chance(_ percent: Int) -> Bool { roll(100) < percent }
 }
+
+/// "16 h 10 min left" with the spaces that don't break in its time, as `DurationText` writes it.
+func hard(_ words: String) -> String {
+    words.replacing(/(\d) (h|min|m)\b/) { "\($0.1)\u{a0}\($0.2)" }.replacing(/h (\d)/) { "h\u{a0}\($0.1)" }
+}

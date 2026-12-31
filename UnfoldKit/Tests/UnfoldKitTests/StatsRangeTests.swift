@@ -220,7 +220,7 @@ struct StatsRangeTests {
     }
 
     @Test func timesOverTheBarsAreBrief() {
-        #expect([42 * 60, 5400, 7200, 20].map(DurationText.brief) == ["42 m", "1 h 30", "2 h", "1 m"])
+        #expect([42 * 60, 5400, 7200, 20].map(DurationText.brief) == [hard("42 m"), hard("1 h 30"), hard("2 h"), hard("1 m")])
     }
 }
 

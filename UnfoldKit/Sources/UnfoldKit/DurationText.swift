@@ -1,8 +1,9 @@
-/// How lengths and time left read on screen: "16 h 10 min", "45 min", "3 h 12 min left".
+/// How lengths and time left read on screen: "16 h 10 min", "45 min", "3 h 12 min left". A time keeps to one line:
+/// the spaces in it don't break.
 public enum DurationText {
     public static func length(_ seconds: Double) -> String {
         let (h, m) = parts(seconds)
-        return h == 0 ? "\(m) min" : "\(h) h \(m) min"
+        return h == 0 ? "\(m)\u{a0}min" : m == 0 ? "\(h)\u{a0}h" : "\(h)\u{a0}h\u{a0}\(m)\u{a0}min"
     }
 
     /// Whole hours and minutes. Any listening at all is at least a minute.
@@ -14,19 +15,19 @@ public enum DurationText {
     /// A plain time as a person would name it: "2 h", "90 min", "45 min".
     static func plain(_ seconds: Double) -> String {
         let (h, m) = parts(seconds)
-        return h > 0 && m == 0 ? "\(h) h" : "\(h * 60 + m) min"
+        return h > 0 && m == 0 ? "\(h)\u{a0}h" : "\(h * 60 + m)\u{a0}min"
     }
 
     /// For tight places: "4 h 31 m", "42 min".
     public static func short(_ seconds: Double) -> String {
         let (h, m) = parts(seconds)
-        return h > 0 && m > 0 ? "\(h) h \(m) m" : plain(seconds)
+        return h > 0 && m > 0 ? "\(h)\u{a0}h\u{a0}\(m)\u{a0}m" : plain(seconds)
     }
 
     /// Over a bar: "50 m", "1 h 30", "2 h".
     public static func brief(_ seconds: Double) -> String {
         let (h, m) = parts(seconds)
-        return h == 0 ? "\(m) m" : m == 0 ? "\(h) h" : "\(h) h \(m)"
+        return h == 0 ? "\(m)\u{a0}m" : m == 0 ? "\(h)\u{a0}h" : "\(h)\u{a0}h\u{a0}\(m)"
     }
 
     /// For VoiceOver: "18 hours, 4 minutes".
