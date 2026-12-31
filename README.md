@@ -139,10 +139,11 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Unfolded, the player is beside the list in place of the cards, and the other books in progress are small tiles
   above all books: Also Started.
 - With nothing in progress there is Discover in place of the card: books of nothing begun yet, new ones each day.
-- With no connection and no library loaded, the page shows what is on the device and says why.
+- With no connection and no library loaded, the page shows what is on the device, with the downloaded book heard last to
+  go on with. Only the sign on top says Offline.
 - A round play button starts and pauses its book where it is. The large button on a book's page opens the player.
 - The sign on top of the page says when your server hasn't got everything you heard: Syncing, Offline, Waiting or
-  Not Synced. Tap it for the books, the last sync and Try Again. What waits is sent by itself, every three minutes
+  Not Synced. A tap tries again, and shows why, the books and the last sync. What waits is sent by itself, every three minutes
   while Unfold is open.
 - A tapped book is pushed on a narrow screen, and opens beside the page on a wide one, lying or upright.
 - On a wide screen the list of the Library, beside the player and every page opened from it, and the rows of Settings

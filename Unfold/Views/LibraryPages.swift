@@ -74,6 +74,7 @@ private struct LibraryHead: View {
     let isSignLeaving: Bool
     @Binding var showsSync: Bool
     @Binding var isCustomizing: Bool
+    @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
 
     private var library: LibraryModel { tools.library }
@@ -84,7 +85,10 @@ private struct LibraryHead: View {
             title.frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 8) {
                 if sign != .allThere {
-                    SyncSign(sign: sign, isLeaving: isSignLeaving, library: library, hasWords: !type.isAccessibilitySize) { showsSync = true }
+                    SyncSign(sign: sign, isLeaving: isSignLeaving, library: library, hasWords: !type.isAccessibilitySize) {
+                        showsSync = true
+                        Task { await app.trySyncAgain() }
+                    }
                 }
                 HStack(spacing: 0) {
                     LayoutButton(layout: Bindable(navigation.layouts)[.books]).frame(width: 46, height: 44).contentShape(.rect)
@@ -383,17 +387,13 @@ private struct ListChoices<Chips: View>: View {
     let page: BookLayouts.Screen
     let navigation: Navigation
     @ViewBuilder let chips: Chips
-    @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let library = app.library, let notice = LibraryNotice(app: app, library: library) { NoticeBox(notice: notice) }
-            HStack(spacing: 8) {
-                chips
-                Spacer(minLength: 0)
-                LayoutButton(layout: Bindable(navigation.layouts)[page])
-                    .labelStyle(.iconOnly).font(.title3).buttonStyle(.plain).frame(width: 44, height: 44).contentShape(.rect)
-            }
+        HStack(spacing: 8) {
+            chips
+            Spacer(minLength: 0)
+            LayoutButton(layout: Bindable(navigation.layouts)[page])
+                .labelStyle(.iconOnly).font(.title3).buttonStyle(.plain).frame(width: 44, height: 44).contentShape(.rect)
         }
         .padding(.horizontal)
         .padding(.top, 8)
@@ -407,7 +407,6 @@ private struct BooksPage<Head: View>: View {
     let isBesidePage: Bool
     let chosen: LibraryStop?
     @ViewBuilder let head: Head
-    @Environment(AppModel.self) private var app
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     /// Search and boxes went up out of sight, and are the line on top.
     @State private var isFlat = false
@@ -423,8 +422,7 @@ private struct BooksPage<Head: View>: View {
             VStack(alignment: .leading, spacing: 18) {
                 VStack(alignment: .leading, spacing: 12) {
                     head
-                    // With the library still here, the sync sign says that the server is away.
-                    if app.signInNeeded || library.books.isEmpty, let notice = LibraryNotice(app: app, library: library) { NoticeBox(notice: notice) }
+                    SignInNotice(library: library)
                 }
                 .padding(.horizontal)
                 if !isBesidePage { CurrentBooks(tools: tools, navigation: navigation) }

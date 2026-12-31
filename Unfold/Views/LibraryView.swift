@@ -74,46 +74,23 @@ struct LibraryView: View {
     }
 }
 
-/// Why the books below are not the whole story, with what to do about it. Nil when they are, and
-/// when there are none: then `LibraryEmpty` says it.
-@MainActor
-struct LibraryNotice {
-    let message: String
-    let symbol: String
-    let action: String
-    let run: () -> Void
-
-    init?(app: AppModel, library: LibraryModel) {
-        guard !library.books.isEmpty || library.standsIn(for: app.downloads.downloaded) else { return nil }
-        if app.signInNeeded {
-            message = ABSError.signedOut.message
-            symbol = "person.crop.circle.badge.exclamationmark"
-            action = "Sign In"
-            run = { app.isAskingToSignIn = true }
-        } else if let error = library.error {
-            message = error.message
-            symbol = "wifi.exclamationmark"
-            action = "Try Again"
-            run = { Task { await library.load() } }
-        } else {
-            return nil
-        }
-    }
-}
-
-/// The notice above the books.
-struct NoticeBox: View {
-    let notice: LibraryNotice
+/// Above the books when the server wants a new sign-in. That it can't be reached is on the sync sign alone, and with no
+/// book to show `LibraryEmpty` says either.
+struct SignInNotice: View {
+    let library: LibraryModel
+    @Environment(AppModel.self) private var app
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Label(notice.message, systemImage: notice.symbol)
-            Button(notice.action, action: notice.run)
+        if app.signInNeeded, !library.books.isEmpty || library.standsIn(for: app.downloads.downloaded) {
+            VStack(alignment: .leading, spacing: 10) {
+                Label(ABSError.signedOut.message, systemImage: "person.crop.circle.badge.exclamationmark")
+                Button("Sign In") { app.isAskingToSignIn = true }
+            }
+            .font(.subheadline)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding()
+            .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 20))
         }
-        .font(.subheadline)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 20))
     }
 }
 

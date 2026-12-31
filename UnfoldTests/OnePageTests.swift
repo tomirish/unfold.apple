@@ -271,7 +271,7 @@ struct OnePageTests {
         try await expect(shown.window, says: ["Cance", "Books", "Salt Harbor 1"], not: ["Winter"])
     }
 
-    /// What is downloaded stands in for the library, and the notice says why.
+    /// With nothing downloaded there is only the reason to show.
     @Test func withNoServerThePageSaysSo() async throws {
         let server = PageServer(begun: ["b1"])
         server.loseSignal()
@@ -296,7 +296,11 @@ struct OnePageTests {
         let shown = try await Self.show(server, store: store)
         defer { shown.window.isHidden = true }
         #expect(shown.library.books.isEmpty && shown.library.continueListening.map(\.id) == ["b1"])
-        try await expect(shown.window, says: ["Three Parts", "8 h 37 min left", "Resume"], not: ["Northern Line 1"])
+        // Only the sync sign says why.
+        try await expect(shown.window, says: ["Three Parts", "8 h 37 min left", "Resume", "Offline"], not: ["Northern Line 1", "Check your connection", "Try Again"])
+        shown.navigation.libraryPage = .series
+        try await expect(shown.window, says: ["Series"], not: ["Check your connection", "Try Again"])
+        shown.navigation.libraryPage = .books
         // On another tab the small player has it.
         shown.navigation.tab = .settings
         try await expect(shown.window, says: ["Three Parts", "13% · 8 h 37 min left"])

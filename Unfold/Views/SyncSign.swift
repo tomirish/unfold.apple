@@ -1,7 +1,8 @@
 import SwiftUI
 import UnfoldKit
 
-/// On top of the Library while the server hasn't got everything heard on this device: a quiet word, and a tap says more.
+/// On top of the Library while the server hasn't got everything heard on this device: a quiet word, and a tap says more and
+/// tries again. No other place in the Library says that the server is away.
 /// At the largest text the word is in the sheet only.
 ///
 /// It comes and goes by fading itself, on glass of its own.
@@ -196,7 +197,7 @@ struct SyncStatus {
         case .sending: "What you heard on this \(Self.device) is on its way to your server."
         case .waiting where isSignInNeeded: "Safe on this \(Self.device). It goes once you sign in again."
         case .waiting: "Safe on this \(Self.device). It goes by itself as soon as your server answers."
-        case .noServer: "Nothing waits to be sent, but your library may be old. Pull it down to try again."
+        case .noServer: "Check your connection. Until it answers only downloaded books play. Nothing waits to be sent."
         case .refused: "Everything else you heard on this \(Self.device) has arrived."
         }
     }
@@ -241,8 +242,8 @@ struct SyncSheet: View {
                 if let last = sync.lastSynced {
                     Section { LabeledContent("Last synced") { Text(Self.time(last)) } }
                 }
-                if !sync.waiting.isEmpty, !app.signInNeeded {
-                    Section { again.disabled(sync.isTrying || status.state == .sending).listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
+                if canTry {
+                    Section { again.disabled(isTrying || status.state == .sending).listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
                 }
             }
             .listSectionSpacing(.compact)
@@ -251,10 +252,13 @@ struct SyncSheet: View {
             .toolbar { DoneItem { dismiss() } }
         }
         // Try Again is in sight on a folded Duo too.
-        .presentationDetents(size.isAccessibilitySize ? [.large] : [sync.waiting.isEmpty ? .medium : .fraction(0.7), .large])
+        .presentationDetents(size.isAccessibilitySize ? [.large] : [canTry ? .fraction(0.7) : .medium, .large])
         // The gray lines are hard to read with covers behind them.
         .presentationBackground(Color(.systemGroupedBackground))
     }
+
+    private var isTrying: Bool { sync.isTrying || library.isLoading }
+    private var canTry: Bool { !app.signInNeeded && (!sync.waiting.isEmpty || library.error != nil) }
 
     private func head(_ status: SyncStatus) -> some View {
         RowStack(spacing: 14) {
@@ -285,7 +289,7 @@ struct SyncSheet: View {
 
     private var again: some View {
         Button { Task { await app.trySyncAgain() } } label: {
-            Text(sync.isTrying ? "Trying" : "Try Again").onAccent().frame(maxWidth: .infinity)
+            Text(isTrying ? "Trying" : "Try Again").onAccent().frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)

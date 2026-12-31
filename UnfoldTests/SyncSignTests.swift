@@ -143,6 +143,20 @@ struct SyncSignTests {
         try await expect(shown.window, says: ["All on your server", "Last synced", "Today"], not: ["Try Again"])
     }
 
+    /// With no other notice in the Library, this is where it says why, and where to try again.
+    @Test func withTheServerAwayTheSheetSaysWhyAndTriesAgain() async throws {
+        let app = try await start()
+        let sync = try #require(app.sync)
+        server.loseSignal()
+        await app.library?.load()
+        let shown = try show(app) { SyncSheet(sync: sync, library: $0, client: $2) }
+        defer { shown.window.isHidden = true }
+        try await expect(shown.window, says: ["Can't reach your server", "Check your connection", "only downloaded books play", "Try Again"])
+        server.loseSignal(false)
+        await app.trySyncAgain()
+        try await expect(shown.window, says: ["All on your server"], not: ["Try Again"])
+    }
+
     @Test func eachSignHasAShapeAndAWordAndEachStateASentence() {
         let signs = SyncModel.Sign.allCases
         #expect(Set(signs.map(\.symbol)).count == signs.count && Set(signs.map(\.word)).count == signs.count)
