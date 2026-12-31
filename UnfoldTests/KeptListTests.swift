@@ -171,6 +171,28 @@ struct KeptListTests {
         await player.stop()
     }
 
+    /// The bar has no background: at the largest text the title went up behind its buttons.
+    @Test func whatGoesUpEndsBelowTheBar() async throws {
+        let (app, player, client) = try await playing()
+        let (window, host) = try window(NowPlayingView(player: player, client: client).environment(app).dynamicTypeSize(.accessibility5), size: CGSize(width: 390, height: 600))
+        host.traitOverrides.horizontalSizeClass = .compact
+        defer { window.isHidden = true }
+        // A Duo has its buttons at the side.
+        guard window.safeAreaInsets.left + window.safeAreaInsets.right == 0 else { return await player.stop() }
+        try await Task.sleep(for: .milliseconds(500))
+        try await expect(window, says: ["Three Parts"])
+        func views(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(views) }
+        let page = try #require(views(host.view).compactMap { $0 as? UIScrollView }.max { $0.contentSize.height < $1.contentSize.height })
+        let bar = try #require(views(host.view).compactMap { $0 as? UINavigationBar }.first)
+        let title = try #require(try Screen.lines(of: window).first { $0.text.contains("Three Parts") }).place
+        // Counted from below, as Vision does.
+        let edge = bar.convert(bar.bounds, to: window).maxY
+        page.setContentOffset(CGPoint(x: 0, y: page.contentOffset.y + (window.bounds.height - title.minY) - edge + 4), animated: false)
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(try !Screen(window).says("Three Parts"))
+        await player.stop()
+    }
+
     /// The end of a book closes the list, and the listener did not.
     @Test func theEndOfTheBookForgetsNothing() async throws {
         defaults.set("chapters", forKey: KeptList.key)

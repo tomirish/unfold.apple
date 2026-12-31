@@ -264,6 +264,7 @@ struct PlayerColumn: View {
     var isMoreInBar = false
     var waiting: WaitingBook?
     @State private var controlsHeight: CGFloat = 340
+    @Environment(\.dynamicTypeSize) private var textSize
     private static let gap: CGFloat = 4
 
     var body: some View {
@@ -292,6 +293,8 @@ struct PlayerColumn: View {
                 .frame(maxWidth: .infinity, minHeight: space.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
+            // At the largest text the title went up behind the buttons of the bar, which has no background.
+            .mask { Rectangle().ignoresSafeArea(edges: textSize.isAccessibilitySize ? [.horizontal, .bottom] : .all) }
         }
     }
 
