@@ -362,7 +362,7 @@ public final class UpNextModel {
     var current: String? { playing ?? heardLast { _ in true }?.id ?? saved.current }
 
     /// The same with what is known of it.
-    var currentBook: UpNextBook? {
+    public var currentBook: UpNextBook? {
         guard let current else { return nil }
         if let book = saved.shelf?.books.first(where: { $0.book.id == current })?.book { return book.isPlayable ? book : nil }
         return library.books.first { $0.id == current }.map(UpNextBook.init)

@@ -1,27 +1,32 @@
 import CarPlay
 import UnfoldKit
 
-/// Unfold in the car (and on HomeView): Continue Listening, Up Next, the library and what is
-/// downloaded, and the system Now Playing screen. Everything comes from the same models the phone uses.
+/// Unfold in the car (and on HomeView): the book the listener is in with Up Next below it, what is new, the library,
+/// and the system Now Playing screen. Everything comes from the same models the phone uses.
 @MainActor
 final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPTabBarTemplateDelegate {
     private var interface: CPInterfaceController?
     /// What each tab holds now.
     private var shown: [ObjectIdentifier: Shown] = [:]
     private var isFollowing = false
+    /// The places kept on the phone, for a library that could not load.
+    private var placesHere: [String: MediaProgress] = [:]
     var app = AppModel.shared
+    /// The phone's choice of lists.
+    var defaults = UserDefaults.standard
+    /// Opens a list over the tabs. Now Playing on top of the deepest, a series' books, is the fourth of the five
+    /// templates CarPlay lets an audio app stack.
+    lazy var open: (CPListTemplate) -> Void = { [weak self] in self?.interface?.pushTemplate($0, animated: true, completion: nil) }
     let continueTab = CPListTemplate(title: "Continue", sections: [])
-    let upNextTab = CPListTemplate(title: "Up Next", sections: [])
+    let newTab = CPListTemplate(title: "New", sections: [])
     let libraryTab = CPListTemplate(title: "Library", sections: [])
-    let downloadedTab = CPListTemplate(title: "Downloaded", sections: [])
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didConnect interfaceController: CPInterfaceController) {
         interface = interfaceController
         app.carSigns.insert(.screen)
         continueTab.tabImage = UIImage(systemName: "play.circle")
-        upNextTab.tabImage = UIImage(systemName: "list.bullet")
+        newTab.tabImage = UIImage(systemName: BookLayouts.Screen.new.symbol)
         libraryTab.tabImage = UIImage(systemName: "books.vertical")
-        downloadedTab.tabImage = UIImage(systemName: "arrow.down.circle")
         let tabs = CPTabBarTemplate(templates: tabs(most: CPTabBarTemplate.maximumTabCount))
         tabs.delegate = self
         interfaceController.setRootTemplate(tabs, animated: false, completion: nil)
@@ -38,12 +43,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         Task { await reload() }
     }
 
-    private var allTabs: [CPListTemplate] { [continueTab, upNextTab, libraryTab, downloadedTab] }
-
-    /// One tab more than the car takes ends Unfold there and then. Where there are fewer places the
-    /// library goes first: a long list is the least use to a driver.
+    /// One tab more than the car takes ends Unfold there and then. New goes first: its books are in the library too.
     func tabs(most: Int) -> [CPListTemplate] {
-        Array((allTabs.count <= most ? allTabs : [continueTab, upNextTab, downloadedTab]).prefix(most))
+        Array((most >= 3 ? [continueTab, newTab, libraryTab] : [continueTab, libraryTab]).prefix(most))
     }
 
     // MARK: Lists
@@ -52,19 +54,19 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     func fillLists() async {
         await app.start()
         followSignIn()
-        if !isFollowing { followUpNext() }
+        if !isFollowing { follow() }
         await reload()
     }
 
-    /// The list changes with every book that ends, and when a book is added on the phone.
-    private func followUpNext() {
+    /// The tabs change with every book that ends or is added on the phone, and with the time heard.
+    private func follow() {
         isFollowing = true
-        withObservationTracking { showUpNext() } onChange: { [weak self] in
-            Task { @MainActor in self?.followUpNext() }
+        withObservationTracking { show() } onChange: { [weak self] in
+            Task { @MainActor in self?.follow() }
         }
     }
 
-    /// Fills the lists again each time someone signs in or out.
+    /// Loads the library again each time someone signs in.
     private func followSignIn() {
         withObservationTracking { _ = app.library } onChange: { [weak self] in
             Task { @MainActor in
@@ -75,85 +77,175 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     }
 
     private func reload() async {
-        guard let library = app.library, let client = app.client else {
-            shown = [:]
-            for tab in allTabs {
-                tab.emptyViewTitleVariants = [app.isLocked ? "Unlock Your iPhone" : "Sign In on iPhone"]
-                tab.emptyViewSubtitleVariants = []
-                tab.updateSections([])
-            }
-            return
-        }
-        for tab in allTabs {
-            tab.emptyViewTitleVariants = ["No Books"]
-            tab.emptyViewSubtitleVariants = ["Nothing here yet."]
-        }
-        upNextTab.emptyViewTitleVariants = ["Nothing Up Next"]
-        upNextTab.emptyViewSubtitleVariants = ["Add books on your iPhone."]
-        showUpNext()
         // What is on the phone needs no server, so it never waits for one.
-        show(CarListing.downloaded(app.downloads.downloaded, limit: CPListTemplate.maximumItemCount), in: downloadedTab, client)
-        if !library.books.isEmpty { showLibrary(library, client) }
+        show()
+        guard let library = app.library else { return }
         await library.load(ifOlderThan: Self.oldAfter)
         guard library === app.library else { return }
-        showLibrary(library, client)
-        if library.couldNotLoad {
-            libraryTab.emptyViewTitleVariants = [library.error == .offline ? "No Connection" : "Can't Load Books"]
-            libraryTab.emptyViewSubtitleVariants = ["Downloaded books still play."]
-        }
-    }
-
-    private func showUpNext() {
-        guard let upNext = app.upNext, let library = app.library, let client = app.client else { return }
-        let listing = CarListing.upNext(picked: upNext.picked, fromSeries: upNext.fromSeries, seriesName: upNext.seriesName,
-                                        progress: library.progress, speed: library.speed, limit: CPListTemplate.maximumItemCount,
-                                        downloaded: Set(app.downloads.downloaded.map(\.id)), isOffline: library.error == .offline)
-        show(listing, in: upNextTab, client)
+        placesHere = library.couldNotLoad ? app.downloadStore.places() : [:]
+        show()
     }
 
     private static let oldAfter: TimeInterval = 300
 
-    private func showLibrary(_ library: LibraryModel, _ client: ABSClient) {
-        let most = CPListTemplate.maximumItemCount
-        show(CarListing.continueListening(library.continueListening, progress: library.progress, speed: library.speed, limit: most), in: continueTab, client)
-        show(CarListing.library(library.books, limit: most, sectionLimit: CPListTemplate.maximumSectionCount), in: libraryTab, client)
+    private func show() {
+        guard let library = app.library, let browse = app.browse, let upNext = app.upNext else {
+            for tab in [continueTab, newTab, libraryTab] { fill(tab, .rows([]), empty: [app.isLocked ? "Unlock Your iPhone" : "Sign In on iPhone"]) }
+            return
+        }
+        let isOffline = isOffline(library), facts = facts(library), most = CPListTemplate.maximumItemCount
+        let empty = !isOffline ? ["No Books", "Nothing here yet."]
+            : [library.error == .offline ? "No Connection" : "Can't Load Books", "Only downloaded books play now."]
+        fill(continueTab, .rows(CarListing.continuing(current(library, upNext, facts), upNext: upNext.books, facts, limit: most)), empty: empty)
+        fill(newTab, .rows(CarListing.newest(browse.newest, facts, limit: most)), empty: empty)
+        if isOffline {
+            fill(libraryTab, .rows(CarListing.downloads(app.downloads.downloaded, facts, limit: most)), empty: empty)
+        } else {
+            let color = UIColor(app.appearance.shades.color).resolvedColor(with: interface?.carTraitCollection ?? .current)
+            fill(libraryTab, library.books.isEmpty ? .rows([]) : .tiles(CarListing.tiles(ListLayout(from: defaults)), color), empty: empty)
+        }
     }
 
-    /// Fills a tab only when its rows changed, so a list being read stays where it is.
-    private func show(_ listing: [CarSection], in tab: CPListTemplate, _ client: ABSClient) {
-        let playing = app.player?.session?.libraryItemId
-        let now = Shown(listing: listing, playing: playing)
-        guard shown[ObjectIdentifier(tab)] != now else { return }
-        shown[ObjectIdentifier(tab)] = now
-        tab.updateSections(sections(listing, client))
+    private func isOffline(_ library: LibraryModel) -> Bool { library.error == .offline || library.couldNotLoad }
+
+    private func facts(_ library: LibraryModel) -> CarFacts {
+        CarFacts(progress: library.progress.merging(placesHere) { told, _ in told }, speed: library.speed,
+                 here: Set(app.downloads.downloaded.map(\.id) + [app.player?.session?.libraryItemId].compactMap(\.self)), isOffline: isOffline(library))
+    }
+
+    /// The book in the player, or the one heard last. With no library that is the one Up Next goes by.
+    private func current(_ library: LibraryModel, _ upNext: UpNextModel, _ facts: CarFacts) -> BookSummary? {
+        if let session = app.player?.session {
+            return BookSummary(id: session.libraryItemId, title: session.displayTitle ?? "", author: session.displayAuthor ?? "", duration: session.duration)
+        }
+        return library.continueListening.first ?? (library.couldNotLoad ? upNext.currentBook?.summary : nil).flatMap { facts.isInProgress($0.id) ? $0 : nil }
+    }
+
+    private enum Content: Equatable {
+        case rows([CarSection]), tiles([BookLayouts.Screen], UIColor)
     }
 
     private struct Shown: Equatable {
-        let listing: [CarSection]
+        let content: Content
+        let empty: [String]
         let playing: String?
     }
 
-    private func sections(_ listing: [CarSection], _ client: ABSClient) -> [CPListSection] {
-        listing.map { section in
-            CPListSection(items: section.rows.map { item($0, client) }, header: section.header, sectionIndexTitle: section.header)
+    /// Fills a tab only when its rows changed, so a list being read stays where it is. A time that went on changes in its row.
+    private func fill(_ tab: CPListTemplate, _ content: Content, empty: [String]) {
+        let now = Shown(content: content, empty: empty, playing: app.player?.session?.libraryItemId), before = shown[ObjectIdentifier(tab)]
+        guard before != now else { return }
+        shown[ObjectIdentifier(tab)] = now
+        tab.emptyViewTitleVariants = Array(empty.prefix(1))
+        tab.emptyViewSubtitleVariants = Array(empty.dropFirst())
+        switch content {
+        case .tiles(let lists, let color): tab.updateSections([CPListSection(items: tiles(lists, color))])
+        case .rows(let sections):
+            if case .rows(let old)? = before?.content, before?.playing == now.playing, CarListing.sameButForDetails(old, sections) {
+                for (item, row) in zip(tab.sections.flatMap(\.items), sections.flatMap(\.rows)) { (item as? CPListItem)?.setDetailText(row.detail) }
+            } else {
+                tab.updateSections(self.sections(sections) { [weak self] in await self?.play($0) })
+            }
         }
     }
 
-    private func item(_ row: CarRow, _ client: ABSClient) -> CPListItem {
-        let kept = CoverStore.shared.kept(for: row.id, pixels: 180)
+    // MARK: The library
+
+    /// Two columns of symbols and names. The car takes only so many in one row item.
+    private func tiles(_ lists: [BookLayouts.Screen], _ color: UIColor) -> [CPListImageRowItem] {
+        stride(from: 0, to: lists.count, by: CPMaximumNumberOfGridImages).map { start in
+            let part = Array(lists[start..<min(lists.count, start + CPMaximumNumberOfGridImages)])
+            let item = CPListImageRowItem(text: nil, condensedElements: part.map {
+                CPListImageRowItemCondensedElement(image: Self.picture($0.symbol, color), imageShape: .roundedRectangle, title: $0.carTitle, subtitle: nil,
+                                                   accessorySymbolName: nil)
+            }, allowsMultipleLines: true)
+            item.listImageRowHandler = { [weak self] _, index, done in
+                Task { @MainActor in
+                    await self?.open(part[index])
+                    done()
+                }
+            }
+            return item
+        }
+    }
+
+    /// The symbol in the middle of a picture as large as the car wants it, so that it is not stretched to the edges.
+    private static func picture(_ symbol: String, _ color: UIColor) -> UIImage {
+        let size = CPListImageRowItemCondensedElement.maximumImageSize
+        let image = UIImage(systemName: symbol, withConfiguration: UIImage.SymbolConfiguration(pointSize: size.height * 0.6))?
+            .withTintColor(color, renderingMode: .alwaysOriginal)
+        return UIGraphicsImageRenderer(size: size).image { _ in
+            guard let image else { return }
+            image.draw(at: CGPoint(x: (size.width - image.size.width) / 2, y: (size.height - image.size.height) / 2))
+        }
+    }
+
+    /// Opens what a tile stands for.
+    private func open(_ list: BookLayouts.Screen) async {
+        guard let library = app.library, let browse = app.browse else { return }
+        let most = CPListTemplate.maximumItemCount, facts = facts(library)
+        switch list {
+        case .series: openShelves(list.title, browse.series)
+        case .authors: openShelves(list.title, browse.authors)
+        case .narrators: openShelves(list.title, browse.narrators)
+        case .lists:
+            if browse.lists == nil { await browse.loadLists() }
+            let lists = browse.lists ?? []
+            open(list.title, [CarSection(header: nil, rows: lists.prefix(most).map {
+                CarRow(id: $0.id, title: $0.name, detail: bookCount($0.books.count), cover: $0.covers.first?.id)
+            })]) { [weak self] id in lists.first { $0.id == id }.map { self?.openBooks($0.name, $0.books) } }
+        case .downloads: open(list.title, CarListing.downloads(app.downloads.downloaded, facts, limit: most))
+        default: open(list.carTitle, CarListing.library(library.books, facts, limit: most, sectionLimit: CPListTemplate.maximumSectionCount))
+        }
+    }
+
+    private func openShelves(_ title: String, _ shelves: [Shelf]) {
+        open(title, [CarSection(header: nil, rows: shelves.prefix(CPListTemplate.maximumItemCount).map {
+            CarRow(id: $0.id, title: $0.name, detail: bookCount($0.count), cover: $0.covers.first?.id)
+        })]) { [weak self] id in shelves.first { $0.id == id }.map { self?.openBooks($0.name, $0.entries.map(\.book)) } }
+    }
+
+    private func openBooks(_ title: String, _ books: [BookSummary]) {
+        guard let library = app.library else { return }
+        open(title, CarListing.books(books, facts(library), limit: CPListTemplate.maximumItemCount))
+    }
+
+    /// `tap` is told the row's id. Without one a tap plays the book.
+    private func open(_ title: String, _ listing: [CarSection], tap: ((String) async -> Void)? = nil) {
+        let list = CPListTemplate(title: title, sections: sections(listing, tap ?? { [weak self] in await self?.play($0) }))
+        list.emptyViewTitleVariants = ["Nothing Here"]
+        open(list)
+    }
+
+    // MARK: Rows
+
+    private func sections(_ listing: [CarSection], _ tap: @escaping (String) async -> Void) -> [CPListSection] {
+        listing.map { section in
+            let items = section.rows.map { item($0, tap) }
+            // Up Next has the app's symbol. A letter is for the index at the side.
+            guard let header = section.header, header == PlayerPanel.upNext.title else {
+                return CPListSection(items: items, header: section.header, sectionIndexTitle: section.header.flatMap { $0.count == 1 ? $0 : nil })
+            }
+            return CPListSection(items: items, header: header, headerSubtitle: nil, headerImage: UIImage(systemName: PlayerPanel.upNext.symbol),
+                                 headerButton: nil, sectionIndexTitle: nil)
+        }
+    }
+
+    private func item(_ row: CarRow, _ tap: @escaping (String) async -> Void) -> CPListItem {
+        let kept = row.cover.flatMap { CoverStore.shared.kept(for: $0, pixels: 180) }
         let item = CPListItem(text: row.title, detailText: row.detail, image: kept ?? UIImage(systemName: "book.closed"))
         item.accessoryType = .none
         item.isPlaying = app.player?.session?.libraryItemId == row.id
-        item.handler = { [weak self] _, done in
+        item.handler = { _, done in
             Task { @MainActor in
-                await self?.play(row.id)
+                await tap(row.id)
                 done()
             }
         }
-        if kept == nil {
+        if kept == nil, let cover = row.cover, let client = app.client {
             let saved = app.downloadStore
             Task {
-                if let image = await CoverStore.shared.image(for: row.id, pixels: 180, client: client, saved: saved) { item.setImage(image) }
+                if let image = await CoverStore.shared.image(for: cover, pixels: 180, client: client, saved: saved) { item.setImage(image) }
             }
         }
         return item
@@ -187,4 +279,8 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
         CPNowPlayingTemplate.shared.updateNowPlayingButtons([rate])
     }
+}
+
+private extension BookLayouts.Screen {
+    var carTitle: String { self == .books ? "All Books" : title }
 }

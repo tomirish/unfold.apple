@@ -162,7 +162,7 @@ struct PDFOnlyDownloadTests {
         let opened = OpenedFile(map, of: book.id, store: store, client: offline)
         await opened.open()
         #expect(opened.state == .ready(store.fileURL(for: book.id, name: "extra-77.pdf")))
-        #expect(CarListing.downloaded(model.downloaded, limit: 9).isEmpty)
+        #expect(CarListing.downloads(model.downloaded, CarFacts(progress: [:], speed: { _ in 1 }, here: [book.id], isOffline: true), limit: 9).isEmpty)
     }
 
     @Test func oneThatTheServerRefusesFailsTheDownload() async throws {

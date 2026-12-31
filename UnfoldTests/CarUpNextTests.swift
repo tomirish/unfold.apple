@@ -19,7 +19,7 @@ private func seriesApp(_ server: SeriesServer, _ store: DownloadStore? = nil) ->
     return AppModel(store: InMemorySecretStore(person()), transport: server, downloadStore: store ?? DownloadStore(root: folder)) { SilentEngine() }
 }
 
-/// Up Next in the car. CarPlay itself is not here: these are the tabs and rows given to it.
+/// The car's tabs and what they open. CarPlay itself is not here: these are the tabs and rows given to it.
 @MainActor
 @Suite(.serialized)
 struct CarUpNextTests {
@@ -33,15 +33,25 @@ struct CarUpNextTests {
     }
 
     private func titles(_ car: CarPlaySceneDelegate) -> [String] {
-        car.upNextTab.sections.flatMap(\.items).compactMap { ($0 as? CPListItem)?.text }
+        rows(car.continueTab).dropFirst().compactMap(\.text)
     }
 
-    @Test func theCarHasRoomForFourTabs() {
+    private func rows(_ list: CPListTemplate?) -> [CPListItem] { (list?.sections ?? []).flatMap(\.items).compactMap { $0 as? CPListItem } }
+
+    private func tap(_ item: CPListItem) async { await withCheckedContinuation { done in item.handler?(item) { done.resume() } } }
+
+    private func tiles(_ car: CarPlaySceneDelegate) -> CPListImageRowItem? { car.libraryTab.sections.first?.items.first as? CPListImageRowItem }
+
+    private func names(_ car: CarPlaySceneDelegate) -> [String] {
+        (tiles(car)?.elements ?? []).compactMap { ($0 as? CPListImageRowItemCondensedElement)?.title }
+    }
+
+    @Test func theCarHasThreeTabs() {
         let car = CarPlaySceneDelegate()
-        #expect(car.tabs(most: 5).map(\.title) == ["Continue", "Up Next", "Library", "Downloaded"])
-        #expect(car.tabs(most: 4).count == 4)
-        #expect(car.tabs(most: 3).map(\.title) == ["Continue", "Up Next", "Downloaded"])
-        #expect(car.tabs(most: 2).count == 2)
+        #expect(car.tabs(most: 5).map(\.title) == ["Continue", "New", "Library"])
+        #expect(car.tabs(most: 3).count == 3)
+        #expect(car.tabs(most: 2).map(\.title) == ["Continue", "Library"])
+        #expect(car.tabs(most: 1).count == 1)
         #expect(car.tabs(most: CPTabBarTemplate.maximumTabCount).count <= CPTabBarTemplate.maximumTabCount)
         print("CARTABS \(CPTabBarTemplate.maximumTabCount)")
     }
@@ -49,20 +59,63 @@ struct CarUpNextTests {
     @Test func theQueueIsThereInItsOrderAndFollowsThePhone() async throws {
         let app = seriesApp(server), car = await car(app)
         #expect(await wait { titles(car) == ["Book n2", "Book n3", "Book n4"] }, "\(titles(car))")
-        #expect(car.upNextTab.sections.map(\.header) == ["North"])
+        #expect(car.continueTab.sections.map(\.header) == [nil, "Up Next"])
+        #expect(rows(car.continueTab).first?.text == "Book n1" && rows(car.continueTab).first?.detailText == "8 h 37 min left")
         // Added on the phone, with nobody touching the car.
         await app.upNext?.add(["alone"])
         #expect(await wait { titles(car).first == "Book alone" }, "\(titles(car))")
-        #expect(car.upNextTab.sections.map(\.header) == ["Your Picks", "North"])
     }
 
     @Test func aTapPlaysTheBookAndItLeavesTheList() async throws {
         let app = seriesApp(server), car = await car(app)
         #expect(await wait { titles(car).count == 3 })
-        let item = try #require(car.upNextTab.sections.first?.items.first as? CPListItem)
-        await withCheckedContinuation { done in item.handler?(item) { done.resume() } }
+        await tap(rows(car.continueTab)[1])
         #expect(app.player?.session?.libraryItemId == "n2" && app.player?.isPlaying == true)
         #expect(await wait { titles(car) == ["Book n3", "Book n4"] }, "\(titles(car))")
+        #expect(rows(car.continueTab).first?.text == "Book n2" && rows(car.continueTab).first?.isPlaying == true)
+        await app.player?.stop()
+    }
+
+    /// The time goes on in the row, and the list is not made again under the driver's finger.
+    @Test func theTimeGoesOnInItsRow() async throws {
+        let app = seriesApp(server), car = await car(app)
+        #expect(await wait { titles(car).count == 3 })
+        let row = try #require(rows(car.continueTab).first)
+        app.library?.note(MediaProgress(libraryItemId: "n1", currentTime: 8600, duration: 36_000, isFinished: false))
+        #expect(await wait { row.detailText == "7 h 37 min left" })
+        #expect(rows(car.continueTab).first === row)
+    }
+
+    @Test func newIsThePhonesList() async throws {
+        let app = seriesApp(server), car = await car(app)
+        #expect(await wait { rows(car.newTab).count == 5 })
+        #expect(rows(car.newTab).map(\.text) == app.browse?.newest.map(\.title))
+    }
+
+    /// All books, then the lists the phone shows. A series opens its books, and a tap there plays one.
+    @Test func aTileOpensItsListAndASeriesItsBooks() async throws {
+        let defaults = UserDefaults(suiteName: "unfold-car-\(UUID().uuidString)")!
+        var layout = ListLayout()
+        layout[.authors] = false
+        layout[.narrators] = true
+        layout.keep(in: defaults)
+        let app = seriesApp(server), car = CarPlaySceneDelegate()
+        car.app = app
+        car.defaults = defaults
+        var opened: [CPListTemplate] = []
+        car.open = { opened.append($0) }
+        await car.fillLists()
+        await app.browse?.settled()
+        #expect(names(car) == ["All Books", "Series", "Downloads", "Narrators"])
+        let item = try #require(tiles(car))
+        await withCheckedContinuation { done in item.listImageRowHandler?(item, 0) { done.resume() } }
+        #expect(opened.last?.title == "All Books" && rows(opened.last).count == 5)
+        await withCheckedContinuation { done in item.listImageRowHandler?(item, 1) { done.resume() } }
+        #expect(opened.last?.title == "Series" && rows(opened.last).map(\.text) == ["North"] && rows(opened.last).first?.detailText == "4 books")
+        await tap(try #require(rows(opened.last).first))
+        #expect(opened.last?.title == "North" && rows(opened.last).map(\.text) == ["Book n1", "Book n2", "Book n3", "Book n4"])
+        await tap(rows(opened.last)[2])
+        #expect(app.player?.session?.libraryItemId == "n3" && opened.count == 3)
         await app.player?.stop()
     }
 
@@ -80,20 +133,24 @@ struct CarUpNextTests {
 
         let app = seriesApp(server, store), car = await car(app)
         #expect(await wait { titles(car) == ["Book n2", "Book n3", "Book n4"] }, "\(titles(car))")
-        let items = car.upNextTab.sections.flatMap(\.items).compactMap { $0 as? CPListItem }
+        let items = Array(rows(car.continueTab).dropFirst())
         #expect(items.map(\.detailText) == ["Needs a connection", "Ben Example · 10 h 0 min", "Needs a connection"])
-        await withCheckedContinuation { done in items[1].handler?(items[1]) { done.resume() } }
+        // The book heard before the tunnel, with its place. New and Library have what is on the phone.
+        #expect(rows(car.continueTab).first?.text == "Book n1")
+        #expect(rows(car.newTab).map(\.text) == ["Book n3"] && rows(car.libraryTab).map(\.text) == ["Book n3"])
+        #expect(car.libraryTab.sections.map(\.header) == ["Downloads"])
+        await tap(items[1])
         #expect(app.player?.session?.libraryItemId == "n3" && app.player?.isPlaying == true)
         await app.player?.stop()
     }
 
-    @Test func anEmptyListSaysWhatToDo() async {
+    @Test func withNothingUpNextThereIsOnlyTheBook() async {
         let app = seriesApp(server)
         await app.start()
         app.upNext?.continuesSeries = false
         defer { app.upNext?.continuesSeries = true }
         let car = await car(app)
-        #expect(titles(car).isEmpty && car.upNextTab.emptyViewTitleVariants == ["Nothing Up Next"])
+        #expect(car.continueTab.sections.map(\.header) == [nil] && rows(car.continueTab).map(\.text) == ["Book n1"])
     }
 }
 

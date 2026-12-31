@@ -65,8 +65,13 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
   it was last written, so a crash never leaves it playing. A field added to the file is optional: the
   widgets may read one an older Unfold wrote. The picked color is a file of its own (`color.json`): it belongs
   to the device, so it stays when the account signs out.
-- The car has four tabs. How many it takes is the system's say (`CPTabBarTemplate.maximumTabCount`), and it
-  ends an app that gives it more: with fewer places the library goes first.
+- The car has three tabs since 2026-12-31. Continue is the book the listener is in with Up Next below it, New the same
+  list as on the phone. Library has a tile for all books and for each list the phone shows, in its order (`CarListing.tiles`),
+  without those that have a tab. A tile opens its list, a series, a person or a list its books, and a tap on a book plays it.
+  With no connection New has only what is downloaded, and Library is the downloaded books themselves, in the order of
+  their series. How many tabs it takes is the system's say (`CPTabBarTemplate.maximumTabCount`), and it ends an app that
+  gives it more: with fewer places New goes first. An audio app may stack five templates, and the deepest way here has four.
+- A list in the car is filled again only when its books change; the time heard changes in its row.
 - The sleep timer alone decides how loud the sound is and whether the accelerometer is on, so every
   way out of its last stretch brings back the full sound (`SleepWatch`). The true stopping place is
   saved; the rewind after sleep comes with the next Play, is never added to another rewind, and is

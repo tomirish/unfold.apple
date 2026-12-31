@@ -24,6 +24,9 @@ public struct UpNextBook: Codable, Sendable, Equatable, Identifiable {
         self.isPlayable = isPlayable
     }
 
+    /// Said of one that is not on the device while there is no connection.
+    public static let needsConnection = "Needs a connection"
+
     public var summary: BookSummary { BookSummary(id: id, title: title, author: author, duration: duration) }
 }
 

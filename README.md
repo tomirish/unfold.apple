@@ -76,11 +76,11 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 ## Slice 4: CarPlay
 
-- Four tabs in the car: Continue Listening, Up Next in the order it plays, the library by first letter,
-  and Downloaded.
+- Three tabs in the car: Continue, the book you're in with Up Next below it; New, the books added last; and
+  Library, a tile for all books and for each list you have turned on in the app.
 - Choosing a book plays it and opens the system Now Playing screen, with a speed button that steps
   through 1x to 2x. Chapters skip with the car's next and previous buttons.
-- With no connection, Downloaded still plays, and Up Next says which books need one. Apple HomeView shows Unfold the same way.
+- With no connection, Library is your downloaded books, New has only those, and Up Next says which books need one. Apple HomeView shows Unfold the same way.
 - The CarPlay audio entitlement is in `Unfold/Unfold.entitlements`; a signed build needs it on the
   App ID's provisioning profile.
 

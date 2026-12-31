@@ -369,9 +369,9 @@ struct AccountAppTests {
         let car = CarPlaySceneDelegate()
         car.app = app
         await car.fillLists()
-        #expect(car.libraryTab.emptyViewTitleVariants == ["Can't Load Books"])
-        #expect(car.libraryTab.emptyViewSubtitleVariants == ["Downloaded books still play."])
-        #expect(car.downloadedTab.sections.first?.items.count == 1)
+        #expect(car.continueTab.emptyViewTitleVariants == ["Can't Load Books"])
+        #expect(car.continueTab.emptyViewSubtitleVariants == ["Only downloaded books play now."])
+        #expect(car.libraryTab.sections.first?.items.count == 1 && car.libraryTab.sections.first?.header == "Downloads")
     }
 }
 
