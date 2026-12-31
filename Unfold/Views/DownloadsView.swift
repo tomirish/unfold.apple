@@ -115,13 +115,13 @@ struct DownloadRow: View {
                     .foregroundStyle(.secondary).monospacedDigit()
             } action: {
                 if isPaused {
-                    button("Resume", "arrow.down.circle") { await downloads.goOn(book.id) }
+                    button("Resume Download,", "arrow.down.circle") { await downloads.goOn(book.id) }
                 } else {
-                    button("Pause", "pause.circle") { await downloads.pause(book.id) }
+                    button("Pause Download,", "pause.circle") { await downloads.pause(book.id) }
                 }
             }
         case .failed(let reason):
-            row { Text(reason).foregroundStyle(.red) } action: { button("Try Again", "arrow.clockwise.circle") { await downloads.goOn(book.id) } }
+            row { Text(reason).foregroundStyle(.red) } action: { button("Try Again,", "arrow.clockwise.circle") { await downloads.goOn(book.id) } }
         default:
             LibraryRow(book: book.summary, note: size.map { DownloadsView.text(Int64($0)) }, tools: tools)
         }
