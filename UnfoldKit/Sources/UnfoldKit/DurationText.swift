@@ -12,22 +12,10 @@ public enum DurationText {
         return minutes == 0 && seconds > 0 ? (0, 1) : (minutes / 60, minutes % 60)
     }
 
-    /// A plain time as a person would name it: "2 h", "90 min", "45 min".
-    static func plain(_ seconds: Double) -> String {
-        let (h, m) = parts(seconds)
-        return h > 0 && m == 0 ? "\(h)\u{a0}h" : "\(h * 60 + m)\u{a0}min"
-    }
-
     /// For tight places: "4 h 31 m", "42 min".
     public static func short(_ seconds: Double) -> String {
         let (h, m) = parts(seconds)
-        return h > 0 && m > 0 ? "\(h)\u{a0}h\u{a0}\(m)\u{a0}m" : plain(seconds)
-    }
-
-    /// Over a bar: "50 m", "1 h 30", "2 h".
-    public static func brief(_ seconds: Double) -> String {
-        let (h, m) = parts(seconds)
-        return h == 0 ? "\(m)\u{a0}m" : m == 0 ? "\(h)\u{a0}h" : "\(h)\u{a0}h\u{a0}\(m)"
+        return h > 0 && m > 0 ? "\(h)\u{a0}h\u{a0}\(m)\u{a0}m" : length(seconds)
     }
 
     /// For VoiceOver: "18 hours, 4 minutes".

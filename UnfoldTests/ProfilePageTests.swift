@@ -193,4 +193,21 @@ struct ProfilePageTests {
         #expect(ProfileView.figures(recap, knowsBooks: false).map(\.name) == ["Minutes", "Day"])
         #expect(ProfileView.origin(recap)?.hasSuffix("1 more book is only marked finished on your server and is not counted here.") == true)
     }
+
+    /// An open Duo is 950 wide, with the tabs at its right side.
+    @Test func theHalvesMeetOnTheFold() {
+        #expect(HalfPlace.crease(left: 16, width: 850, screen: 950) == 459)
+        #expect(HalfPlace.crease(left: 16, width: 370, screen: 402) == 185)
+        // The player beside the pages, and a window far from the middle.
+        #expect(HalfPlace.crease(left: 491, width: 380, screen: 950) == 190)
+        #expect(HalfPlace.crease(left: 0, width: 600, screen: 1400) == 300)
+    }
+
+    /// The page is laid out for the width it measures, and that adds up to a last digit more.
+    @Test func aRoundingErrorIsNoOtherPlace() {
+        let place = HalfPlace(CGRect(x: 16, y: 0, width: 835, height: 0))
+        #expect(HalfPlace(CGRect(x: 15.99999999999983, y: 0, width: 835.0000000000003, height: 0)) == place)
+        #expect(HalfPlace(CGRect(x: 16.00000000000017, y: 0, width: 834.9999999999997, height: 0)) == place)
+        #expect(HalfPlace(CGRect(x: 16, y: 0, width: 834.6666666666667, height: 0)).width <= 834.6666666666667)
+    }
 }

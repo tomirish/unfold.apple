@@ -14,7 +14,7 @@ struct ListBesidePage<List: View, Page: View>: View {
 
     var body: some View {
         GeometryReader { space in
-            let half = !isWide ? space.size.width : isHalf ? BookPlace(space.frame(in: .global)).crease : min(400, space.size.width / 2)
+            let half = !isWide ? space.size.width : isHalf ? HalfPlace(space.frame(in: .global)).crease : min(400, space.size.width / 2)
             HStack(spacing: 0) {
                 HStack(spacing: 0) {
                     list

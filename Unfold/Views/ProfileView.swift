@@ -13,7 +13,7 @@ struct ProfileView: View {
     let open: (String) -> Void
     @State private var recap: ListeningRecap?
     @State private var showsAll = false
-    @State private var place = BookPlace()
+    @State private var place = HalfPlace()
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -51,7 +51,7 @@ struct ProfileView: View {
             }
             // As wide as the page offers, and never as wide as what is in it: the halves are laid out for this width.
             .frame(minWidth: 0, maxWidth: .infinity)
-            .onGeometryChange(for: CGRect.self) { CGRect(x: $0.frame(in: .global).minX, y: 0, width: $0.size.width, height: 0) } action: { place = BookPlace($0) }
+            .onGeometryChange(for: CGRect.self) { CGRect(x: $0.frame(in: .global).minX, y: 0, width: $0.size.width, height: 0) } action: { place = HalfPlace($0) }
             .padding(.horizontal)
             .padding(.bottom, 24)
             .frame(maxWidth: 1000)
@@ -175,8 +175,9 @@ struct ProfileView: View {
     static func facts(_ year: ListeningRecap.Year, today: CalendarDay) -> [Fact] {
         var facts: [Fact] = []
         if let series = year.series {
-            let books = count(series.books, "book"), hours = Tile(hours: series.seconds, name: "")
-            facts.append(Fact(title: "Longest Series", bookID: series.last, name: series.name, detail: "\(books) · \(hours.value)", spoken: "\(books), \(hours.spoken)"))
+            // In whole hours once there is one.
+            let books = count(series.books, "book"), time = series.seconds < 3600 ? series.seconds : (series.seconds / 3600).rounded(.down) * 3600
+            facts.append(Fact(title: "Longest Series", bookID: series.last, name: series.name, detail: "\(books) · \(DurationText.length(time))", spoken: "\(books), \(DurationText.spoken(time))"))
         }
         if let book = year.book {
             facts.append(Fact(title: "Longest Book", bookID: book.id, name: book.title, detail: DurationText.length(book.duration), spoken: DurationText.spoken(book.duration)))

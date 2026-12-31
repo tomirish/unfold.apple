@@ -225,15 +225,4 @@ struct FoldedStripViewTests {
         #expect(await shows(0, window, x: 395))
         #expect((5...16).contains(server.asked), "\(server.asked)")
     }
-
-    @Test func theEvenStripAsksOnlyForWhatIsOnTheScreen() async throws {
-        let (window, _) = try show(AnyView(VStack(spacing: 0) {
-            FoldedStripView(bookIDs: (0..<90).map { "r\($0)" }, client: client)
-            Spacer(minLength: 0)
-        }.ignoresSafeArea()))
-        defer { window.isHidden = true }
-        #expect(await shows(0, window, x: 30, y: 40))
-        #expect(await shows(0, window, x: 360, y: 40))
-        #expect((7...20).contains(server.asked), "\(server.asked)")
-    }
 }

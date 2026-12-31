@@ -103,6 +103,17 @@ import Testing
         #expect(recap.books == 0 && recap.days == 0 && recap.since == nil && recap.months.isEmpty && recap.year.isEmpty)
     }
 
+    /// The server files the listening by its own clock, and that may be on another day than the listener's.
+    @Test(arguments: [(["2026-12-24": 600.0, "2026-12-23": 60], 600.0, "2026-12-24"), (["2026-12-23": 60], 0, "2026-12-24"),
+                      (["2026-12-22": 600, "2026-12-21": 60], 600, "2026-12-22"), (["2026-12-22": 600], nil, "2026-12-23"),
+                      (["2026-12-24": 600], nil, "2026-12-24")] as [([String: Double], Double?, String)])
+    func whichDayItIsOnTheServer(days: [String: Double], today: Double?, is expected: String) throws {
+        var body: [String: Any] = ["days": days]
+        body["today"] = today
+        let stats = try JSONDecoder().decode(ListeningStats.self, from: JSONSerialization.data(withJSONObject: body))
+        #expect(ListeningRecap.serverToday(stats, listenersToday: day("2026-12-23")) == day(expected))
+    }
+
     /// From the answers: the last sessions of any device, then where this one stopped if that is the place still, then the stamp.
     @MainActor @Test func lastHeardIsTheBestThereIs() async throws {
         let net = FakeTransport { request in

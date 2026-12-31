@@ -40,14 +40,9 @@ struct BookTitleTests {
 
     @Test func whatWasListenedTo() throws {
         let stats = try read(ListeningStats.self, #"""
-            {"items":{"b":{"id":"b","timeListening":60,"mediaMetadata":{"title":"\#(long)","authors":[]}}},
-             "recentSessions":[{"id":"s","displayTitle":"\#(long)","timeListening":60,"date":"2026-12-23"},{"id":"t","timeListening":5}]}
+            {"items":{"b":{"id":"b","timeListening":60,"mediaMetadata":{"title":"\#(long)","authors":[]}}}}
             """#)
         #expect(stats.items?.map(\.title) == [short])
-        #expect(stats.recentSessions.map(\.displayTitle) == [short, nil] && stats.recentSessions.first?.date == "2026-12-23")
-        for told in [#""displayTitle":"\#(long)""#, #""mediaMetadata":{"title":"\#(long)","authors":[]}"#] {
-            #expect(try read(ListenedSession.self, #"{"id":"s","libraryItemId":"b",\#(told)}"#).title == short)
-        }
     }
 
     @Test func upNextAndTheListsOfTheServer() async throws {

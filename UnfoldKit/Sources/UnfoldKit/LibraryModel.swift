@@ -212,11 +212,6 @@ public final class LibraryModel {
     /// A book of this library, or one on the device that stands in for it.
     private func known(_ id: String) -> BookSummary? { (couldNotLoad ? downloaded : books).first { $0.id == id } }
 
-    /// False only for a book that is known to be gone: its library is the one loaded, and it is not in it.
-    public func mayHave(_ book: DayBook) -> Bool {
-        books.isEmpty || book.libraryID.map { $0 != current?.id } ?? false || books.contains { $0.id == book.id }
-    }
-
     public func choose(_ library: Library) async {
         if library != current {
             books = []

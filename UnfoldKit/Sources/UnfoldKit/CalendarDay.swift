@@ -41,12 +41,6 @@ public struct CalendarDay: Hashable, Comparable, Sendable, Identifiable {
         CalendarDay(CalendarMonth.calendar.date(byAdding: .day, value: days, to: date)!, in: .gmt)
     }
 
-    /// How many days from this one to that one.
-    func days(to other: CalendarDay) -> Int { Int((other.date.timeIntervalSince(date) / 86_400).rounded()) }
-
-    /// 1 for Sunday to 7 for Saturday, as `Calendar` counts.
-    public var weekday: Int { CalendarMonth.calendar.component(.weekday, from: date) }
-
     public static func < (a: CalendarDay, b: CalendarDay) -> Bool { (a.month, a.day) < (b.month, b.day) }
 }
 
@@ -68,16 +62,12 @@ public struct CalendarMonth: Hashable, Comparable, Sendable, Identifiable {
 
     public var id: Int { year * 12 + month }
     public var first: CalendarDay { CalendarDay(month: self, day: 1) }
-    public var days: [CalendarDay] { (1...length).map { CalendarDay(month: self, day: $0) } }
     var length: Int { Self.calendar.range(of: .day, in: .month, for: first.date)!.count }
 
     public func adding(_ months: Int) -> CalendarMonth {
         let count = year * 12 + (month - 1) + months
         return CalendarMonth(year: count / 12, month: count % 12 + 1)
     }
-
-    /// How many places a calendar leaves empty before the 1st.
-    public func blanks(firstWeekday: Int) -> Int { (first.weekday - firstWeekday + 7) % 7 }
 
     public static func < (a: CalendarMonth, b: CalendarMonth) -> Bool { (a.year, a.month) < (b.year, b.month) }
 }

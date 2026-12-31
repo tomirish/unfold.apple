@@ -281,3 +281,13 @@ private struct StripRoom: Layout {
         for view in subviews { view.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size)) }
     }
 }
+
+/// The light comes from the left: a panel that turns away from it darkens towards its far edge.
+struct FoldShade: View {
+    let falls: Bool
+
+    var body: some View {
+        LinearGradient(colors: [.black.opacity(falls ? 0.02 : 0.5), .black.opacity(falls ? 0.34 : 0.12)],
+                       startPoint: .leading, endPoint: .trailing)
+    }
+}

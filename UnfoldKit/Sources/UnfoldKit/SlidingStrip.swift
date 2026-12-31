@@ -7,6 +7,21 @@ import CoreGraphics
 /// `at` is the place in the series that lies open, counted from 0; between two books it is a fraction. The
 /// first book lies open at the left of the page, the last at its right, and the others in between.
 public struct SlidingStrip: Sendable, Equatable {
+    /// A cover on its panel of the folded paper: every one leans the other way and the edges meet.
+    public struct Panel: Sendable, Equatable {
+        /// The place of its cover among all of them.
+        public let index: Int
+        public let width: CGFloat
+        /// How far each edge hangs below the top of the strip.
+        public let left: CGFloat
+        public let right: CGFloat
+
+        /// Lays a square cover of this side on the panel, from the strip's top left corner.
+        public func transform(side: CGFloat) -> CGAffineTransform {
+            CGAffineTransform(a: width / side, b: (right - left) / side, c: 0, d: 1, tx: 0, ty: left)
+        }
+    }
+
     public let count: Int
     /// Of the page's column. The strip itself goes on to the edges of the screen.
     public let width: CGFloat
@@ -75,8 +90,8 @@ public struct SlidingStrip: Sendable, Equatable {
         CGFloat(index) * fold + (side - fold) * min(max(0, CGFloat(index) - place), 1)
     }
 
-    public func panel(_ index: Int, at place: CGFloat) -> FoldedStrip.Panel {
-        FoldedStrip.Panel(index: index, width: fold + (side - fold) * openness(of: index, at: place),
+    public func panel(_ index: Int, at place: CGFloat) -> Panel {
+        Panel(index: index, width: fold + (side - fold) * openness(of: index, at: place),
                           left: edge(index, at: place), right: edge(index + 1, at: place))
     }
 

@@ -64,7 +64,7 @@ public struct ListeningRecap: Sendable, Equatable {
     /// last where that is known better than by the server's stamp, which moves when a book is only touched.
     init(stats: ListeningStats, progress: [String: MediaProgress], books: (String) -> BookSummary?, series: (String) -> [String],
          lastHeard: (String) -> Date?, now: Date, timeZone: TimeZone) {
-        let today = ListeningSummary.serverToday(stats, listenersToday: CalendarDay(now, in: timeZone))
+        let today = Self.serverToday(stats, listenersToday: CalendarDay(now, in: timeZone))
         // A day to come is from a device whose clock is wrong.
         let heard = (stats.days ?? [:]).filter { $0.key <= today }
         let items = stats.items ?? []
@@ -114,6 +114,40 @@ public struct ListeningRecap: Sendable, Equatable {
                     day: days.count >= 7 ? biggest.map { DayTotal(day: $0.key, seconds: $0.value) } : nil,
                     run: run.flatMap { $0.days >= 3 ? $0 : nil })
     }
+
+    /// The server names days by its own clock and doesn't say which day it is on. Its date is the
+    /// listener's, or a day either side when they are in other time zones; the day whose listening
+    /// adds up to the server's figure for today tells which.
+    static func serverToday(_ stats: ListeningStats, listenersToday: CalendarDay) -> CalendarDay {
+        guard let days = stats.days else { return listenersToday }
+        let next = listenersToday.adding(1)
+        guard let today = stats.today else { return days[next] == nil ? listenersToday : next }
+        return [listenersToday, next, listenersToday.adding(-1)].first { abs((days[$0] ?? 0) - today) < 0.5 } ?? listenersToday
+    }
+}
+
+public struct Streak: Equatable, Sendable {
+    public let days: Int
+    public let end: CalendarDay
+
+    /// Every run of days one after another, oldest first.
+    static func runs(_ days: [CalendarDay]) -> [Streak] {
+        var runs: [Streak] = []
+        for day in days {
+            if let last = runs.last, last.end.adding(1) == day {
+                runs[runs.count - 1] = Streak(days: last.days + 1, end: day)
+            } else {
+                runs.append(Streak(days: 1, end: day))
+            }
+        }
+        return runs
+    }
+}
+
+public struct DayTotal: Equatable, Sendable, Identifiable {
+    public let day: CalendarDay
+    public let seconds: Double
+    public var id: CalendarDay { day }
 }
 
 extension StatsModel {

@@ -109,4 +109,14 @@ struct SlidingStripTests {
         #expect(abs(at(spans[1].x) - 0.5) < 1e-9 && abs(at(spans[2].x - 0.01) - 1.5) < 0.01)
         #expect(UnfoldKit.Shelf.place(at: 10, on: []) == 0)
     }
+
+    @Test func aCoverIsLaidFromEdgeToEdge() {
+        let panel = SlidingStrip.Panel(index: 0, width: 59, left: 9, right: 0), lay = panel.transform(side: 84)
+        func lands(_ x: CGFloat, _ y: CGFloat, _ at: CGPoint) -> Bool {
+            let point = CGPoint(x: x, y: y).applying(lay)
+            return abs(point.x - at.x) < 1e-9 && abs(point.y - at.y) < 1e-9
+        }
+        #expect(lands(0, 0, CGPoint(x: 0, y: 9)) && lands(84, 0, CGPoint(x: 59, y: 0)))
+        #expect(lands(0, 84, CGPoint(x: 0, y: 93)) && lands(84, 84, CGPoint(x: 59, y: 84)))
+    }
 }

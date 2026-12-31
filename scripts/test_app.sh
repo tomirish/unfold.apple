@@ -2,7 +2,7 @@
 # Generates the Xcode project and runs the app's tests on an iPhone or iPad simulator.
 # DEVICE is iPhone (the default) or iPad. SIMULATOR names one, by name or UDID (default: the newest
 # available DEVICE). On the Mac, scripts/local.env may set it instead; on CI the newest runtime's last
-# matching simulator is used. Arguments go to xcodebuild: -only-testing:UnfoldTests/StatsPageTests.
+# matching simulator is used. Arguments go to xcodebuild: -only-testing:UnfoldTests/ProfilePageTests.
 # SIMULATORS=2 splits the tests over so many at once (scripts/test_app_split.py); only suites can be named then.
 set -euo pipefail
 cd "$(dirname "$0")/.."
