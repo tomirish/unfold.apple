@@ -245,6 +245,9 @@ private struct ListLine: View {
                         }
                         .allowsHitTesting(false)
                     }
+                    // It would go on into the margin where the system puts the tabs at the side. It ends where the covers do.
+                    .clipped()
+                    .padding(.trailing)
                     .onAppear { line.scrollTo(navigation.libraryPage, anchor: .center) }
                     .onChange(of: navigation.libraryPage) { _, page in
                         withAnimation(reduceMotion ? nil : .smooth) { line.scrollTo(page, anchor: .center) }

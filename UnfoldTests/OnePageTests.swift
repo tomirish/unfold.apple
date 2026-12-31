@@ -193,6 +193,26 @@ struct OnePageTests {
         #expect(try !line())
     }
 
+    /// On a closed Duo its words ran on behind the camera and the status at the right.
+    @Test func theLineEndsWhereTheCoversEnd() async throws {
+        let shown = try await Self.show(PageServer(begun: ["b1"]))
+        defer { shown.window.isHidden = true }
+        shown.window.closed()
+        let before = BookLayouts.Screen.allCases.map { ($0, shown.navigation.lists[$0]) }
+        defer { for (list, isOn) in before where list != .books { shown.navigation.lists[list] = isOn } }
+        for (list, _) in before where list != .books { shown.navigation.lists[list] = true }
+        shown.navigation.go(to: .series)
+        // Such a margin, whatever the simulator is.
+        shown.window.rootViewController?.additionalSafeAreaInsets.right = 70
+        try await Task.sleep(for: .seconds(1))
+        let bounds = shown.window.bounds, inset = shown.window.rootViewController?.view.safeAreaInsets.right ?? 0
+        #expect(inset >= 70)
+        func line() throws -> [CGRect] { try Screen.lines(of: shown.window).map(\.place).filter { $0.minY > bounds.height - 140 } }
+        #expect(try await becomes { (try? line().isEmpty) == false })
+        let end = try #require(try line().map(\.maxX).max())
+        #expect(end <= bounds.width - inset - 16 + 2, "it ends at \(end) of \(bounds.width), \(inset) of it margin")
+    }
+
     /// A finger that rests where the card goes out of sight.
     @Test func theBarDoesNotFlickerAtTheEdge() async throws {
         let shown = try await Self.show(PageServer(begun: ["b1"]))

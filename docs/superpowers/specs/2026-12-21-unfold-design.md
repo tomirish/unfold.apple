@@ -197,6 +197,7 @@ One page since 2026-12-29, in place of Home, Library and Search.
   book is in Up Next, which has its box: no card says it a second time (2026-12-31).
 - **The line on top** takes the place of search and boxes once they are scrolled away, and stands above every list.
   It lies over the books and takes no room of its own, so nothing moves when it comes.
+  At the right it ends where the covers end, also beside the camera of a closed Duo.
 - **Which lists, in which order** (`ListLayout`) is one choice for boxes and line, kept on the device. Hiding one
   takes away its box and its word; what leads there from elsewhere still does. A new listener starts with Series,
   Authors, New, Up Next and Downloads (2026-12-31). Whoever had Unfold before keeps every box, with New after them:
