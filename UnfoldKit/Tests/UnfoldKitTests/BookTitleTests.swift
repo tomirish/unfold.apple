@@ -43,6 +43,9 @@ struct BookTitleTests {
             {"items":{"b":{"id":"b","timeListening":60,"mediaMetadata":{"title":"\#(long)","authors":[]}}}}
             """#)
         #expect(stats.items?.map(\.title) == [short])
+        for told in [#""displayTitle":"\#(long)""#, #""mediaMetadata":{"title":"\#(long)","authors":[]}"#] {
+            #expect(try read(ListenedSession.self, #"{"id":"s","libraryItemId":"b",\#(told)}"#).title == short)
+        }
     }
 
     @Test func upNextAndTheListsOfTheServer() async throws {

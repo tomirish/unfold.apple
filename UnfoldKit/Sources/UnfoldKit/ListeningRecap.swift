@@ -1,14 +1,14 @@
 import Foundation
 
-/// What Profile tells of the listening: how much there was, which books in which month, and a few facts about a year.
+/// What Profile tells of the listening and the books, and the facts about each year for Listening Stats.
 ///
-/// A mark alone tells nothing, for many books are marked by hand. A book was heard to the end when it is marked finished
-/// and a third of it was heard: played three times as fast it takes no more.
+/// Every book marked finished counts as a book, for many were heard before there was this server. But a mark alone is no
+/// listening: it is not among the recent books, and no fact is made of it. For those a book was heard to the end when it
+/// is marked finished and a third of it was heard: played three times as fast it takes no more.
 public struct ListeningRecap: Sendable, Equatable {
     public struct Book: Sendable, Equatable, Identifiable {
         public let id: String
         public let title: String
-        /// All that was heard of it, not in this month alone.
         public let seconds: Double
         public let isFinished: Bool
         public let duration: Double
@@ -17,13 +17,12 @@ public struct ListeningRecap: Sendable, Equatable {
         var isHeardToTheEnd: Bool { isFinished && duration > 0 && seconds >= duration / 3 }
     }
 
-    public struct Month: Sendable, Equatable, Identifiable {
-        public let month: CalendarMonth
-        public let seconds: Double
-        public let days: Int
-        /// The one finished or heard last comes first.
-        public let books: [Book]
-        public var id: CalendarMonth { month }
+    /// A book marked finished, heard or not.
+    public struct Finished: Sendable, Equatable, Identifiable {
+        public let id: String
+        public let title: String
+        /// Nil when the server doesn't say.
+        public let day: CalendarDay?
     }
 
     public struct Series: Sendable, Equatable {
@@ -36,7 +35,6 @@ public struct ListeningRecap: Sendable, Equatable {
 
     /// The facts of one year. One that would say little is nil.
     public struct Year: Sendable, Equatable {
-        public let year: Int
         public let series: Series?
         public let book: Book?
         public let day: DayTotal?
@@ -49,16 +47,15 @@ public struct ListeningRecap: Sendable, Equatable {
     public let days: Int
     /// The first day with listening.
     public let since: CalendarDay?
-    /// Heard to the end.
-    public let books: Int
-    /// Marked finished, and not heard to the end.
-    public let onlyMarked: Int
-    /// Newest first, those with something heard or a book.
-    public let months: [Month]
-    public let year: Year
+    /// All that are marked finished, the last mark first.
+    public let finished: [Finished]
+    /// The books listened to, the one heard last first.
+    public let recent: [Book]
+    public let years: [Int: Year]
 
     /// Heard for less, a book was only looked into.
     static let shortest: Double = 600
+    static let mostRecent = 20
 
     /// `books` are the library's by their id, `series` the names of a book's series, and `lastHeard` when a book was heard
     /// last where that is known better than by the server's stamp, which moves when a book is only touched.
@@ -84,20 +81,29 @@ public struct ListeningRecap: Sendable, Equatable {
         seconds = stats.totalTime ?? heard.values.reduce(0, +)
         days = heard.count
         since = heard.keys.min()
-        self.books = toTheEnd.count
-        let podcasts = Set(items.filter(\.isPodcast).map(\.id))
-        onlyMarked = progress.count { $0.value.isFinished && !podcasts.contains($0.key) } - toTheEnd.count
+        let told = Dictionary(items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        finished = progress.filter { $0.value.isFinished && told[$0.key]?.isPodcast != true }
+            .sorted { ($0.value.finishedAt ?? 0, $0.key) > ($1.value.finishedAt ?? 0, $1.key) }
+            .map { id, place in
+                Finished(id: id, title: books(id)?.title ?? told[id]?.title ?? "Untitled",
+                         day: place.finishedAt.map { min(today, CalendarDay(Date(timeIntervalSince1970: $0 / 1000), in: timeZone)) })
+            }
 
-        let byMonth = Dictionary(grouping: all.filter { $0.seconds >= Self.shortest }, by: \.day.month)
-        months = Set(heard.keys.map(\.month)).union(byMonth.keys).sorted(by: >).map { month in
-            let times = heard.filter { $0.key.month == month }.values
-            return Month(month: month, seconds: times.reduce(0, +), days: times.count, books: byMonth[month] ?? [])
+        // One begun on this device a moment ago, which the server's answer doesn't have yet.
+        let new = progress.keys.filter { told[$0] == nil && lastHeard($0) != nil }.compactMap(books).map {
+            Book(id: $0.id, title: $0.title, seconds: 0, isFinished: progress[$0.id]?.isFinished == true, duration: $0.duration, day: today)
         }
+        func heardAt(_ book: Book) -> Date {
+            lastHeard(book.id) ?? (progress[book.id]?.finishedAt ?? progress[book.id]?.lastUpdate).map { Date(timeIntervalSince1970: $0 / 1000) } ?? .distantPast
+        }
+        // The one they are in is there from its first minute.
+        recent = (all + new).map { (book: $0, at: heardAt($0)) }.sorted { ($0.at, $0.book.id) > ($1.at, $1.book.id) }.map(\.book).enumerated()
+            .filter { $1.seconds >= Self.shortest || $0 == 0 && !$1.isFinished }.prefix(Self.mostRecent).map(\.element)
 
-        // A new year has little to tell at first: until three books were heard to the end in it, the one before stays.
         let ends = Dictionary(grouping: toTheEnd, by: \.day.year)
-        let shown = ends.filter { $0.value.count >= 3 }.keys.max() ?? heard.keys.max()?.year ?? today.year
-        year = Self.facts(of: shown, books: ends[shown] ?? [], days: heard, series: series)
+        years = Dictionary(uniqueKeysWithValues: Set(heard.keys.map(\.year)).union(ends.keys).map {
+            ($0, Self.facts(of: $0, books: ends[$0] ?? [], days: heard, series: series))
+        })
     }
 
     private static func facts(of year: Int, books: [Book], days heard: [CalendarDay: Double], series: (String) -> [String]) -> Year {
@@ -108,8 +114,7 @@ public struct ListeningRecap: Sendable, Equatable {
         let days = heard.filter { $0.key.year == year }
         let biggest = days.max { ($0.value, $0.key) < ($1.value, $1.key) }
         let run = Streak.runs(heard.keys.sorted()).filter { $0.end.year == year }.max { ($0.days, $0.end) < ($1.days, $1.end) }
-        return Year(year: year,
-                    series: longest.flatMap { $0.books >= 2 ? $0 : nil },
+        return Year(series: longest.flatMap { $0.books >= 2 ? $0 : nil },
                     book: books.count >= 3 ? books.max { $0.duration < $1.duration } : nil,
                     day: days.count >= 7 ? biggest.map { DayTotal(day: $0.key, seconds: $0.value) } : nil,
                     run: run.flatMap { $0.days >= 3 ? $0 : nil })

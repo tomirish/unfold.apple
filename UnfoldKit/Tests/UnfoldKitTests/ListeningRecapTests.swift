@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import UnfoldKit
 
-/// What Profile says, and what it leaves out.
+/// What Profile and the facts of Listening Stats say, and what they leave out.
 @Suite struct ListeningRecapTests {
     private struct Heard {
         let id: String
@@ -44,33 +44,32 @@ import Testing
                               lastHeard: { lastHeard[$0].map { day($0).date } }, now: day(now).date, timeZone: .gmt)
     }
 
-    @Test func aMarkAloneIsNoBook() throws {
-        let recap = try recap([Heard(id: "a", hours: 4, finished: "2026-12-05"), Heard(id: "b", hours: 3.2, finished: "2026-12-06"), Heard(id: "c", hours: 9)], marked: 5)
-        // The second was heard for less than a third, and the last isn't finished.
-        #expect(recap.books == 1 && recap.onlyMarked == 6)
+    /// Years of old books are marked by hand: they count, and are neither listening nor a fact.
+    @Test func aMarkAloneIsABookAndNoListening() throws {
+        let heard = ["a", "b", "c"].map { Heard(id: $0, hours: 4, finished: "2026-06-05") }
+        let recap = try recap(heard + [Heard(id: "third", hours: 3.2, length: 90, finished: "2026-12-06"), Heard(id: "now", hours: 9)], marked: 50)
+        #expect(recap.since == day("2026-12-20") && recap.days == 1)
+        #expect(recap.finished.count == 54 && recap.finished.first?.id == "third" && recap.finished.first?.day == day("2026-12-06"))
+        #expect(recap.finished.last?.title == "Book a" && !recap.finished.contains { $0.id == "now" })
+        #expect(recap.recent.map(\.id) == ["now", "third", "c", "b", "a"])
+        #expect(recap.years[2026]?.book?.duration == 36_000)
     }
 
-    @Test func aBookOfUnknownLengthIsNotHeardToTheEnd() throws {
-        #expect(try recap([Heard(id: "a", hours: 4, length: 0, finished: "2026-12-05")]).books == 0)
+    @Test func aBookOfUnknownLengthIsNoFact() throws {
+        let books = ["a", "b", "c"].map { Heard(id: $0, hours: 4, length: 0, finished: "2026-12-05") }
+        let recap = try recap(books)
+        #expect(recap.finished.count == 3 && recap.years[2026]?.book == nil)
     }
 
-    @Test func eachBookStandsOnceInItsMonthNewestFirst() throws {
-        let recap = try recap([Heard(id: "a", hours: 4, finished: "2026-11-05"), Heard(id: "b", hours: 5, finished: "2026-12-06"),
-                               Heard(id: "c", hours: 2, touched: "2026-12-20"), Heard(id: "short", hours: 0.1)],
-                              days: ["2026-11-01": 3, "2026-11-02": 1, "2026-12-20": 2, "2026-09-01": 1])
-        #expect(recap.months.map(\.month.month) == [12, 11, 9])
-        #expect(recap.months.map { $0.books.map(\.id) } == [["c", "b"], ["a"], []])
-        #expect(recap.months[1].seconds == 4 * 3600 && recap.months[1].days == 2)
-        #expect(recap.since == day("2026-09-01") && recap.days == 4)
-    }
-
-    /// The server's stamp moves when a book is only touched.
-    @Test func whereABookWasHeardLastIsKnownBetterItCounts() throws {
-        let recap = try recap([Heard(id: "a", hours: 4, touched: "2026-12-20")], lastHeard: ["a": "2026-10-03"])
-        #expect(recap.months.first { !$0.books.isEmpty }?.month.month == 10)
-        // Not for a finished one: that has its own day.
-        let finished = try self.recap([Heard(id: "a", hours: 4, finished: "2026-11-05")], lastHeard: ["a": "2026-10-03"])
-        #expect(finished.months.first { !$0.books.isEmpty }?.month.month == 11)
+    @Test func recentBooksGoByWhenTheyWereHeard() throws {
+        // Marked in one evening, and heard months apart.
+        let books = [Heard(id: "a", hours: 4, finished: "2026-12-20"), Heard(id: "b", hours: 5, finished: "2026-12-20"), Heard(id: "c", hours: 6, touched: "2026-11-20"),
+                     Heard(id: "short", hours: 0.1, touched: "2026-07-01")]
+        #expect(try recap(books, lastHeard: ["a": "2026-08-01", "b": "2026-10-01"]).recent.map(\.id) == ["c", "b", "a"])
+        // The one they are in is there from its first minute, one that was only finished is not.
+        #expect(try recap(books, lastHeard: ["a": "2026-08-01", "b": "2026-10-01", "short": "2026-12-30"]).recent.map(\.id) == ["short", "c", "b", "a"])
+        #expect(try recap([Heard(id: "short", hours: 0.1, finished: "2026-12-30")]).recent.isEmpty)
+        #expect(try recap((0..<30).map { Heard(id: "\($0)", hours: 1) }).recent.count == 20)
     }
 
     @Test func theFactsOfAYear() throws {
@@ -78,29 +77,23 @@ import Testing
         let recap = try recap([Heard(id: "a", hours: 9, finished: "2026-10-05", series: ["Tides"]), Heard(id: "b", hours: 8, finished: "2026-11-05", series: ["Tides", "Seas"]),
                                Heard(id: "c", hours: 12, length: 20, finished: "2026-12-05"), Heard(id: "d", hours: 30, length: 30, finished: "2025-12-05", series: ["Tides"])],
                               days: run.merging(["2025-12-05": 11]) { a, _ in a })
-        #expect(recap.year.year == 2026)
-        #expect(recap.year.series == ListeningRecap.Series(name: "Tides", books: 2, seconds: 17 * 3600, last: "b"))
-        #expect(recap.year.book?.id == "c" && recap.year.book?.duration == 20 * 3600)
-        #expect(recap.year.day?.day == day("2026-10-08"))
-        #expect(recap.year.run == Streak(days: 8, end: day("2026-10-08")))
+        let year = try #require(recap.years[2026])
+        #expect(year.series == ListeningRecap.Series(name: "Tides", books: 2, seconds: 17 * 3600, last: "b"))
+        #expect(year.book?.id == "c" && year.book?.duration == 20 * 3600)
+        #expect(year.day?.day == day("2026-10-08"))
+        #expect(year.run == Streak(days: 8, end: day("2026-10-08")))
+        #expect(recap.years[2025]?.isEmpty == true && recap.years.count == 2)
     }
 
     @Test func aFactThatSaysLittleIsLeftOut() throws {
         let recap = try recap([Heard(id: "a", hours: 9, finished: "2026-12-05", series: ["Tides"]), Heard(id: "b", hours: 8, finished: "2026-12-06", series: ["Seas"])],
                               days: ["2026-12-01": 1, "2026-12-02": 1, "2026-12-04": 1, "2026-12-06": 1, "2026-12-08": 1, "2026-12-10": 1])
-        #expect(recap.year.isEmpty)
-    }
-
-    /// On the first of January the page is not empty.
-    @Test func aYearWithFewBooksFallsBackToTheOneBefore() throws {
-        let old = ["a", "b", "c"].map { Heard(id: $0, hours: 9, finished: "2025-06-05") }, days = ["2025-06-05": 9.0, "2026-01-01": 1]
-        #expect(try recap(old + [Heard(id: "d", hours: 9, finished: "2026-01-01")], days: days, now: "2026-01-02").year.year == 2025)
-        #expect(try recap([], days: days, now: "2026-01-02").year.year == 2026)
+        #expect(recap.years[2026]?.isEmpty == true)
     }
 
     @Test func aNewListenerHasNothing() throws {
         let recap = try recap([], days: [:])
-        #expect(recap.books == 0 && recap.days == 0 && recap.since == nil && recap.months.isEmpty && recap.year.isEmpty)
+        #expect(recap.finished.isEmpty && recap.recent.isEmpty && recap.days == 0 && recap.since == nil && recap.years.isEmpty)
     }
 
     /// The server files the listening by its own clock, and that may be on another day than the listener's.
@@ -134,6 +127,6 @@ import Testing
         await library.load()
         await model.load()
         let recap = try #require(model.recap(library: library, browse: nil, store: store))
-        #expect(recap.months.map { [$0.month.month] + $0.books.map(\.id) as [AnyHashable] } == [[12, "c"], [11, "a"], [10, "b"]] as [[AnyHashable]])
+        #expect(recap.recent.map(\.id) == ["c", "a", "b"])
     }
 }

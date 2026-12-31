@@ -46,20 +46,22 @@ public struct ListeningStats: Decodable, Sendable, Equatable {
         let timeListening: Double
 
         var item: ListenedItem {
-            ListenedItem(id: id, title: mediaMetadata?.title?.wrappedValue ?? "Untitled", isPodcast: mediaMetadata?.isPodcast ?? false, seconds: timeListening)
+            ListenedItem(id: id, title: mediaMetadata?.title?.wrappedValue ?? "Untitled", author: mediaMetadata?.byline ?? "",
+                         isPodcast: mediaMetadata?.isPodcast ?? false, seconds: timeListening)
         }
     }
 }
 
 /// What the server says about a book or podcast heard. Only a podcast has one `author`
 /// and a feed; a book has a list of `authors`.
-private struct MediaDetails: Decodable {
-    struct Author: Decodable {}
+struct MediaDetails: Decodable {
+    struct Author: Decodable { let name: String? }
     let title: BookTitle?
     let author: String?
     let authors: [Author]?
     let feedUrl: String?
 
+    var byline: String? { authors?.compactMap(\.name).joined(separator: ", ") ?? author }
     var isPodcast: Bool { authors == nil && (author != nil || feedUrl != nil) }
 }
 
@@ -67,6 +69,7 @@ private struct MediaDetails: Decodable {
 public struct ListenedItem: Equatable, Sendable, Identifiable {
     public let id: String
     public let title: String
+    public let author: String
     public let isPodcast: Bool
     public let seconds: Double
 }

@@ -104,6 +104,11 @@ public final class LibraryModel {
         self.sort = BookSort(rawValue: defaults.string(forKey: Self.sortKey) ?? "") ?? .title
     }
 
+    /// False only for a book that is known to be gone: its library is the one loaded, and it is not in it.
+    public func mayHave(_ book: DayBook) -> Bool {
+        books.isEmpty || book.libraryID.map { $0 != current?.id } ?? false || books.contains { $0.id == book.id }
+    }
+
     /// Nothing to show from the server, whatever the reason: the screens show what is on the device instead.
     public var couldNotLoad: Bool { books.isEmpty && error != nil }
     /// Only what is on the device plays.
