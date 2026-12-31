@@ -208,13 +208,13 @@ struct ProfilePageTests {
     @Test func theNumbersSaySingularAndMinutes() throws {
         let stats = try JSONDecoder().decode(ListeningStats.self, from: Data(#"{"totalTime":2520,"days":{"2026-12-30":2520},"items":{}}"#.utf8))
         let marked = MediaProgress(libraryItemId: "m", currentTime: 0, duration: 9, isFinished: true, finishedAt: 1)
-        let recap = ListeningRecap(stats: stats, progress: ["m": marked], books: { _ in nil }, series: { _ in [] }, lastHeard: { _ in nil }, now: CalendarDay(key: "2026-12-31")!.date, timeZone: .gmt)
+        let recap = ListeningRecap(stats: stats, progress: ["m": marked], books: { _ in nil }, series: { _ in nil }, lastHeard: { _ in nil }, now: CalendarDay(key: "2026-12-31")!.date, timeZone: .gmt)
         #expect(ProfileView.figures(recap, knowsBooks: true).map { "\($0.value) \($0.name)" } == ["42 Minutes", "1 Book", "1 Day"])
         #expect(ProfileView.figures(recap, knowsBooks: false).map(\.name) == ["Minutes", "Day"])
         // Only old books, moved over and marked.
         let none = try JSONDecoder().decode(ListeningStats.self, from: Data(#"{"totalTime":0,"days":{},"items":{}}"#.utf8))
         func figures(_ progress: [String: MediaProgress]) -> [String] {
-            ProfileView.figures(ListeningRecap(stats: none, progress: progress, books: { _ in nil }, series: { _ in [] }, lastHeard: { _ in nil }, now: .now, timeZone: .gmt), knowsBooks: true)
+            ProfileView.figures(ListeningRecap(stats: none, progress: progress, books: { _ in nil }, series: { _ in nil }, lastHeard: { _ in nil }, now: .now, timeZone: .gmt), knowsBooks: true)
                 .map { "\($0.value) \($0.name)" }
         }
         #expect(figures(["m": marked]) == ["1 Book"] && figures([:]).isEmpty)

@@ -84,7 +84,9 @@ struct BookHeading: View {
                     .accessibilityLabel(total.seconds > 0 ? "\(DurationText.spoken(total.seconds)) \(days)" : "No listening")
                 if total.seconds > 0 { Text(Self.span(total, isWhole: isWhole, today: today)).font(.subheadline).foregroundStyle(.secondary) }
             } else {
-                LoadingBooks(words: "Asking your server for its days")
+                Text("Asking your server for its days").foregroundStyle(.secondary)
+                // The line to come: the bars stay where they are.
+                Text(" ").font(.subheadline).accessibilityHidden(true)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -195,55 +197,6 @@ struct BarList: View {
     }
 }
 
-/// The five heard most, with their covers. A podcast says that it is one.
-struct HeardMost: View {
-    let items: [ListenedItem]
-    let client: ABSClient
-    let columns: Int
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        if let most = items.first?.seconds {
-            SectionTitle("Heard Most")
-            Card {
-                // Two columns show four, so the last row is full.
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 24, alignment: .top), count: columns), spacing: 14) {
-                    ForEach(columns == 1 ? items : Array(items.prefix(4))) { item in
-                        row(item, share: item.seconds / most)
-                    }
-                }
-            }
-        }
-    }
-
-    private func row(_ item: ListenedItem, share: Double) -> some View {
-        let isLarge = type.isAccessibilitySize
-        // In half a page there is less room beside the time.
-        let bar = Capsule().fill(.tint).frame(width: max(6, (columns == 1 ? 130 : 90) * share), height: 7)
-        let time = Text(DurationText.length(item.seconds)).font(.subheadline).foregroundStyle(.secondary)
-        return HStack(spacing: 14) {
-            CoverView(bookID: item.id, client: client, size: 56)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(item.title).font(.body.weight(.semibold)).lineLimit(isLarge ? nil : 2)
-                if item.isPodcast { Text("Podcast").font(.caption).foregroundStyle(.secondary) }
-                if isLarge {
-                    time
-                    bar
-                } else {
-                    HStack(spacing: 10) {
-                        bar
-                        time.lineLimit(1).fixedSize()
-                    }
-                }
-            }
-            Spacer(minLength: 0)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel([item.title, item.isPodcast ? "podcast" : "", item.author, DurationText.spoken(item.seconds),
-                             share == 1 ? "heard most" : ""].filter { !$0.isEmpty }.joined(separator: ", "))
-    }
-}
-
 /// A book heard in the range, with its time in it. A tap shows its own days, and another one the range again.
 struct HeardCover: View {
     let book: DayBook
@@ -275,7 +228,7 @@ struct HeardCover: View {
     }
 }
 
-/// A fact about a year.
+/// A fact about a year, or about all of them.
 struct Fact: Equatable {
     let title: String
     /// A book's cover, or else a symbol.
@@ -285,21 +238,21 @@ struct Fact: Equatable {
     let detail: String
     let spoken: String
 
-    static func all(_ year: ListeningRecap.Year, today: CalendarDay) -> [Fact] {
+    static func all(_ year: ListeningRecap.Facts, today: CalendarDay, isEver: Bool) -> [Fact] {
         var facts: [Fact] = []
         if let series = year.series {
             // In whole hours once there is one.
             let books = count(series.books, "book"), time = series.seconds < 3600 ? series.seconds : (series.seconds / 3600).rounded(.down) * 3600
-            facts.append(Fact(title: "Longest Series", bookID: series.last, name: series.name, detail: "\(books) · \(DurationText.length(time))", spoken: "\(books), \(DurationText.spoken(time))"))
+            facts.append(Fact(title: "Longest Series", bookID: series.lastID, name: series.name, detail: "\(books) · \(DurationText.length(time))", spoken: "\(books), \(DurationText.spoken(time))"))
         }
         if let book = year.book {
             facts.append(Fact(title: "Longest Book", bookID: book.id, name: book.title, detail: DurationText.length(book.duration), spoken: DurationText.spoken(book.duration)))
         }
         if let day = year.day {
-            facts.append(Fact(title: "Biggest Day", symbol: "calendar", name: day.day.wordsInYear, detail: DurationText.length(day.seconds), spoken: DurationText.spoken(day.seconds)))
+            facts.append(Fact(title: "Biggest Day", symbol: "calendar", name: isEver ? day.day.shortWithYear : day.day.wordsInYear, detail: DurationText.length(day.seconds), spoken: DurationText.spoken(day.seconds)))
         }
         if let run = year.run {
-            let end = "in a row, " + (run.end >= today.adding(-1) ? "up to now" : "to \(run.end.shortInYear)")
+            let end = "in a row, " + (run.end >= today.adding(-1) ? "up to now" : "to \(isEver ? run.end.shortWithYear : run.end.shortInYear)")
             facts.append(Fact(title: "Best Run", symbol: "flame", name: count(run.days, "day"), detail: end, spoken: end))
         }
         return facts
@@ -418,20 +371,19 @@ extension RangeTotal {
     /// Whether the bars have their times over them, where they fit. The days of a month are too thin.
     var hasTimes: Bool { range != .month }
 
-    /// The listening a day, the highest bar, and the days in a row: up to now in a week or a month that is not over, else
-    /// the best ones.
+    /// Of a week or a month: the listening a day, the best day, and the days in a row up to now, or the most there were
+    /// when it is over.
     func figures(_ summary: ListeningSummary) -> [Tile] {
         var rows: [Tile] = []
         if seconds > 0 { rows.append(Tile(length: average, name: "Average a Day")) }
         if let busiest {
             let name = "Most, \(range == .month ? busiest.first.shortText(near: summary.today) : busiest.name(self))"
-            rows.append(piece == .day ? Tile(length: busiest.seconds, name: name) : Tile(hours: busiest.seconds, name: name))
+            rows.append(Tile(length: busiest.seconds, name: name))
         }
-        if range == .week || range == .month, first <= summary.today, summary.today <= last {
+        if first <= summary.today, summary.today <= last {
             if let streak = summary.streak, streak > 0 { rows.append(Tile(value: "\(streak)", name: "Days in a Row")) }
         } else if let best {
-            let isOn = best.end >= summary.today.adding(-1), isShort = range == .week || range == .month
-            rows.append(Tile(value: count(best.days, "day"), name: isShort ? "Best Run" : isOn ? "Best Run, up to now" : "Best Run, ended \(best.end.shortText(near: summary.today))"))
+            rows.append(Tile(value: count(best.days, "day"), name: "Best Run"))
         }
         return rows
     }
@@ -495,20 +447,8 @@ struct Tile {
         self.name = name
     }
 
-    init(time: Double, name: String) {
-        self.init(value: DurationText.short(time), spoken: DurationText.spoken(time), name: name)
-    }
-
     init(length time: Double, name: String) {
         self.init(value: DurationText.length(time), spoken: DurationText.spoken(time), name: name)
     }
 
-    /// A long time, in whole hours once there is one.
-    init(hours time: Double, name: String) {
-        if time < 3600 {
-            self.init(time: time, name: name)
-        } else {
-            self.init(value: "\(Int(time / 3600)) h", spoken: count(Int(time / 3600), "hour"), name: name)
-        }
-    }
 }

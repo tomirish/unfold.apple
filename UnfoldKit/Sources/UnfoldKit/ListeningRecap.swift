@@ -30,11 +30,11 @@ public struct ListeningRecap: Sendable, Equatable {
         public let books: Int
         public let seconds: Double
         /// The book of it that was finished last, for its cover.
-        public let last: String
+        public let lastID: String
     }
 
-    /// The facts of one year. One that would say little is nil.
-    public struct Year: Sendable, Equatable {
+    /// The facts of one year, or of all of them. One that would say little is nil, and so is one that can't be known.
+    public struct Facts: Sendable, Equatable {
         public let series: Series?
         public let book: Book?
         public let day: DayTotal?
@@ -51,15 +51,18 @@ public struct ListeningRecap: Sendable, Equatable {
     public let finished: [Finished]
     /// The books listened to, the one heard last first.
     public let recent: [Book]
-    public let years: [Int: Year]
+    /// From what was listened to: a book is one when it is marked finished and a third of it was heard, and a series has the time heard.
+    public let years: [Int: Facts]
+    /// Of every finished book, also one only marked, and with its whole length. Those need the library.
+    public let ever: Facts
 
     /// Heard for less, a book was only looked into.
     static let shortest: Double = 600
     static let mostRecent = 20
 
-    /// `books` are the library's by their id, `series` the names of a book's series, and `lastHeard` when a book was heard
+    /// `books` are the library's by their id, `series` the first series of a book, and `lastHeard` when a book was heard
     /// last where that is known better than by the server's stamp, which moves when a book is only touched.
-    init(stats: ListeningStats, progress: [String: MediaProgress], books: (String) -> BookSummary?, series: (String) -> [String],
+    init(stats: ListeningStats, progress: [String: MediaProgress], books: (String) -> BookSummary?, series: (String) -> String?,
          lastHeard: (String) -> Date?, now: Date, timeZone: TimeZone) {
         let today = Self.serverToday(stats, listenersToday: CalendarDay(now, in: timeZone))
         // A day to come is from a device whose clock is wrong.
@@ -101,23 +104,14 @@ public struct ListeningRecap: Sendable, Equatable {
             .filter { $1.seconds >= Self.shortest || $0 == 0 && !$1.isFinished }.prefix(Self.mostRecent).map(\.element)
 
         let ends = Dictionary(grouping: toTheEnd, by: \.day.year)
-        years = Dictionary(uniqueKeysWithValues: Set(heard.keys.map(\.year)).union(ends.keys).map {
-            ($0, Self.facts(of: $0, books: ends[$0] ?? [], days: heard, series: series))
+        let byYear = Dictionary(grouping: heard, by: \.key.year)
+        years = Dictionary(uniqueKeysWithValues: Set(byYear.keys).union(ends.keys).map { year in
+            (year, Facts(books: ends[year] ?? [], days: byYear[year] ?? [], series: series) { $0.seconds })
         })
-    }
-
-    private static func facts(of year: Int, books: [Book], days heard: [CalendarDay: Double], series: (String) -> [String]) -> Year {
-        var bySeries: [String: [Book]] = [:]
-        for book in books { for name in Set(series(book.id)) { bySeries[name, default: []].append(book) } }
-        let longest = bySeries.map { name, books in Series(name: name, books: books.count, seconds: books.reduce(0) { $0 + $1.seconds }, last: books[0].id) }
-            .max { ($0.books, $0.seconds, $1.name) < ($1.books, $1.seconds, $0.name) }
-        let days = heard.filter { $0.key.year == year }
-        let biggest = days.max { ($0.value, $0.key) < ($1.value, $1.key) }
-        let run = Streak.runs(heard.keys.sorted()).filter { $0.end.year == year }.max { ($0.days, $0.end) < ($1.days, $1.end) }
-        return Year(series: longest.flatMap { $0.books >= 2 ? $0 : nil },
-                    book: books.count >= 3 ? books.max { $0.duration < $1.duration } : nil,
-                    day: days.count >= 7 ? biggest.map { DayTotal(day: $0.key, seconds: $0.value) } : nil,
-                    run: run.flatMap { $0.days >= 3 ? $0 : nil })
+        // One the library doesn't have any more is no record: nobody could say how long it was.
+        ever = Facts(books: finished.compactMap { book in
+            books(book.id).map { Book(id: $0.id, title: $0.title, seconds: 0, isFinished: true, duration: $0.duration, day: book.day ?? today) }
+        }, days: heard.map(\.self), series: series) { $0.duration }
     }
 
     /// The server names days by its own clock and doesn't say which day it is on. Its date is the
@@ -128,6 +122,23 @@ public struct ListeningRecap: Sendable, Equatable {
         let next = listenersToday.adding(1)
         guard let today = stats.today else { return days[next] == nil ? listenersToday : next }
         return [listenersToday, next, listenersToday.adding(-1)].first { abs((days[$0] ?? 0) - today) < 0.5 } ?? listenersToday
+    }
+}
+
+private extension ListeningRecap.Facts {
+    /// `books` are finished, the last one first, and `length` is how long one makes its series.
+    init(books: [ListeningRecap.Book], days: [(key: CalendarDay, value: Double)], series: (String) -> String?, length: (ListeningRecap.Book) -> Double) {
+        var bySeries: [String: [ListeningRecap.Book]] = [:]
+        for book in books { if let name = series(book.id) { bySeries[name, default: []].append(book) } }
+        let longest = bySeries.map { name, books in
+            ListeningRecap.Series(name: name, books: books.count, seconds: books.reduce(0) { $0 + length($1) }, lastID: books[0].id)
+        }.max { ($0.seconds, $0.books, $1.name) < ($1.seconds, $1.books, $0.name) }
+        let biggest = days.max { ($0.value, $0.key) < ($1.value, $1.key) }
+        let run = Streak.runs(days.map(\.key).sorted()).max { ($0.days, $0.end) < ($1.days, $1.end) }
+        self.init(series: longest.flatMap { $0.books >= 2 ? $0 : nil },
+                  book: books.count >= 3 ? books.max { $0.duration < $1.duration }.flatMap { $0.duration > 0 ? $0 : nil } : nil,
+                  day: days.count >= 7 ? biggest.map { DayTotal(day: $0.key, seconds: $0.value) } : nil,
+                  run: run.flatMap { $0.days >= 3 ? $0 : nil })
     }
 }
 
@@ -165,7 +176,7 @@ extension StatsModel {
             session.itemID.flatMap { id in session.updatedAt.map { (id, $0) } }
         }, uniquingKeysWith: { a, _ in a })
         let stops = store.listening.stops()
-        return ListeningRecap(stats: stats, progress: library.progress, books: { books[$0] }, series: { id in (browse?.series(of: id) ?? []).compactMap(\.series) },
+        return ListeningRecap(stats: stats, progress: library.progress, books: { books[$0] }, series: { browse?.series(of: $0).first?.series },
                               lastHeard: { id in
                                   if let at = recent[id] { return at }
                                   // Where this device stopped is the place still: nobody heard more elsewhere.

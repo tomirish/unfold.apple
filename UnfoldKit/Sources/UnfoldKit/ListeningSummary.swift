@@ -5,6 +5,7 @@ import Foundation
 public struct ListeningSummary: Sendable, Equatable {
     /// Fewer listening days than this is a new listener, who starts with the week.
     static let daysForAYear = 7
+    static let yearsAtLeast = 6
 
     /// The day it is where the server is.
     public let today: CalendarDay
@@ -15,8 +16,6 @@ public struct ListeningSummary: Sendable, Equatable {
     /// Days in a row up to today, or up to yesterday while today has nothing yet.
     public let streak: Int?
     public let isNew: Bool
-    /// The five heard most, longest first. Podcasts are among them, marked.
-    public let top: [ListenedItem]
 
     private let days: [CalendarDay: Double]?
     private let firstWeekday: Int
@@ -34,13 +33,12 @@ public struct ListeningSummary: Sendable, Equatable {
         since = heard.keys.min()
         streak = days.map { Streak.runs($0.keys.sorted()).last.flatMap { $0.end >= today.adding(-1) ? $0.days : nil } ?? 0 }
         isNew = heard.count < Self.daysForAYear
-        top = Array((stats.items ?? []).filter { $0.seconds > 0 }.prefix(5))
     }
 
     /// The server says this person has listened to nothing.
     public var isEmpty: Bool { days?.isEmpty == true && (total ?? 0) == 0 }
     /// The server answered with nothing this screen can show.
-    public var isUnreadable: Bool { days == nil && total == nil && todaySeconds == nil && top.isEmpty }
+    public var isUnreadable: Bool { days == nil && total == nil && todaySeconds == nil }
 
     /// The days of one book, in as many bars at the most.
     public func total(of book: BookDays, most: Int) -> RangeTotal { RangeTotal(book: book, today: today, firstWeekday: firstWeekday, most: most) }
@@ -49,11 +47,10 @@ public struct ListeningSummary: Sendable, Equatable {
     public func total(of range: StatsRange, back: Int = 0) -> RangeTotal? {
         guard let days else { return nil }
         let (first, last) = bounds(of: range, back: back)
-        // One bar alone says nothing: the first year of all time is shown by its months.
         let piece: RangeTotal.Piece = switch range {
         case .week, .month: .day
         case .year: .month
-        case .all: first.year == last.year ? .month : .year
+        case .all: .year
         }
         return RangeTotal(range: range, piece: piece, first: first, last: last, today: today, days: days)
     }
@@ -67,7 +64,10 @@ public struct ListeningSummary: Sendable, Equatable {
             let month = today.month.adding(-back)
             return (month.first, month.adding(1).first.adding(-1))
         case .year: return Self.years(today.year - back, today.year - back)
-        case .all: return Self.years((since ?? today).year, today.year)
+        case .all:
+            // With the first years to come: one bar alone would be no picture.
+            let first = (since ?? today).year
+            return Self.years(first, max(today.year, first + Self.yearsAtLeast - 1))
         }
     }
 

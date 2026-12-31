@@ -166,10 +166,9 @@ extension CalendarDay {
     /// "December 30", "Nov 2": where the year is said already.
     var wordsInYear: String { date.formatted(.gregorian.month(.wide).day()) }
     var shortInYear: String { date.formatted(.gregorian.month(.abbreviated).day()) }
+    var shortWithYear: String { date.formatted(.gregorian.month(.abbreviated).day().year()) }
     /// "Dec 5", with its year when that isn't this one.
-    func shortText(near today: CalendarDay) -> String {
-        date.formatted(year == today.year ? .gregorian.month(.abbreviated).day() : .gregorian.month(.abbreviated).day().year())
-    }
+    func shortText(near today: CalendarDay) -> String { year == today.year ? shortInYear : shortWithYear }
 
     /// "Wednesday, December 23"
     var fullText: String { date.formatted(.gregorian.weekday(.wide).month(.wide).day()) }

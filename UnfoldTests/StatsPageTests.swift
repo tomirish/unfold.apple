@@ -226,10 +226,10 @@ struct StatsPageTests {
             let own = switch range {
             case .week, .month: ["Books", "Most"]
             case .year: ["Biggest Day", "Best Run"]
-            case .all: ["Since", "Heard Most"]
+            case .all: ["Since", "Biggest Day", "Best Run"]
             }
-            try await expect(window, says: [total.title(summary), "\(DurationText.length(total.seconds)) on \(count(total.daysHeard, "day"))", "Average a Day"] + own,
-                             not: range == .all ? ["Books"] : ["Since", "Heard Most"], "\(range)")
+            try await expect(window, says: [total.title(summary), "\(DurationText.length(total.seconds)) on \(count(total.daysHeard, "day"))"] + own,
+                             not: range == .all ? ["Books", "Average"] : range == .year ? ["Since", "Average"] : ["Since", "Best Run"], "\(range)")
             #expect(defaults.string(forKey: StatsModel.rangeKey) == range.rawValue)
         }
     }
@@ -303,13 +303,6 @@ struct StatsPageTests {
                 .reduce(0) { sum, y in sum + zip(new.bytes[y..<(y + line)], old.bytes[y..<(y + line)]).count { abs(Int($0) - Int($1)) > 24 } }
             #expect(other < new.bytes.count / 1000, "\(range) at \(width): \(other)")
         }
-    }
-
-    /// A fact and a figure never say the same.
-    @Test func withItsFactsAYearHasOneFigure() async throws {
-        let window = try await open(ListeningServer(days: 800, books: 5), width: 390, height: 1200)
-        defer { window.isHidden = true }
-        try await expect(window, says: ["Biggest Day", "Best Run", "Average a Day"], not: ["Most,"])
     }
 
     private let tapped = DayBook(id: "b0", title: "Book 0", isPodcast: false, seconds: 4500)

@@ -47,7 +47,7 @@ struct StatsDecodingTests {
         #expect(net.requests.first?.path == "/api/me/listening-stats")
         #expect(stats.totalTime == 61.5)
         #expect(stats.days == [day("2026-12-21"): 61.5])
-        #expect(stats.items == [ListenedItem(id: "0e2e3f90-fccd-4b3d-8d8c-d001f8da2473", title: "Three Parts", author: "Ben Example", isPodcast: false, seconds: 61.5)])
+        #expect(stats.items == [ListenedItem(id: "0e2e3f90-fccd-4b3d-8d8c-d001f8da2473", title: "Three Parts", isPodcast: false, seconds: 61.5)])
         #expect(stats.recentSessions.first?.itemID == stats.items?.first?.id)
     }
 
@@ -75,8 +75,8 @@ struct StatsDecodingTests {
          "recentSessions":[{"libraryItemId":"b1","updatedAt":1796256000000},{"nothing":true},"what"]}
         """#)
         #expect(stats.days == [day("2026-12-21"): 60])
-        #expect(stats.items == [ListenedItem(id: "b1", title: "One", author: "A, B", isPodcast: false, seconds: 60),
-                                ListenedItem(id: "b2", title: "Untitled", author: "", isPodcast: false, seconds: 30)])
+        #expect(stats.items == [ListenedItem(id: "b1", title: "One", isPodcast: false, seconds: 60),
+                                ListenedItem(id: "b2", title: "Untitled", isPodcast: false, seconds: 30)])
         #expect(stats.recentSessions.map(\.itemID) == ["b1", nil])
     }
 
@@ -85,7 +85,7 @@ struct StatsDecodingTests {
         let stats = try decode(#"""
         {"items":{"p1":{"id":"p1","timeListening":60,"mediaMetadata":{"title":"The Tide Table","author":"Example Radio","feedUrl":"https://example.com/feed"}}}}
         """#)
-        #expect(stats.items == [ListenedItem(id: "p1", title: "The Tide Table", author: "Example Radio", isPodcast: true, seconds: 60)])
+        #expect(stats.items == [ListenedItem(id: "p1", title: "The Tide Table", isPodcast: true, seconds: 60)])
     }
 
 }
@@ -187,12 +187,6 @@ struct ListeningSummaryTests {
         #expect(try summary([:], total: 0, today: 0).isEmpty)
         #expect(try !summary(["2026-12-23": 5], total: 5, today: 5).isEmpty)
         #expect(try !summary(nil).isEmpty)
-    }
-
-    @Test func mostListenedIsLongestFirstAndFive() throws {
-        let items = (1...7).map { ["id": "b\($0)", "timeListening": Double($0 % 6) * 100] as [String: Any] }
-        let summary = ListeningSummary(stats: try stats([:], items: items), now: now, timeZone: losAngeles, firstWeekday: 1)
-        #expect(summary.top.map(\.id) == ["b5", "b4", "b3", "b2", "b1"])
     }
 }
 

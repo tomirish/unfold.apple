@@ -118,7 +118,7 @@ CarPlay Audio on.
   orange fails contrast (light mode blue since 2026-12-23; the iOS style guide has it too). That is the
   default: the listener can pick another on iPhone and iPad.
 - **Profile is you and your books, Listening Stats has the numbers** (2026-12-31). A mark alone counts as a book, and is
-  neither listening nor a fact: many are set by hand (`ListeningRecap`).
+  neither listening nor a fact of a year, only one of all time: many are set by hand (`ListeningRecap`).
 - **The bars change through `StatsView.change`**, so that the wave plays each time. `turn.play(waits:)` needs its `settle`,
   or it goes on for ever.
 - **`HalfPlace` is measured in hundredths of a point.** Unrounded, the page is laid out for its own width plus a

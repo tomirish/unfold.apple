@@ -108,11 +108,10 @@ struct StatsView: View {
             .id(Self.top)
             chart(summary, range)
             if range.range == .year || range.range == .all {
-                if range.range == .all { HeardMost(items: summary.top, client: client, columns: isWide ? 2 : 1) }
-                let facts = range.range == .year ? recap?.years[range.first.year].map { Fact.all($0, today: summary.today) } ?? [] : []
-                FactGrid(facts: facts, perRow: isLarge ? 1 : isWide ? 4 : 2, client: client)
-                // What a fact says already is no figure.
-                Figures(rows: facts.isEmpty ? range.figures(summary) : Array(range.figures(summary).prefix(1)), isInARow: false)
+                let isEver = range.range == .all
+                if let facts = isEver ? recap?.ever : recap?.years[range.first.year] {
+                    FactGrid(facts: Fact.all(facts, today: summary.today, isEver: isEver), perRow: isLarge ? 1 : isWide ? 4 : 2, client: client)
+                }
             } else if isWide {
                 HStack(alignment: .top, spacing: 24) {
                     VStack(spacing: 14) { books(range, perRow: 4, reader: reader) }.frame(width: place.crease - 12)
@@ -127,7 +126,6 @@ struct StatsView: View {
                 Figures(rows: range.figures(summary), isInARow: !isLarge)
             }
         } else {
-            HeardMost(items: summary.top, client: client, columns: isWide ? 2 : 1)
             Figures(rows: [summary.todaySeconds.map { Tile(length: $0, name: "Today") }, summary.total.map { Tile(length: $0, name: "All Time") }].compactMap(\.self),
                     isInARow: false)
         }
@@ -150,7 +148,7 @@ struct StatsView: View {
         let total = shown(summary) ?? range, isWaiting = isWaiting
         if type.isAccessibilitySize {
             if isWaiting {
-                LoadingBooks()
+                ProgressView().frame(maxWidth: .infinity)
             } else {
                 BarList(total: total, selected: selected, tap: book == nil ? { tap($0, in: summary) } : nil) { detail($0, summary, range) }
             }
@@ -167,7 +165,7 @@ struct StatsView: View {
     private func shown(_ summary: ListeningSummary) -> RangeTotal? {
         let range = summary.total(of: model.range, back: back)
         guard let book, !isWaiting else { return range }
-        return summary.total(of: model.dayBooks.days(ofBook: book.id) ?? BookDays(days: [:], isWhole: false), most: place.width >= 628 ? 16 : 8)
+        return summary.total(of: model.dayBooks.days(ofBook: book.id) ?? BookDays(days: [:], isWhole: false), most: place.width >= 628 ? 16 : 10)
     }
 
     private var isWaiting: Bool { book.map { model.dayBooks.days(ofBook: $0.id) == nil && model.dayBooks.error(ofBook: $0.id) == nil } ?? false }

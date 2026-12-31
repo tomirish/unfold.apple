@@ -47,7 +47,7 @@ struct StatsRangeTests {
         #expect(month.seconds == sum { $0.month == now.month })
         #expect(week.seconds == sum { week.bars[0].first <= $0 && $0 <= now })
         // The same figure from two pages.
-        #expect(all.bars.last?.seconds == year.seconds && all.bars.last?.daysHeard == year.daysHeard)
+        #expect(all.bars.first(where: \.isNow)?.seconds == year.seconds && all.bars.first(where: \.isNow)?.daysHeard == year.daysHeard)
         #expect(year.bars[now.month.month - 1].seconds == month.seconds && year.bars[now.month.month - 1].daysHeard == month.daysHeard)
         for bar in week.bars where bar.first.month == now.month { #expect(month.bars[bar.first.day - 1] == bar) }
     }
@@ -75,8 +75,8 @@ struct StatsRangeTests {
         #expect(summary.total(of: .week)?.bars.map(\.seconds) == [100, 0, 0, 0, 10, 1, 0])
         #expect(summary.total(of: .month)?.bars.count == 31 && summary.total(of: .month)?.seconds == 1)
         #expect(summary.total(of: .year)?.bars.map(\.seconds) == [1] + Array(repeating: 0, count: 11))
-        #expect(summary.total(of: .all)?.bars.map(\.seconds) == [1110, 1])
-        #expect(summary.total(of: .all)?.bars.map(\.first.year) == [2026, 2027])
+        #expect(summary.total(of: .all)?.bars.map(\.seconds) == [1110, 1, 0, 0, 0, 0])
+        #expect(summary.total(of: .all)?.bars.map(\.first.year) == Array(2026...2031))
     }
 
     /// The new year starts empty, and the old one is the last with listening.
@@ -166,11 +166,12 @@ struct StatsRangeTests {
         #expect(bars.count == days && bars.map(\.first.day) == Array(1...days))
     }
 
-    @Test func theFirstYearOfAllTimeIsShownByItsMonths() throws {
-        let first = try #require(try summary(["2026-10-03": 60], now: "2026-12-24").total(of: .all))
-        #expect(first.piece == .month && first.bars.count == 12)
-        let second = try #require(try summary(["2025-10-03": 60], now: "2026-12-24").total(of: .all))
-        #expect(second.piece == .year && second.bars.map(\.seconds) == [60, 0])
+    /// A bar for each year, and room for the next ones until six are there.
+    @Test(arguments: [(2026, 2031), (2025, 2030), (2021, 2026), (2012, 2026)]) func allTimeHasABarForEachYear(first: Int, last: Int) throws {
+        let all = try #require(try summary(["\(first)-10-03": 60, "2026-01-01": 30], now: "2026-12-24").total(of: .all))
+        #expect(all.piece == .year && all.bars.map(\.first.year) == Array(first...last))
+        #expect(all.seconds == 90 && all.busiest?.first.year == first && all.bars.first(where: \.isNow)?.first.year == 2026)
+        #expect(all.bars.filter(\.isAhead).count == last - 2026)
     }
 
     // MARK: The figures

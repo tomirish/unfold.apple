@@ -85,12 +85,10 @@ private extension DayDetail {
 
 /// While the server looks: far back it can take a while.
 struct LoadingBooks: View {
-    var words = "Asking your server for the books"
-
     var body: some View {
         HStack(spacing: 8) {
             ProgressView().controlSize(.small)
-            Text(words).font(.caption).foregroundStyle(.secondary)
+            Text("Asking your server for the books").font(.caption).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, minHeight: 24)
         .accessibilityElement(children: .combine)
