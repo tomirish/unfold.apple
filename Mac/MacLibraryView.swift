@@ -298,7 +298,7 @@ struct MacPlayerBar: View {
             HStack {
                 Text(DurationText.clock(scrubbing ?? player.elapsed))
                 Spacer()
-                Text(DurationText.left(duration: player.duration, place: player.elapsed, speed: player.speed))
+                Text(DurationText.heardAndLeft(duration: player.duration, place: player.elapsed, speed: player.speed))
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
