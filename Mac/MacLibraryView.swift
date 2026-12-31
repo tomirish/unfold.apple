@@ -14,7 +14,8 @@ struct MacLibraryView: View {
     let client: ABSClient
     @State private var section: MacSection? = .all
     @State private var path: [String] = []
-    @State private var profilePath: [String] = []
+    @State private var profilePath: [ProfileStop] = []
+    @State private var recentStrip = StripPlace()
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -63,12 +64,18 @@ struct MacLibraryView: View {
     @ViewBuilder private var content: some View {
         switch section ?? .all {
         case .profile:
-            NavigationStack(path: $profilePath) {
-                profile
-                    .navigationDestination(for: String.self) { id in
-                        BookView(bookID: id, player: player, client: client) {}
-                            .navigationTitle(bookTitle(id))
-                    }
+            if let stats = app.stats {
+                NavigationStack(path: $profilePath) {
+                    ProfileView(client: client, library: library, model: stats, strip: recentStrip) { profilePath.append($0) }
+                        .navigationTitle("Profile")
+                        .navigationDestination(for: ProfileStop.self) { stop in
+                            switch stop {
+                            case .book(let id): BookView(bookID: id, player: player, client: client) {}.navigationTitle(bookTitle(id))
+                            case .stats: StatsView(client: client, library: library, model: stats) { profilePath.append(.book($0)) }
+                            case .finishedBooks: FinishedBooksPage(client: client, library: library, model: stats) { profilePath.append(.book($0)) }
+                            }
+                        }
+                }
             }
         case .users:
             NavigationStack { UsersView(model: UsersModel(api: client, myID: app.credentials?.userID ?? "")) }
@@ -95,12 +102,6 @@ struct MacLibraryView: View {
                             .keyboardShortcut("r")
                     }
             }
-        }
-    }
-
-    @ViewBuilder private var profile: some View {
-        if let stats = app.stats {
-            ProfileView(client: client, library: library, model: stats) { profilePath.append($0) }.navigationTitle("Profile")
         }
     }
 

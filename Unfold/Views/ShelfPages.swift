@@ -8,6 +8,7 @@ struct LibraryStopPage: View {
     /// What it stands on.
     @Binding var path: [LibraryStop]
     let openPlayer: () -> Void
+    @Environment(AppModel.self) private var app
 
     var body: some View {
         switch stop {
@@ -17,6 +18,8 @@ struct LibraryStopPage: View {
                 .navigationTitle(PlayerPanel.upNext.title)
                 .inlineTitle()
         case .discover: DiscoverPage(tools: tools)
+        case .stats: if let stats = app.stats { StatsView(client: tools.client, library: tools.library, model: stats) { tools.open(.book($0)) } }
+        case .finishedBooks: if let stats = app.stats { FinishedBooksPage(client: tools.client, library: tools.library, model: stats) { tools.open(.book($0)) } }
         case .settings(let page): SettingsStop(page: page, client: tools.client)
         case .book(let id):
             BookView(bookID: id, player: tools.player, client: tools.client, openPlayer: openPlayer).id(id)

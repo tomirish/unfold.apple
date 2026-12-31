@@ -17,6 +17,8 @@ final class Navigation {
     var profilePath: [LibraryStop] = [] { didSet { forgetStrips() } }
     var libraryPath: [LibraryStop] = [] { didSet { forgetStrips() } }
     @ObservationIgnored private var strips: [Shelf.ID: StripPlace] = [:]
+    /// Which of the recent books lies open on Profile.
+    let recentStrip = StripPlace()
     /// The books, or the list in their place. Unfold starts with the books: the current one is above them.
     var libraryPage = BookLayouts.Screen.books
     /// The search is open, in the place of the page.
@@ -208,9 +210,10 @@ final class Navigation {
 }
 
 /// Something opened from the Library, Profile or a search: a book, a series, author or narrator, a list, all that is
-/// downloaded, up next or in Discover. From Profile also Settings, their rows or a page of them.
+/// downloaded, up next or in Discover. From Profile also Listening Stats, all finished books, and Settings, their rows or a
+/// page of them.
 enum LibraryStop: Hashable {
-    case book(String), shelf(Shelf.ID), list(BookList.ID), downloads, upNext, discover, settings(SettingsPage?)
+    case book(String), shelf(Shelf.ID), list(BookList.ID), downloads, upNext, discover, stats, finishedBooks, settings(SettingsPage?)
 }
 
 /// How far each page of the Library was scrolled, by what was at its top. Nothing is drawn again for it.

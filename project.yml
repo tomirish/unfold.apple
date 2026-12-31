@@ -107,8 +107,11 @@ targets:
       - Unfold/Views/BookFileRows.swift
       - Unfold/Views/BookView.swift
       - Unfold/Views/CoverPlace.swift
+      - Unfold/Views/CoverStrip.swift
       - Unfold/Views/CoverView.swift
+      - Unfold/Views/DayDetail.swift
       - Unfold/Views/FinishButton.swift
+      - Unfold/Views/FinishedBooksPage.swift
       - Unfold/Views/HistoryView.swift
       - Unfold/Views/MiniPlayerBar.swift
       - Unfold/Views/PDFPages.swift
@@ -117,7 +120,11 @@ targets:
       - Unfold/Views/PanelView.swift
       - Unfold/Views/PlayerParts.swift
       - Unfold/Views/ProfileView.swift
+      - Unfold/Views/RangeSwipe.swift
       - Unfold/Views/SleepSheet.swift
+      - Unfold/Views/StatsBookView.swift
+      - Unfold/Views/StatsParts.swift
+      - Unfold/Views/StatsView.swift
       - Unfold/Views/UpNextView.swift
       - Unfold/Views/UsersView.swift
       - Unfold/Preview

@@ -35,6 +35,33 @@ struct HalfPlace: Equatable {
     }
 }
 
+extension View {
+    /// Works the listening out anew when the server told more, or a place or a series changed. A place that only moves on
+    /// doesn't count.
+    func follows(_ library: LibraryModel, _ model: StatsModel, in recap: Binding<ListeningRecap?>) -> some View {
+        modifier(RecapFollower(library: library, model: model, recap: recap))
+    }
+}
+
+private struct RecapFollower: ViewModifier {
+    let library: LibraryModel
+    let model: StatsModel
+    @Binding var recap: ListeningRecap?
+    @Environment(AppModel.self) private var app
+
+    private struct Source: Equatable {
+        let loadedAt: Date?
+        let turns: Int
+        let rounds: Int?
+    }
+
+    func body(content: Content) -> some View {
+        content.onChange(of: Source(loadedAt: model.loadedAt, turns: library.turns, rounds: app.browse?.rounds), initial: true) {
+            recap = model.recap(library: library, browse: app.browse, store: app.downloadStore)
+        }
+    }
+}
+
 /// A grouped card, as Apple's own summary screens have.
 struct Card<Content: View>: View {
     @ViewBuilder let content: Content
@@ -44,6 +71,37 @@ struct Card<Content: View>: View {
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color.card, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+    }
+}
+
+/// What a part of the page shows, with a word on it at the other end.
+struct SectionTitle<Detail: View>: View {
+    let text: String
+    @ViewBuilder let detail: Detail
+
+    var body: some View {
+        let title = Text(text).font(.title2.bold()).accessibilityAddTraits(.isHeader), detail = detail.font(.subheadline)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                title
+                Spacer(minLength: 0)
+                detail
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                title
+                detail
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 4)
+        .padding(.top, 10)
+        .padding(.bottom, -4)
+    }
+}
+
+extension SectionTitle where Detail == Text? {
+    init(_ text: String, detail: String? = nil, spoken: String? = nil) {
+        self.init(text: text) { detail.map { Text($0).foregroundStyle(.secondary).accessibilityLabel(spoken ?? $0) } }
     }
 }
 
@@ -100,6 +158,7 @@ func count(_ number: Int, _ thing: String) -> String { number == 1 ? "1 \(thing)
 
 extension CalendarMonth {
     var name: String { first.date.formatted(.gregorian.month(.wide)) }
+    var shortName: String { first.date.formatted(.gregorian.month(.abbreviated)) }
 }
 
 /// Days in words.
@@ -107,13 +166,22 @@ extension CalendarDay {
     /// "December 30", "Nov 2": where the year is said already.
     var wordsInYear: String { date.formatted(.gregorian.month(.wide).day()) }
     var shortInYear: String { date.formatted(.gregorian.month(.abbreviated).day()) }
+    /// "Dec 5", with its year when that isn't this one.
+    func shortText(near today: CalendarDay) -> String {
+        date.formatted(year == today.year ? .gregorian.month(.abbreviated).day() : .gregorian.month(.abbreviated).day().year())
+    }
+
+    /// "Wednesday, December 23"
+    var fullText: String { date.formatted(.gregorian.weekday(.wide).month(.wide).day()) }
+    /// "Wed"
+    var weekdayText: String { date.formatted(.gregorian.weekday(.abbreviated)) }
     /// "July 3, 2026"
     var wordsWithYear: String { date.formatted(.gregorian.month(.wide).day().year()) }
     /// "July 2026"
     var monthText: String { date.formatted(.gregorian.month(.wide).year()) }
 }
 
-private extension FormatStyle where Self == Date.FormatStyle {
+extension FormatStyle where Self == Date.FormatStyle {
     /// The server's calendar, whatever the phone is set to.
     static var gregorian: Date.FormatStyle { Date.FormatStyle(calendar: CalendarMonth.calendar, timeZone: .gmt) }
 }

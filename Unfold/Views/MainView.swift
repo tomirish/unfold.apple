@@ -121,7 +121,13 @@ struct ProfileTab: View {
         } else {
             NavigationStack(path: $navigation.profilePath) {
                 if let stats = app.stats {
-                    ProfileView(client: client, library: library, model: stats) { navigation.profilePath.append(.book($0)) }
+                    ProfileView(client: client, library: library, model: stats, strip: navigation.recentStrip) { stop in
+                        switch stop {
+                        case .book(let id): navigation.profilePath.append(.book(id))
+                        case .stats: navigation.profilePath.append(.stats)
+                        case .finishedBooks: navigation.profilePath.append(.finishedBooks)
+                        }
+                    }
                         .toolbar {
                             ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { navigation.openSettings() } }
                         }
