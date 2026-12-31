@@ -9,8 +9,12 @@ public struct ListeningStats: Decodable, Sendable, Equatable {
         public let timeListening: Double
         public let date: String?
         private let title: BookTitle?
+        let itemID: String?
+        /// When it was last heard.
+        var updatedAt: Date? { updated.map { Date(timeIntervalSince1970: $0 / 1000) } }
+        private let updated: Double?
 
-        enum CodingKeys: String, CodingKey { case id, timeListening, date, title = "displayTitle" }
+        enum CodingKeys: String, CodingKey { case id, timeListening, date, title = "displayTitle", itemID = "libraryItemId", updated = "updatedAt" }
     }
 
     public let totalTime: Double?

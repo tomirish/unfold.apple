@@ -3,7 +3,7 @@ import UnfoldKit
 
 /// What the sidebar picks.
 enum MacSection: Hashable {
-    case continueListening, all, downloaded, stats, users
+    case continueListening, all, downloaded, profile, users
 }
 
 /// The Mac window: a sidebar, a grid of covers, the book page, and the player bar along the bottom.
@@ -14,7 +14,7 @@ struct MacLibraryView: View {
     let client: ABSClient
     @State private var section: MacSection? = .all
     @State private var path: [String] = []
-    @State private var statsPath: [String] = []
+    @State private var profilePath: [String] = []
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
@@ -47,7 +47,7 @@ struct MacLibraryView: View {
                     Label("Downloads", systemImage: "arrow.down.circle").tag(MacSection.downloaded)
                 }
                 Section("You") {
-                    Label("Stats", systemImage: "chart.bar").tag(MacSection.stats)
+                    Label("Profile", systemImage: "person.crop.circle").tag(MacSection.profile)
                     if app.credentials?.isAdmin == true {
                         Label("Users", systemImage: "person.2").tag(MacSection.users)
                     }
@@ -62,9 +62,9 @@ struct MacLibraryView: View {
 
     @ViewBuilder private var content: some View {
         switch section ?? .all {
-        case .stats:
-            NavigationStack(path: $statsPath) {
-                StatsView(client: client, library: library) { statsPath.append($0) }
+        case .profile:
+            NavigationStack(path: $profilePath) {
+                profile
                     .navigationDestination(for: String.self) { id in
                         BookView(bookID: id, player: player, client: client) {}
                             .navigationTitle(bookTitle(id))
@@ -95,6 +95,12 @@ struct MacLibraryView: View {
                             .keyboardShortcut("r")
                     }
             }
+        }
+    }
+
+    @ViewBuilder private var profile: some View {
+        if let stats = app.stats {
+            ProfileView(client: client, library: library, model: stats) { profilePath.append($0) }.navigationTitle("Profile")
         }
     }
 

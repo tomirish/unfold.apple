@@ -73,7 +73,7 @@ struct LibraryPlaceTests {
         #expect(!navigation.showsCurrentBook("b1", isWide: false) && !navigation.showsCurrentBook("b1", isWide: true))
         navigation.playerClosed(isWide: true)
         #expect(navigation.showsCurrentBook("b1", isWide: false) && navigation.showsCurrentBook("b1", isWide: true))
-        navigation.tab = .stats
+        navigation.tab = .profile
         #expect(!navigation.showsCurrentBook("b1", isWide: false) && !navigation.showsCurrentBook("b1", isWide: true))
     }
 

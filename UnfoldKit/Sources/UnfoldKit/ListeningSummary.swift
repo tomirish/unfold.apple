@@ -139,7 +139,7 @@ public struct ListeningSummary: Sendable, Equatable {
     /// The server names days by its own clock and doesn't say which day it is on. Its date is the
     /// listener's, or a day either side when they are in other time zones; the day whose listening
     /// adds up to the server's figure for today tells which.
-    private static func serverToday(_ stats: ListeningStats, listenersToday: CalendarDay) -> CalendarDay {
+    static func serverToday(_ stats: ListeningStats, listenersToday: CalendarDay) -> CalendarDay {
         guard let days = stats.days else { return listenersToday }
         let next = listenersToday.adding(1)
         guard let today = stats.today else { return days[next] == nil ? listenersToday : next }

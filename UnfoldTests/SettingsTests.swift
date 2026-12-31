@@ -273,23 +273,10 @@ struct SettingsTests {
         try await expect(shown.window, says: ["Series"], not: ["Bookmarks"])
     }
 
-    @Test func recentListeningOpensFromStats() async throws {
-        let app = await start()
-        let shown = try await showAll(app) { $0.tab = .stats }
-        defer { shown.window.isHidden = true }
-        #expect(try await becomes { app.stats?.summary != nil })
-        try await Task.sleep(for: .seconds(1))
-        let page = try #require(subviews(UIScrollView.self, in: shown.window).filter { $0.window != nil }.max { $0.contentSize.height < $1.contentSize.height })
-        page.setContentOffset(CGPoint(x: 0, y: max(0, page.contentSize.height + page.adjustedContentInset.bottom - page.bounds.height)), animated: false)
-        try await expect(shown.window, says: ["Recent Listening"])
-        shown.navigation.statsPath = [.recent]
-        try await expect(shown.window, says: ["Recent Listening", "Book b1", "42 min"])
-    }
-
     @Test func withNoConnectionThePagesSayWhy() async throws {
         server.loseSignal()
         let app = await start()
-        for go in [{ $0.statsPath = [.recent]; $0.tab = .stats }, { $0.go(to: .bookmarks) }] as [(Navigation) -> Void] {
+        for go in [{ $0.tab = .profile }, { $0.go(to: .bookmarks) }] as [(Navigation) -> Void] {
             let shown = try await showAll(app, go)
             defer { shown.window.isHidden = true }
             try await expect(shown.window, says: ["Can't Load", "Try Again"])

@@ -67,6 +67,42 @@ struct SyncWatch: View {
     }
 }
 
+/// On Profile while something heard here still waits or was not taken: how much, and a tap says more. In sight there, so that
+/// nobody has to look for it in Settings.
+struct SyncNotice: View {
+    let library: LibraryModel
+    let client: ABSClient
+    @Environment(AppModel.self) private var app
+    @State private var steady = SteadySign()
+    @State private var isOpen = false
+
+    var body: some View {
+        if let sync = app.sync {
+            let status = SyncStatus(app: app, sync: sync, library: library), sign = steady.shown
+            VStack(spacing: 0) {
+                if sign == .waiting || sign == .refused || (sign == .offline && status.waiting > 0) {
+                    Button { isOpen = true } label: {
+                        HStack(spacing: 6) {
+                            SyncSymbol(sign: sign)
+                            Text(status.line(for: sign)).font(.subheadline.weight(.semibold))
+                        }
+                        .foregroundStyle(sign.color)
+                        .padding(.horizontal, 14)
+                        .frame(minHeight: 44)
+                        .background(Color.card, in: .capsule)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(status.spoken)
+                    .accessibilityHint("Shows more about it")
+                }
+            }
+            .onAppear { steady = SteadySign(status.sign) }
+            .follows(status.sign, as: $steady)
+            .sheet(isPresented: $isOpen) { SyncSheet(sync: sync, library: library, client: client) }
+        }
+    }
+}
+
 /// The account in Settings. It says at any time whether all is there, or what the Library says, with how much waits.
 struct AccountRow: View {
     let isChosen: Bool

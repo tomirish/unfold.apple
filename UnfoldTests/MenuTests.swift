@@ -18,7 +18,7 @@ struct NavigationTests {
         navigation.openPlayer(isWide: false)
         #expect(navigation.nowPlaying != nil)
         navigation.closeEverything()
-        navigation.tab = .stats
+        navigation.tab = .profile
         navigation.openPlayer(isWide: true)
         #expect(navigation.nowPlaying != nil)
     }
@@ -28,7 +28,7 @@ struct NavigationTests {
         navigation.isListHidden = true
         navigation.playerClosed(isWide: false)
         #expect(navigation.isListHidden)
-        navigation.tab = .stats
+        navigation.tab = .profile
         navigation.playerClosed(isWide: true)
         #expect(navigation.isListHidden)
         navigation.tab = .library
@@ -121,7 +121,7 @@ struct TabsTests {
     }
 
     /// Each second of a playing book drew the whole menu again: a slow and warm phone.
-    @Test(arguments: [MainTab.library, .stats, .settings])
+    @Test(arguments: [MainTab.library, .profile, .settings])
     func onlyTheSmallBarFollowsABookThatPlays(tab: MainTab) async throws {
         let shown = try await show()
         defer { shown.window.isHidden = true }

@@ -3,7 +3,7 @@ import UnfoldKit
 
 /// The tabs along the bottom, or along the top or side of a wide screen.
 enum MainTab: Hashable {
-    case library, stats, settings
+    case library, profile, settings
 }
 
 /// Where the person is: the tab, and what is open in each. One per signed-in window. The views are
@@ -12,8 +12,8 @@ enum MainTab: Hashable {
 @Observable
 final class Navigation {
     var tab = MainTab.library
-    /// What is open from Stats and in the Library, the last one on top.
-    var statsPath: [LibraryStop] = [] { didSet { forgetStrips() } }
+    /// What is open from Profile and in the Library, the last one on top.
+    var profilePath: [LibraryStop] = [] { didSet { forgetStrips() } }
     var libraryPath: [LibraryStop] = [] { didSet { forgetStrips() } }
     @ObservationIgnored private var strips: [Shelf.ID: StripPlace] = [:]
     /// What is open from Settings.
@@ -184,7 +184,7 @@ final class Navigation {
     }
 
     private func forgetStrips() {
-        strips = strips.filter { id, _ in [statsPath, libraryPath].contains { $0.contains(.shelf(id)) } }
+        strips = strips.filter { id, _ in [profilePath, libraryPath].contains { $0.contains(.shelf(id)) } }
     }
 
     func closeEverything() {
@@ -195,10 +195,10 @@ final class Navigation {
     }
 }
 
-/// Something opened from the Library, Stats or a search: a book, a series, author or narrator, a list, all that is
-/// downloaded, up next or in Discover, or what was heard lately.
+/// Something opened from the Library, Profile or a search: a book, a series, author or narrator, a list, all that is
+/// downloaded, up next or in Discover.
 enum LibraryStop: Hashable {
-    case book(String), shelf(Shelf.ID), list(BookList.ID), downloads, upNext, discover, recent
+    case book(String), shelf(Shelf.ID), list(BookList.ID), downloads, upNext, discover
 }
 
 /// How far each page of the Library was scrolled, by what was at its top. Nothing is drawn again for it.

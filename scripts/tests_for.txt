@@ -55,6 +55,7 @@ Unfold/Preview/ : AppearanceApp | -
 Unfold/Views/AppearancePage.swift : AppearanceApp Settings | -
 Unfold/Views/BookFileRows.swift : BookFileApp BookPage | -
 Unfold/Views/BookView.swift : @player BookFileApp BookPage FinishApp | -
+Unfold/Views/CoverPlace.swift : @library AppearanceApp ProfilePage | -
 Unfold/Views/CustomizeLists.swift : OnePage | -
 Unfold/Views/DayViews.swift : StatsPage | -
 Unfold/Views/DownloadsView.swift : LibraryPages Settings UpNextApp | -
@@ -76,6 +77,7 @@ Unfold/Views/PDFScreen.swift : @player BookFileApp | -
 Unfold/Views/PageSwipe.swift : StatsPage | -
 Unfold/Views/PanelView.swift : KeptList OpenList Settings SleepAndHistory UpNextApp | -
 Unfold/Views/PlayerStrip.swift : @player | -
+Unfold/Views/ProfileView.swift : Menu ProfilePage Settings | -
 Unfold/Views/SettingsPages.swift : AppearanceApp NightTimer Settings SyncSign | -
 Unfold/Views/SettingsView.swift : Menu Settings SyncSign | -
 Unfold/Views/SearchView.swift : Menu OnePage | -
@@ -85,7 +87,7 @@ Unfold/Views/SignInView.swift : AccountApp SignInScroll | -
 Unfold/Views/SleepSheet.swift : OpenList PlayerStrip Settings SleepAndHistory | -
 Unfold/Views/StatsBookView.swift : Menu StatsPage | -
 Unfold/Views/StatsView.swift : Menu StatsPage | -
-Unfold/Views/SyncSign.swift : @library Settings | -
+Unfold/Views/SyncSign.swift : @library ProfilePage Settings | -
 Unfold/Views/UpNextView.swift : KeptList OpenList Settings UpNextApp | -
 Unfold/Views/UsersView.swift : Settings | -
 
@@ -153,6 +155,7 @@ UnfoldKit/Sources/UnfoldKit/FinishModel.swift : BookPage FinishApp OnePage Serie
 UnfoldKit/Sources/UnfoldKit/FoldedStrip.swift : FoldedStrip SeriesApp StatsPage | -
 UnfoldKit/Sources/UnfoldKit/LibrarySearch.swift : @library | -
 UnfoldKit/Sources/UnfoldKit/ListLayout.swift : @library | -
+UnfoldKit/Sources/UnfoldKit/ListeningRecap.swift : ProfilePage | -
 UnfoldKit/Sources/UnfoldKit/ListeningSummary.swift : Menu Settings StatsPage | -
 UnfoldKit/Sources/UnfoldKit/MonthBooks.swift : StatsPage | -
 UnfoldKit/Sources/UnfoldKit/PageTurn.swift : StatsPage | -
@@ -161,8 +164,8 @@ UnfoldKit/Sources/UnfoldKit/Shelves.swift : @library | -
 UnfoldKit/Sources/UnfoldKit/Sitting.swift : StatsPage | -
 UnfoldKit/Sources/UnfoldKit/SlidingStrip.swift : FoldedStrip SeriesApp | -
 UnfoldKit/Sources/UnfoldKit/SoundWave.swift : StatsPage | -
-UnfoldKit/Sources/UnfoldKit/Stats.swift : OnePage Menu Settings StatsPage | -
-UnfoldKit/Sources/UnfoldKit/StatsModel.swift : OnePage Menu Settings StatsPage | -
+UnfoldKit/Sources/UnfoldKit/Stats.swift : OnePage Menu ProfilePage Settings StatsPage | -
+UnfoldKit/Sources/UnfoldKit/StatsModel.swift : OnePage Menu ProfilePage Settings StatsPage | -
 UnfoldKit/Sources/UnfoldKit/StatsRange.swift : StatsPage | -
 UnfoldKit/Sources/UnfoldKit/Sync.swift : @library Settings | -
 UnfoldKit/Sources/UnfoldKit/UpNext.swift : CarUpNext FinishApp OnePage OpenList Settings SeriesApp UpNextApp | -

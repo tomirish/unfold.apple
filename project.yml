@@ -106,6 +106,7 @@ targets:
       - Unfold/PlaybackCommands.swift
       - Unfold/Views/BookFileRows.swift
       - Unfold/Views/BookView.swift
+      - Unfold/Views/CoverPlace.swift
       - Unfold/Views/CoverView.swift
       - Unfold/Views/FoldedStripView.swift
       - Unfold/Views/DayViews.swift
@@ -117,6 +118,7 @@ targets:
       - Unfold/Views/PageSwipe.swift
       - Unfold/Views/PanelView.swift
       - Unfold/Views/PlayerParts.swift
+      - Unfold/Views/ProfileView.swift
       - Unfold/Views/SleepSheet.swift
       - Unfold/Views/StatsBookView.swift
       - Unfold/Views/StatsView.swift

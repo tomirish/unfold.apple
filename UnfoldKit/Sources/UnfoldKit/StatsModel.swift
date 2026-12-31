@@ -6,6 +6,8 @@ import Observation
 @Observable
 public final class StatsModel {
     public private(set) var summary: ListeningSummary?
+    /// What the server said last.
+    public private(set) var stats: ListeningStats?
     public private(set) var error: ABSError?
     /// The books of the days, month by month as they are asked for. New with every load.
     public private(set) var dayBooks: DayBooks
@@ -18,10 +20,11 @@ public final class StatsModel {
 
     private let api: any StatsAPI & SessionsAPI
     private let defaults: UserDefaults
-    private let timeZone: TimeZone
+    let timeZone: TimeZone
     private let firstWeekday: Int
-    private let now: @Sendable () -> Date
-    private var loadedAt: Date?
+    let now: @Sendable () -> Date
+    /// When it answered last.
+    public private(set) var loadedAt: Date?
 
     public init(api: any StatsAPI & SessionsAPI, timeZone: TimeZone = .current, firstWeekday: Int = Calendar.current.firstWeekday,
                 defaults: UserDefaults = .standard, now: @escaping @Sendable () -> Date = { Date() }) {
@@ -52,6 +55,7 @@ public final class StatsModel {
             let api = self.api
             async let books = try? api.finishedBooks()
             let stats = try await api.listeningStats()
+            self.stats = stats
             summary = ListeningSummary(stats: stats, finished: await books ?? nil, now: now(), timeZone: timeZone, firstWeekday: firstWeekday)
             dayBooks = DayBooks(source: MonthBooks(api: api))
             loadedAt = now()

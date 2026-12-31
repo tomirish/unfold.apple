@@ -870,6 +870,13 @@ extension CalendarDay {
         date.formatted(year == today.year ? .gregorian.month(.wide).day() : .gregorian.month(.wide).day().year())
     }
 
+    /// "December 30", "Nov 2": where the year is said already.
+    var wordsInYear: String { date.formatted(.gregorian.month(.wide).day()) }
+    var shortInYear: String { date.formatted(.gregorian.month(.abbreviated).day()) }
+    /// "July 3, 2026"
+    var wordsWithYear: String { date.formatted(.gregorian.month(.wide).day().year()) }
+    /// "July 2026"
+    var monthText: String { date.formatted(.gregorian.month(.wide).year()) }
     /// "Wednesday, December 23"
     var fullText: String { date.formatted(.gregorian.weekday(.wide).month(.wide).day()) }
     /// "Wed"

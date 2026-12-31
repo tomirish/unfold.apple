@@ -145,7 +145,7 @@ struct OnePageTests {
     @Test func aBookStartedElsewhereIsTheOneShownOnComingBack() async throws {
         let shown = try await Self.show(PageServer(begun: ["b1", "n1", "s1"]))
         defer { shown.window.isHidden = true }
-        shown.navigation.tab = .stats
+        shown.navigation.tab = .profile
         try await Task.sleep(for: .seconds(1))
         await shown.player.play("s1")
         shown.navigation.tab = .library

@@ -81,14 +81,6 @@ private struct AccountPage: View {
 
     var body: some View {
         SettingsCards {
-            if let photo = app.photo {
-                Section {
-                    PhotoButton(photo: photo, name: app.credentials?.username ?? "")
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 14)
-                }
-                .listSectionSeparator(.hidden)
-            }
             Section {
                 LabeledContent("Name", value: app.credentials?.username ?? "")
                 LabeledContent("Server", value: app.credentials?.server.host ?? "")
@@ -196,27 +188,5 @@ struct BookmarksPage: View {
         }
         .task { await browse.loadBookmarks() }
         .refreshable { await browse.loadBookmarks() }
-    }
-}
-
-/// What was heard lately, from Stats.
-struct RecentPage: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        let stats = app.stats
-        Group {
-            if let sessions = stats?.summary?.recentSessions, !sessions.isEmpty {
-                RecentSessions(sessions: sessions, title: "Recent Listening").listStyle(.plain)
-            } else if stats?.summary != nil {
-                ContentUnavailableView("No Listening Yet", systemImage: "clock.arrow.circlepath",
-                                       description: Text("Listen to a book and it shows up here."))
-            } else if let error = stats?.error {
-                CantLoad(title: "Can't Load Recent Listening", error: error) { await stats?.load() }
-            } else {
-                ProgressView()
-            }
-        }
-        .task { await stats?.open() }
     }
 }

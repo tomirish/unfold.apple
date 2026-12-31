@@ -57,16 +57,15 @@ struct MainView: View {
                     }
                 }
             }
-            Tab("Stats", systemImage: "chart.bar", value: MainTab.stats) {
-                noticed(.stats) {
-                    NavigationStack(path: $navigation.statsPath) {
-                        StatsView(client: client, library: library, model: app.stats, isOpen: navigation.tab == .stats,
-                                  open: { navigation.statsPath.append(.book($0)) }, openRecent: { navigation.statsPath.append(.recent) })
+            Tab("Profile", systemImage: "person.crop.circle", value: MainTab.profile) {
+                noticed(.profile) {
+                    NavigationStack(path: $navigation.profilePath) {
+                        profile
                             .navigationDestination(for: LibraryStop.self) { stop in
                                 if let browse = app.browse {
                                     LibraryStopPage(stop: stop, tools: LibraryTools(library: library, browse: browse, player: player, client: client) {
-                                        navigation.statsPath.append($0)
-                                    }, path: $navigation.statsPath, openPlayer: openPlayer)
+                                        navigation.profilePath.append($0)
+                                    }, path: $navigation.profilePath, openPlayer: openPlayer)
                                 }
                             }
                     }
@@ -83,6 +82,12 @@ struct MainView: View {
             CurrentBookBar(library: library, player: player, client: client) { show($0) }
                 .environment(\.isBarCovered, navigation.isCovered)
                 .matchedTransitionSource(id: "player", in: playerZoom)
+        }
+    }
+
+    @ViewBuilder private var profile: some View {
+        if let stats = app.stats {
+            ProfileView(client: client, library: library, model: stats) { navigation.profilePath.append(.book($0)) }
         }
     }
 

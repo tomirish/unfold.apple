@@ -13,22 +13,22 @@ struct WayToTheSeriesTests {
 
     @Test func thePlayerFoldsDownAndTheLibraryShowsTheSeries() {
         let navigation = Navigation(defaults: defaults)
-        navigation.tab = .stats
-        navigation.statsPath = [.book("n1")]
+        navigation.tab = .profile
+        navigation.profilePath = [.book("n1")]
         navigation.show("n1", isLoaded: true, isWide: false)
         navigation.openSeries(id)
         #expect(navigation.nowPlaying == nil && navigation.tab == .library && navigation.libraryPath == [north])
         // Stats is as it was.
-        #expect(navigation.statsPath == [.book("n1")])
+        #expect(navigation.profilePath == [.book("n1")])
     }
 
     @Test func aBookOpenedFromStatsKeepsItsSeriesPagesThere() {
         let navigation = Navigation(defaults: defaults)
-        navigation.statsPath = [.book("n1"), north]
+        navigation.profilePath = [.book("n1"), north]
         let strip = navigation.strip(of: id)
         navigation.libraryPath = [.downloads]
         #expect(navigation.strip(of: id) === strip)
-        navigation.statsPath = []
+        navigation.profilePath = []
         #expect(navigation.strip(of: id) !== strip)
     }
 
@@ -57,7 +57,7 @@ struct WayToTheSeriesTests {
         navigation.libraryPath = [north]
         navigation.strip(of: id).go(to: 3, glides: false)
         navigation.libraryPath.append(.book("n2"))
-        navigation.statsPath = [.downloads]
+        navigation.profilePath = [.downloads]
         #expect(navigation.strip(of: id).open == 3)
         navigation.libraryPath = []
         navigation.libraryPath = [north]

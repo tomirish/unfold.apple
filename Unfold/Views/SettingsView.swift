@@ -1,4 +1,3 @@
-import PhotosUI
 import SwiftUI
 import UnfoldKit
 
@@ -135,73 +134,5 @@ struct SettingsRow<Value: View>: View {
         .foregroundStyle(.primary)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
         .listRowBackground(isChosen ? Color.card.overlay(.tint.opacity(0.14)) : nil)
-    }
-}
-
-/// The circle on top of Account. A tap opens Apple's photo picker, which shows Unfold the chosen photo and no
-/// other; with a photo there it asks first whether to change or remove it.
-struct PhotoButton: View {
-    @Bindable var photo: ProfilePhoto
-    let name: String
-    @State private var isChoosing = false
-    @State private var item: PhotosPickerItem?
-    @ScaledMetric(relativeTo: .title) private var scaled: CGFloat = 104
-    private var size: CGFloat { min(scaled, 160) }
-
-    var body: some View {
-        Group {
-            if photo.picture == nil {
-                Button { isChoosing = true } label: { label("Choose Photo") }
-            } else {
-                Menu {
-                    Button("Choose Photo", systemImage: "photo") { isChoosing = true }
-                    Button("Remove Photo", systemImage: "trash", role: .destructive) { Task { await photo.remove() } }
-                } label: {
-                    label("Change Photo")
-                }
-            }
-        }
-        .buttonStyle(.plain)
-        .photosPicker(isPresented: $isChoosing, selection: $item, matching: .images)
-        .onChange(of: item) { _, chosen in
-            guard let chosen else { return }
-            // The same photo can be chosen again.
-            item = nil
-            Task { await photo.choose { try await chosen.loadTransferable(type: Data.self) } }
-        }
-        .alert("Can't Use That Photo", isPresented: Binding(get: { photo.problem != nil }, set: { if !$0 { photo.problem = nil } })) {
-            Button("OK") {}
-        } message: {
-            Text(photo.problem ?? "")
-        }
-    }
-
-    private func label(_ words: String) -> some View {
-        VStack(spacing: 10) {
-            PhotoCircle(picture: photo.picture, name: name, size: size)
-            Text(words).font(.subheadline).foregroundStyle(.tint)
-        }
-        .contentShape(.rect)
-    }
-}
-
-/// The person's photo, or the first letter of their name.
-private struct PhotoCircle: View {
-    let picture: CGImage?
-    let name: String
-    let size: CGFloat
-
-    var body: some View {
-        Circle().fill(.tint.opacity(0.22))
-            .overlay {
-                if let picture {
-                    Image(decorative: picture, scale: 1).resizable().scaledToFill().clipShape(.circle)
-                } else {
-                    Text(name.prefix(1).uppercased()).font(.system(size: size * 0.44, weight: .semibold)).foregroundStyle(.tint)
-                }
-            }
-            .overlay { Circle().stroke(.tint, lineWidth: size > 80 ? 3 : 2) }
-            .frame(width: size, height: size)
-            .accessibilityHidden(true)
     }
 }
