@@ -271,11 +271,8 @@ struct DownloadControl: View {
             switch downloads.state(of: book.id) {
             case .none:
                 Button { Task { await downloads.download(book, client: client) } } label: { HalfLabel(title: "Download", symbol: "arrow.down.circle") }
-            case .downloading(let fraction):
-                HStack {
-                    ProgressView(value: fraction).accessibilityLabel("Downloading")
-                    cancelButton
-                }
+            case .downloading(let part):
+                DownloadingButton(part: part) { Task { await downloads.cancel(book.id) } }
             case .downloaded:
                 Button { confirmRemove = true } label: { HalfLabel(title: "Remove Download", symbol: "trash") }
                     .removeQuestion(isPresented: $confirmRemove, isPDF: book.kind == .pdf) { downloads.delete(book.id) }
@@ -303,6 +300,24 @@ struct DownloadControl: View {
             .labelStyle(.iconOnly)
             .buttonStyle(.borderless)
             .frame(minWidth: 44, minHeight: 44)
+    }
+}
+
+/// The same button while its book comes: how far that is, and a tap stops it.
+struct DownloadingButton: View {
+    let part: Double
+    let stop: () -> Void
+
+    var body: some View {
+        Button(action: stop) {
+            HStack(spacing: 10) {
+                ProgressView(value: part)
+                Image(systemName: "stop.circle")
+            }
+            .frame(maxWidth: .infinity, minHeight: 30, maxHeight: .infinity)
+        }
+        .accessibilityLabel("Cancel Download")
+        .accessibilityValue("\(part.formatted(.percent.precision(.fractionLength(0)))) downloaded")
     }
 }
 

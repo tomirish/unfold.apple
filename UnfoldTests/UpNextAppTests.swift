@@ -193,6 +193,20 @@ struct UpNextAppTests {
         try await expect(button, of: app, says: ["Remove Download"])
     }
 
+    /// The button went away for a thin line while the book came.
+    @Test func aDownloadUnderWayKeepsTheButtonsShape() throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        func size(_ button: some View) -> CGSize {
+            let host = UIHostingController(rootView: button.buttonStyle(.bordered).font(.subheadline))
+            let window = UIWindow(windowScene: scene)
+            window.rootViewController = host
+            window.isHidden = false
+            defer { window.isHidden = true }
+            return host.sizeThatFits(in: CGSize(width: 170, height: 200))
+        }
+        #expect(size(DownloadingButton(part: 0.4) {}) == size(Button {} label: { HalfLabel(title: "Download", symbol: "arrow.down.circle") }))
+    }
+
     /// The library's row, with what each list has of its own.
     @Test func theListsHaveTheRowOfTheLibrary() async throws {
         let (app, upNext, _) = try await open()
