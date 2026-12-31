@@ -53,7 +53,7 @@ struct NightTimerTests {
     @Test(arguments: [true, false]) func theHoursShowOnceItIsOn(isDark: Bool) async throws {
         let window = try await show(SettingsCards { NightTimerRows() }, isDark: isDark)
         defer { window.isHidden = true }
-        try await expect(window, says: ["Start by Itself", "between these hours", "Not with CarPlay"], headers: ["At Night"], not: ["Until", "Stop After"])
+        try await expect(window, says: ["Auto Sleep Timer", "Starts when you play at night", "Not with CarPlay"], not: ["From", "Until", "Stop After"])
         let toggle = try #require(subviews(UISwitch.self, in: window).first)
         #expect(!toggle.isOn)
         toggle.setOn(true, animated: false)
@@ -88,7 +88,7 @@ struct NightTimerTests {
         let (player, client) = await playing()
         let window = try await show(nowPlaying(player, client), isDark: isDark)
         defer { window.isHidden = true }
-        try await expect(window, says: ["Sleep timer on", "30 minutes, it's after 10", "Turn Off"])
+        try await expect(window, says: ["Auto sleep timer on", "30 minutes, it's after 10", "Turn Off"])
         try await expect(window, says: ["Three Parts"], not: ["Turn Off"])
         #expect(player.nightStart != nil && player.sleep != .off)
     }
@@ -98,7 +98,7 @@ struct NightTimerTests {
         let (player, client) = await playing()
         let window = try await show(nowPlaying(player, client), size: size)
         defer { window.isHidden = true }
-        try await expect(window, says: ["Sleep timer on", "30 minutes, it's after 10 PM", "Turn Off"])
+        try await expect(window, says: ["Auto sleep timer on", "30 minutes, it's after 10 PM", "Turn Off"])
     }
 
     /// The colors in a window, a point to a pixel.

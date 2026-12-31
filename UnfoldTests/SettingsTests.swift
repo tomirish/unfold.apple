@@ -197,8 +197,7 @@ struct SettingsTests {
         settings.rewind = 120
         let shown = try await show(await start(), page: .sleep)
         defer { shown.window.isHidden = true }
-        try await expect(shown.window, says: ["Shake for 5 More Minutes", "last two minutes", "Rewind After Sleep", "2 Minutes", "Start by Itself", "Not with CarPlay"],
-                         headers: ["At Night"])
+        try await expect(shown.window, says: ["Shake for 5 More Minutes", "last two minutes", "Rewind After Sleep", "2 Minutes", "Auto Sleep Timer", "at night", "Not with CarPlay"])
         try await flip(try #require(switches(on: shown).first))
         #expect(!settings.isShakeOn && !settings.isNightOn)
     }
@@ -243,7 +242,7 @@ struct SettingsTests {
             (.server, ["Address", "books.example.com", "Signed In As", "demo", "All on your server", "Last Synced", "Users", "Sign Out"]),
             (.about, [AppName.name, AppName.version, "Audiobookshelf", "Version 2.39.0", "independent app"]),
             (.playback, ["Skip Back"]),
-            (.sleep, ["Start by Itself"]),
+            (.sleep, ["Auto Sleep Timer"]),
             (.downloads, ["Download Ahead"]),
             (.appearance, ["Appearance", "Words Under"]),
         ]

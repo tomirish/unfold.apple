@@ -30,7 +30,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   30 seconds get softer. A shake in the last two minutes, also with the phone locked, brings the sound
   back and adds five minutes. The next Play goes back 30 seconds. On iPhone and iPad it also takes a time of
   your own, up to 12 hours, or the end of one of the next two chapters, and Add 5 Minutes gives a running one more.
-- At Night, under Sleep Timer in Settings (off at first): the timer starts by itself when a book plays
+- Auto Sleep Timer, under Sleep Timer in Settings (off at first): the timer starts by itself when a book plays
   between two times, 10 PM and 6 AM at first. It stops the book after 5 to 60 minutes or with the chapter. The
   player says so for eight seconds. Turned off, it stays off until the next night. A timer you set is never
   replaced. It does not start with CarPlay; a car with only Bluetooth looks like a speaker, and there it
@@ -196,7 +196,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Rewind When You Come Back: after 10 seconds away Play goes back 5 seconds, after 5 minutes 10,
   after an hour 20, after a day 30. Once per stop, and never where you or another device chose the place.
 - Lock the Progress Bar: it only shows, in the player, on the Lock Screen and in the car.
-- Under Sleep Timer: At Night, Shake for 5 More Minutes, and Rewind After Sleep: off, or 10 seconds to 5 minutes. After
+- Under Sleep Timer: Shake for 5 More Minutes, Auto Sleep Timer, and Rewind After Sleep: off, or 10 seconds to 5 minutes. After
   sleep the longer of the two rewinds counts, never both.
 
 ## Up Next and Downloads

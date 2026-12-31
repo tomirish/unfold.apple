@@ -10,7 +10,10 @@ struct NightTimerRows: View {
 
     var body: some View {
         Section {
-            Toggle("Start by Itself", isOn: $isOn.animation())
+            Toggle(isOn: $isOn.animation()) {
+                Text("Auto Sleep Timer")
+                Text("Starts when you play at night")
+            }
             if isOn {
                 time("From", $from)
                 time("Until", $until)
@@ -18,10 +21,8 @@ struct NightTimerRows: View {
                     ForEach(SleepSettings.nightLengths, id: \.self) { Text(Self.label($0)).tag($0) }
                 }
             }
-        } header: {
-            Text("At Night")
         } footer: {
-            Text("Starts the timer when you play between these hours. Not with CarPlay.")
+            Text("Not with CarPlay.")
         }
     }
 
@@ -87,7 +88,7 @@ struct NightNotice: View {
             let left = 8 - Date().timeIntervalSince(start.at)
             guard left > 0 else { return }
             shown = start
-            AccessibilityNotification.Announcement("Sleep timer on, \(Self.reason(for: start))").post()
+            AccessibilityNotification.Announcement("Auto sleep timer on, \(Self.reason(for: start))").post()
             try? await Task.sleep(for: .seconds(left))
             if !Task.isCancelled { shown = nil }
         }
@@ -95,7 +96,7 @@ struct NightNotice: View {
 
     private func words(_ start: NightStart) -> some View {
         VStack(alignment: .leading) {
-            Text("Sleep timer on").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
+            Text("Auto sleep timer on").font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
             Text(Self.reason(for: start)).font(.caption).foregroundStyle(.secondary)
         }
     }
