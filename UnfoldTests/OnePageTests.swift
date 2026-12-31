@@ -249,6 +249,19 @@ struct OnePageTests {
         try await expect(shown.window, says: ["All Books"], not: ["Authors", "Downloads"])
     }
 
+    /// A filter names the books and offers all of them again, beside the buttons for them. At the largest text these are below.
+    @Test(arguments: [nil, UIContentSizeCategory.accessibilityExtraExtraExtraLarge]) func theHeadingOfTheBooksSaysWhichTheyAre(type: UIContentSizeCategory?) async throws {
+        let shown = try await Self.show(PageServer(begun: []), type: type)
+        defer { shown.window.isHidden = true }
+        for list in shown.navigation.lists.shown { shown.navigation.lists[list] = false }
+        // Taller than a phone, so that the heading is on it at any size.
+        shown.window.frame.size.height = 2400
+        try await expect(shown.window, says: ["All Books", "37"], not: ["Show All"])
+        shown.library.filter = .notStarted
+        try await expect(shown.window, says: [ProgressFilter.notStarted.title, "37", "Show All"], not: ["All Books"])
+        shown.library.filter = .all
+    }
+
     @Test func customizeListsHasThemAll() async throws {
         let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-page-\(UUID().uuidString)")!)
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)

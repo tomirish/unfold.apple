@@ -66,7 +66,7 @@ struct LibraryPages: View {
     }
 }
 
-/// The name of the library with the buttons for its books, and the sync sign while there is something to say.
+/// The name of the library with the button for its lists, and the sync sign while there is something to say.
 private struct LibraryHead: View {
     let tools: LibraryTools
     let navigation: Navigation
@@ -90,16 +90,10 @@ private struct LibraryHead: View {
                         Task { await app.trySyncAgain() }
                     }
                 }
-                HStack(spacing: 0) {
-                    LayoutButton(layout: Bindable(navigation.layouts)[.books]).frame(width: 46, height: 44).contentShape(.rect)
-                    menu
+                Button { isCustomizing = true } label: {
+                    Label("Customize Lists", systemImage: "slider.horizontal.3").frame(width: 44, height: 44).contentShape(.circle)
                 }
-                .labelStyle(.iconOnly)
-                .font(.title3)
-                .foregroundStyle(.primary)
-                .buttonStyle(.plain)
-                .dynamicTypeSize(...DynamicTypeSize.xLarge)
-                .glassEffect(.regular.interactive(), in: .capsule)
+                .onGlass(in: .circle)
             }
             // The title gives way, not the words on the sign.
             .fixedSize()
@@ -133,27 +127,48 @@ private struct LibraryHead: View {
         navigation.libraryPath = []
         Task { await library.choose(choice) }
     }
+}
 
-    private var menu: some View {
-        Menu {
-            Section("Show") {
-                Picker("Show", selection: Bindable(library).filter) {
-                    ForEach(ProgressFilter.allCases, id: \.self) { Text($0.title).tag($0) }
+private extension View {
+    /// Buttons of symbols, on glass as those of a bar.
+    func onGlass(in shape: some Shape) -> some View {
+        labelStyle(.iconOnly)
+            .font(.title3)
+            .foregroundStyle(.primary)
+            .buttonStyle(.plain)
+            .dynamicTypeSize(...DynamicTypeSize.xLarge)
+            .glassEffect(.regular.interactive(), in: shape)
+    }
+}
+
+/// How the books are shown, which of them and in what order.
+private struct BooksButtons: View {
+    let library: LibraryModel
+    let navigation: Navigation
+
+    var body: some View {
+        HStack(spacing: 0) {
+            LayoutButton(layout: Bindable(navigation.layouts)[.books]).frame(width: 46, height: 44).contentShape(.rect)
+            Menu {
+                // No pickers: a menu leaves out the name over those.
+                Section("Show") {
+                    ForEach(ProgressFilter.allCases, id: \.self) { choice in
+                        Toggle(choice.title, isOn: Binding { library.filter == choice } set: { _ in library.filter = choice })
+                    }
                 }
-            }
-            Section("Sort By") {
-                Picker("Sort By", selection: Bindable(library).sort) {
-                    ForEach(BookSort.allCases, id: \.self) { Text($0.title).tag($0) }
+                Section("Sort By") {
+                    ForEach(BookSort.allCases, id: \.self) { choice in
+                        Toggle(choice.title, isOn: Binding { library.sort == choice } set: { _ in library.sort = choice })
+                    }
                 }
+            } label: {
+                Label("Filter and Sort", systemImage: "line.3.horizontal.decrease")
+                    .foregroundStyle(library.filter == .all ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
+                    .frame(width: 46, height: 44)
+                    .contentShape(.rect)
             }
-            Divider()
-            Button("Customize Lists", systemImage: "slider.horizontal.3") { isCustomizing = true }
-        } label: {
-            Label("Filter and Sort", systemImage: "line.3.horizontal.decrease")
-                .foregroundStyle(library.filter == .all ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
-                .frame(width: 46, height: 44)
-                .contentShape(.rect)
         }
+        .onGlass(in: .capsule)
     }
 }
 
@@ -464,20 +479,41 @@ private struct BooksPage<Head: View>: View {
         .onChange(of: library.current?.id) { navigation.places.forget(.books) }
     }
 
-    /// What the books below are, as the filter has them: a filter must be seen.
+    /// What the books below are, as the filter has them: a filter must be seen. With the buttons for them, under it where
+    /// they don't fit beside it.
     private func heading(_ count: Int) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                title(count)
+                Spacer(minLength: 0)
+                buttons
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                title(count)
+                buttons
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal)
+        .padding(.top, 4)
+    }
+
+    private func title(_ count: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             if tools.browse.showsDownloadsOnly {
                 MoreTitle("Downloads") { tools.open(.downloads) }
             } else {
                 Text(library.filter == .all ? "All Books" : library.filter.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
             }
-            Spacer(minLength: 0)
-            if library.filter != .all { Button("Show All") { library.filter = .all }.font(.subheadline).buttonStyle(.borderless) }
             Text("\(count)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit().accessibilityLabel(bookCount(count))
         }
-        .padding(.horizontal)
-        .padding(.top, 4)
+    }
+
+    private var buttons: some View {
+        HStack(spacing: 12) {
+            if library.filter != .all { Button("Show All") { library.filter = .all }.font(.subheadline).buttonStyle(.borderless) }
+            BooksButtons(library: library, navigation: navigation)
+        }
     }
 }
 
