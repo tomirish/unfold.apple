@@ -134,7 +134,7 @@ private struct DownloadSettingsPage: View {
         SettingsCards {
             if let ahead = app.ahead { DownloadSettingsSection(ahead: ahead) }
             Section {
-                SettingsRow(title: "Downloaded Books", symbol: "books.vertical", open: open) { Text(downloads) }
+                SettingsRow(title: "Downloads", symbol: "books.vertical", open: open) { Text(downloads) }
                     .accessibilityValue(downloads)
             } footer: {
                 if let room { Text("\(DownloadsView.text(room)) free on this \(UIDevice.current.localizedModel).") }
