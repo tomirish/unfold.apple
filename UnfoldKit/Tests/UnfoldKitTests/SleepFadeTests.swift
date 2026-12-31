@@ -115,7 +115,7 @@ struct SleepFadeTests {
 
     @Test func aJumpBackOutOfTheChaptersEnd() async {
         let player = await playing(at: 40, sleepIn: 0)
-        player.sleepAtEndOfChapter()
+        player.sleep(atEndOf: 1)
         await rig.listen(player, 1)
         #expect(engine.volume < 1)
         player.previousChapter()
@@ -187,7 +187,7 @@ struct SleepFadeTests {
 
     @Test func aShakeAtTheEndOfAChapterGoesOnFiveMinutesAfterIt() async {
         let player = await playing(at: 20, sleepIn: 0)
-        player.sleepAtEndOfChapter()
+        player.sleep(atEndOf: 1)
         #expect(shake.isOn)
         shake.shake()
         #expect(player.sleep == .remaining(330))

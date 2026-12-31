@@ -105,7 +105,7 @@ struct OnePageTests {
         let shown = try await Self.show(PageServer(begun: ["n1"]))
         defer { shown.window.isHidden = true }
         #expect(shown.navigation.deck.ids == ["n1"] && shown.navigation.areCardsInView)
-        try await expect(shown.window, says: ["Northern Line 1", "North, Book 1", "8 h 37 min left", "Resume", "Up Next"],
+        try await expect(shown.window, says: ["Northern Line 1", "North · Book 1", "8 h 37 min left", "Resume", "Up Next"],
                          not: ["Discover", "Northern Line 2"])
         // Alone it has no dots.
         #expect(dots(shown) == nil)

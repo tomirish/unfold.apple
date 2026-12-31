@@ -162,9 +162,6 @@ public final class Player {
     /// The stretch of the chapter playing, or nil when the slider covers the whole book.
     public var chapterSpan: ClosedRange<Double>? { chapters.span(at: elapsed, in: duration) }
 
-    /// Time left in the book at the current speed, as the screens show it.
-    public var remainingAtSpeed: Double { timeLeft(from: elapsed, to: duration) }
-
     /// How long the listener takes from one place to another, at the current speed.
     public func timeLeft(from place: Double, to end: Double) -> Double { max(0, end - place) / speed }
 
@@ -588,11 +585,6 @@ public final class Player {
         else { return }
         sleep = minutes == 0 ? .endOfChapter(chapters.index(at: place) ?? 0) : .remaining(Double(minutes * 60))
         nightStart = NightStart(at: now(), minutes: minutes, from: hours.from, night: night)
-    }
-
-    /// Sleep at the end of the chapter playing now (or after the book, with no chapters).
-    public func sleepAtEndOfChapter() {
-        setSleep(.endOfChapter(chapterIndex ?? 0))
     }
 
     public func nextChapter() {

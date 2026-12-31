@@ -98,6 +98,8 @@ public final class LibraryModel {
 
     /// Nothing to show from the server, whatever the reason: the screens show what is on the device instead.
     public var couldNotLoad: Bool { books.isEmpty && error != nil }
+    /// Only what is on the device plays.
+    public var isOffline: Bool { error == .offline || couldNotLoad }
 
     /// The books that pass the filter and match the search (title or author, ignoring case), in
     /// the chosen order.
@@ -139,8 +141,10 @@ public final class LibraryModel {
         }
     }
 
+    /// What is left of a book, or why there is nothing to hear of it.
     public func leftText(for book: BookSummary) -> String {
-        DurationText.left(duration: book.duration, progress: progress[book.id], speed: speed(of: book.id))
+        guard book.isPlayable else { return book.isPDF ? "PDF" : BookSummary.noAudio }
+        return DurationText.left(duration: book.duration, progress: progress[book.id], speed: speed(of: book.id))
     }
 
     /// The speed a book is heard at on this device.

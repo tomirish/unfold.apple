@@ -94,7 +94,8 @@ struct BookView: View {
                 Text(progress?.isFinished == true ? "\(pdf.detail) · Finished" : pdf.detail).font(.subheadline).foregroundStyle(.secondary)
                 mainButton("Read") { openPDF(OpenedPDF(bookID: bookID, title: title, file: pdf, among: extras)) }
             } else {
-                Text(DurationText.lengthAndLeft(duration: length, progress: progress, speed: app.library?.speed(of: bookID) ?? 1)).font(.subheadline).foregroundStyle(.secondary)
+                Text(kind == .other ? BookSummary.noAudio
+                     : DurationText.lengthAndLeft(duration: length, progress: progress, speed: app.library?.speed(of: bookID) ?? 1)).font(.subheadline).foregroundStyle(.secondary)
                 // It plays, as on the main page, or shows the book that does.
                 mainButton(isPlaying ? "Now Playing" : progress.playWord, symbol: isPlaying ? nil : "play.fill") {
                     Task {
@@ -102,6 +103,7 @@ struct BookView: View {
                         if player.session?.libraryItemId == bookID { openPlayer() }
                     }
                 }
+                .disabled(kind == .other)
             }
             BookButtons {
                 download()

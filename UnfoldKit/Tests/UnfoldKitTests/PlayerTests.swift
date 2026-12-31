@@ -496,7 +496,7 @@ struct ListeningControlsTests {
     @Test func timeLeftIsDividedBySpeed() async {
         let player = await playing(at: 60)
         player.setSpeed(2)
-        #expect(player.remainingAtSpeed == 60)
+        #expect(player.timeLeft(from: player.elapsed, to: player.duration) == 60)
         #expect(player.chapterSpan.map { player.timeLeft(from: player.elapsed, to: $0.upperBound) } == 25)
         #expect(player.timeLeft(from: 120, to: 110) == 0)
     }
@@ -551,7 +551,7 @@ struct ListeningControlsTests {
 
     @Test func sleepAtEndOfChapter() async {
         let player = await playing(at: 45)
-        player.sleepAtEndOfChapter()
+        player.sleep(atEndOf: 1)
         #expect(player.sleep == .endOfChapter(0))
         await rig.listen(player, 1)
         #expect(player.isPlaying)

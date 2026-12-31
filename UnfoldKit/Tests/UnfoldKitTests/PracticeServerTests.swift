@@ -184,7 +184,7 @@ struct PracticeServerTests {
         try await phone.put("Bare Walls", at: 20)
         await phone.upNext.add([try phone.id("The Lantern Keeper")])
         await phone.player.play(try phone.id("Bare Walls"))
-        phone.player.sleepAtEndOfChapter()
+        phone.player.sleep(atEndOf: 1)
         phone.player.seek(to: 117)
         await phone.hear(4)
         #expect(phone.playing == nil && phone.player.sleep == .off)

@@ -93,7 +93,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             for tab in [continueTab, newTab, libraryTab] { fill(tab, .rows([]), empty: [app.isLocked ? "Unlock Your iPhone" : "Sign In on iPhone"]) }
             return
         }
-        let isOffline = isOffline(library), facts = facts(library), most = CPListTemplate.maximumItemCount
+        let isOffline = library.isOffline, facts = facts(library), most = CPListTemplate.maximumItemCount
         let empty = !isOffline ? ["No Books", "Nothing here yet."]
             : [library.error == .offline ? "No Connection" : "Can't Load Books", "Only downloaded books play now."]
         fill(continueTab, .rows(CarListing.continuing(current(library, upNext, facts), upNext: upNext.books, facts, limit: most)), empty: empty)
@@ -106,11 +106,10 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         }
     }
 
-    private func isOffline(_ library: LibraryModel) -> Bool { library.error == .offline || library.couldNotLoad }
 
     private func facts(_ library: LibraryModel) -> CarFacts {
         CarFacts(progress: library.progress.merging(placesHere) { told, _ in told }, speed: library.speed,
-                 here: Set(app.downloads.downloaded.map(\.id) + [app.player?.session?.libraryItemId].compactMap(\.self)), isOffline: isOffline(library))
+                 here: Set(app.downloads.downloaded.map(\.id) + [app.player?.session?.libraryItemId].compactMap(\.self)), isOffline: library.isOffline)
     }
 
     /// The book in the player, or the one heard last. With no library that is the one Up Next goes by.

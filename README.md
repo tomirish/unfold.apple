@@ -96,7 +96,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 ## Slice 5: listening stats and the admin tools
 
-- Listening Stats in a tab of its own: Week, Month, Year or All Time, picked at the top and kept for next
+- Stats in a tab of its own: Week, Month, Year or All Time, picked at the top and kept for next
   time. The time stands as bars on the pages of an open book, and another range turns them into a sound wave
   that settles into the new ones. Under them the books finished then, the average a day, the most, and the
   days in a row, or the best run in a longer or an earlier time; the year has a square for every day too, and All Time what was heard most. These are the
@@ -237,8 +237,8 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 ## Mac
 
-- A native Mac app on the same code: a sidebar (Continue Listening, All Books, Downloaded,
-  Listening Stats, and Users for admins), a grid of covers with search, filter and sort, the book
+- A native Mac app on the same code: a sidebar (Continue Listening, All Books, Downloads,
+  Stats, and Users for admins), a grid of covers with search, filter and sort, the book
   page, and a player bar along the bottom with chapters, speed, the sleep timer and Details,
   Chapters, Bookmarks, Playback History and Up Next in popovers. The Controls menu has the same keys as the iPad.
 - Sandboxed, with outgoing network only. Downloads and offline listening work as on the phone.

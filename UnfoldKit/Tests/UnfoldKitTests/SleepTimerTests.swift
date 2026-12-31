@@ -111,7 +111,7 @@ struct SleepTimerTests {
         rig.sleep.rewind = 0
         let player = await playing(at: 49.3)
         player.setSpeed(3)
-        player.sleepAtEndOfChapter()
+        player.sleep(atEndOf: 1)
         await hear(player, 1)
         #expect(!player.isPlaying && player.elapsed == 50)
         #expect(engine.position == TrackPosition(track: 1, offset: 0))
@@ -130,7 +130,7 @@ struct SleepTimerTests {
     @Test func fiveMoreMinutesAfterTheEndOfAChapter() async {
         let player = await playing(at: 40)
         player.setSpeed(2)
-        player.sleepAtEndOfChapter()
+        player.sleep(atEndOf: 1)
         player.addSleepTime()
         #expect(player.sleep == .remaining(305))
     }
@@ -138,7 +138,7 @@ struct SleepTimerTests {
     /// Next Chapter used to stop the book when the timer was to stop it at the end of a chapter.
     @Test func aJumpDoesNotStopTheBook() async {
         let player = await playing(at: 10)
-        player.sleepAtEndOfChapter()
+        player.sleep(atEndOf: 1)
         player.nextChapter()
         await hear(player, 2)
         #expect(player.isPlaying && player.sleep == .endOfChapter(1))
@@ -151,7 +151,7 @@ struct SleepTimerTests {
     /// The timer kept the number of a chapter of the book before, so another book ran on past its own.
     @Test func inAnotherBookItStopsAtTheChapterPlayingThere() async {
         let player = await playing(at: 120)
-        player.sleepAtEndOfChapter()
+        player.sleep(atEndOf: 1)
         rig.api.startAt = 45
         await player.play("other")
         #expect(player.sleep == .endOfChapter(0))

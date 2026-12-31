@@ -106,32 +106,3 @@ struct SpeedMenu: View {
         value.formatted(.number.precision(.fractionLength(0...2))) + "×"
     }
 }
-
-struct SleepMenu: View {
-    let player: Player
-    @Environment(\.dynamicTypeSize) private var size
-
-    var body: some View {
-        Menu {
-            Button("Off") { player.setSleep(.off) }
-            ForEach([5, 10, 15, 30, 45, 60], id: \.self) { minutes in
-                Button("\(minutes) Minutes") { player.setSleep(.remaining(Double(minutes * 60))) }
-            }
-            // At the largest sizes a menu would break "Chapter" in two.
-            Button(size.isAccessibilitySize ? "End of\nChapter" : "End of Chapter") { player.sleepAtEndOfChapter() }
-                .disabled(player.chapters.isEmpty)
-        } label: {
-            Label(label, systemImage: player.sleep == .off ? "moon" : "moon.fill")
-                .font(.subheadline)
-        }
-        .accessibilityLabel("Sleep Timer")
-    }
-
-    private var label: String {
-        switch player.sleep {
-        case .off: "Sleep"
-        case .remaining(let left): DurationText.clock(left)
-        case .endOfChapter: "End of Chapter"
-        }
-    }
-}

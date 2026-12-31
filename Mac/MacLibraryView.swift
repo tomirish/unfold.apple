@@ -46,10 +46,10 @@ struct MacLibraryView: View {
                 Section("Library") {
                     Label("Continue Listening", systemImage: "play.circle").tag(MacSection.continueListening)
                     Label("All Books", systemImage: "books.vertical").tag(MacSection.all)
-                    Label("Downloaded", systemImage: "arrow.down.circle").tag(MacSection.downloaded)
+                    Label("Downloads", systemImage: "arrow.down.circle").tag(MacSection.downloaded)
                 }
                 Section("You") {
-                    Label("Listening Stats", systemImage: "chart.bar").tag(MacSection.stats)
+                    Label("Stats", systemImage: "chart.bar").tag(MacSection.stats)
                     if app.credentials?.isAdmin == true {
                         Label("Users", systemImage: "person.2").tag(MacSection.users)
                     }
@@ -103,7 +103,7 @@ struct MacLibraryView: View {
     private var title: String {
         switch section ?? .all {
         case .continueListening: "Continue Listening"
-        case .downloaded: "Downloaded"
+        case .downloaded: "Downloads"
         default: library.current?.name ?? "Library"
         }
     }
@@ -208,7 +208,7 @@ struct MacBookGrid: View {
                 } else if let error = library.error, library.books.isEmpty {
                     ContentUnavailableView("Can't Load Books", systemImage: "wifi.exclamationmark", description: Text(error.message))
                 } else {
-                    ContentUnavailableView("No Books Here", systemImage: "books.vertical")
+                    ContentUnavailableView("No Books Yet", systemImage: "books.vertical")
                 }
             }
         }
@@ -300,7 +300,7 @@ struct MacPlayerBar: View {
             HStack {
                 Text(DurationText.clock(scrubbing ?? player.elapsed))
                 Spacer()
-                Text(DurationText.length(player.remainingAtSpeed) + " left")
+                Text(DurationText.left(duration: player.duration, place: player.elapsed, speed: player.speed))
             }
             .font(.caption.monospacedDigit())
             .foregroundStyle(.secondary)
@@ -324,5 +324,35 @@ struct MacPlayerBar: View {
             }
             .buttonStyle(.borderless)
         }
+    }
+}
+
+/// The sleep timer as a menu, in the words of the phone's panel.
+private struct SleepMenu: View {
+    let player: Player
+
+    var body: some View {
+        Menu {
+            if player.secondsToSleep != nil {
+                Button("Add 5 Minutes") { player.addSleepTime() }
+                Button("Turn Off") { player.setSleep(.off) }
+            }
+            Section("Time") {
+                ForEach(SleepRules.minutes, id: \.self) { minutes in
+                    Button("\(minutes) min") { player.sleep(inMinutes: minutes) }
+                }
+            }
+            if !player.chapterEnds().isEmpty {
+                Section("End of a Chapter") {
+                    ForEach(player.chapterEnds()) { end in
+                        Button(SleepPanel.name(of: end)) { player.sleep(atEndOf: end.count) }
+                    }
+                }
+            }
+        } label: {
+            Label(player.secondsToSleep.map(DurationText.clock) ?? "Sleep", systemImage: player.sleep == .off ? "moon" : "moon.fill")
+                .font(.subheadline)
+        }
+        .accessibilityLabel("Sleep Timer")
     }
 }

@@ -108,6 +108,21 @@ struct UpNextAppTests {
         try await expect(try panel(app), of: app, says: ["reach the server"])
     }
 
+    /// What is left of a book that was begun, the length of one that wasn't, and what can't play now.
+    @Test func aBookSaysWhatIsLeftOfItOrThatItNeedsAConnection() async throws {
+        let (app, upNext, _) = try await open()
+        let library = try #require(app.library), player = try #require(app.player), client = try #require(app.client)
+        library.note(MediaProgress(libraryItemId: "alone", currentTime: 18_000, duration: 36_000, isFinished: false))
+        await upNext.add(["alone"])
+        try await expect(try panel(app), of: app, says: ["Ben Example · 5 h 0 min left", "Ben Example · 10 h 0 min"], not: ["Needs a connection"])
+        // Its page takes it off again.
+        try await expect(BookView(bookID: "alone", player: player, client: client) {}, of: app, says: ["Resume", "Take Off Up Next"], not: ["In Up Next", "Starts at"])
+        server.loseSignal()
+        await library.load()
+        #expect(library.isOffline)
+        try await expect(try panel(app), of: app, says: ["Book alone", "Needs a connection"], not: ["5 h 0 min left"])
+    }
+
     /// The bar said "No connection" under the title of the book that had played.
     @Test func whatDidNotPlayIsNamed() async throws {
         let (app, _, _) = try await open()

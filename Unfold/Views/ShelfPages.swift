@@ -122,7 +122,7 @@ private struct ShelfPage: View {
     private func number(_ entry: Shelf.Entry, in group: Shelf.Group) -> String? {
         guard let number = entry.number else { return group.series == nil ? entry.series : nil }
         // Among the others it says which series it is alone of.
-        return group.series == nil ? entry.series.map { "\($0), Book \(number)" } : "Book \(number)"
+        return group.series == nil ? entry.series.map { "\($0) · Book \(number)" } : "Book \(number)"
     }
 
     @ViewBuilder private func heading(_ group: Shelf.Group) -> some View {

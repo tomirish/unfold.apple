@@ -82,7 +82,7 @@ struct PlaceLine: View {
             if isBegun, let place {
                 HeardBar(part: place.currentTime / max(1, book.duration)).frame(minWidth: 24, maxWidth: 72)
             }
-            Text(book.isPlayable ? library.leftText(for: book) : book.isPDF ? "PDF" : "No audio on your server").layoutPriority(1)
+            Text(library.leftText(for: book)).layoutPriority(1)
         }
         .font(.footnote)
         .foregroundStyle(.secondary)

@@ -27,6 +27,9 @@ public struct UpNextBook: Codable, Sendable, Equatable, Identifiable {
     /// Said of one that is not on the device while there is no connection.
     public static let needsConnection = "Needs a connection"
 
+    /// The line under its title: who wrote it and what is left of it.
+    public func line(left: String) -> String { [author, duration > 0 ? left : ""].filter { !$0.isEmpty }.joined(separator: " · ") }
+
     public var summary: BookSummary { BookSummary(id: id, title: title, author: author, duration: duration) }
 }
 

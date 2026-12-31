@@ -222,6 +222,9 @@ One page since 2026-12-29, in place of Home, Library and Search.
   comma is then known only if the server named it since Unfold was opened.
 - **Search** looks in everything. An author stands on top, with their series and books below those
   found by their own name; one or two letters, or letters inside a name, bring the author alone.
+- **One word for one thing** (2026-12-31), on every device: "Name · Book 4"; Play, Resume or Listen Again (`playWord`); Downloads is the place
+  and Downloaded the state; Add to Up Next and Take Off Up Next; a menu has Play Now, Up Next, Finished in that order. A book not begun has
+  its length, at any speed and without "left"; one without audio has no time at all (`LibraryModel.leftText`).
 - **List or covers** is remembered by each screen (`BookLayouts`).
 - **Each list** comes back at the order and the place it was left at, folded or open (`ScrollPlaces`). What is
   opened from it is one path, beside the page where there is room.

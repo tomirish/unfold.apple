@@ -177,16 +177,20 @@ struct TVNowPlayingView: View {
                     .shadow(color: .black.opacity(0.5), radius: 30, y: 20)
             }
             VStack(alignment: .leading, spacing: 28) {
-                if let chapter = player.chapter {
-                    Text(chapter.title).font(.headline).foregroundStyle(.secondary)
-                }
                 Text(player.session?.displayTitle ?? "").font(.title2.bold())
                 Text(player.session?.displayAuthor ?? "").foregroundStyle(.secondary)
+                // In the phone's order: the chapter, and under it how far the book is.
+                VStack(alignment: .leading, spacing: 6) {
+                    if let chapter = player.chapter { Text(chapter.title).font(.headline) }
+                    Text(DurationText.heardAndLeft(duration: player.duration, place: player.elapsed, speed: player.speed))
+                        .font(.callout.monospacedDigit())
+                        .foregroundStyle(.secondary)
+                }
                 ProgressView(value: player.elapsed, total: max(player.duration, 1))
                 HStack {
                     Text(DurationText.clock(player.elapsed))
                     Spacer()
-                    Text(DurationText.length(player.remainingAtSpeed) + " left")
+                    Text(DurationText.clock(player.duration))
                 }
                 .font(.callout.monospacedDigit())
                 .foregroundStyle(.secondary)
@@ -204,8 +208,11 @@ struct TVNowPlayingView: View {
                     Button("Next Chapter", systemImage: "forward.end.fill") { player.nextChapter() }
                 }
                 .labelStyle(.iconOnly)
-                Button("Speed \(SpeedMenu.label(player.speed))") {
-                    player.setSpeed(CarListing.nextSpeed(after: player.speed))
+                Menu("Speed \(SpeedMenu.label(player.speed))") {
+                    Picker("Speed", selection: Binding(get: { player.speed }, set: { player.setSpeed($0) })) {
+                        ForEach(BookSpeeds.choices, id: \.self) { Text(SpeedMenu.label($0)).tag($0) }
+                    }
+                    .pickerStyle(.inline)
                 }
             }
             .frame(width: 900)

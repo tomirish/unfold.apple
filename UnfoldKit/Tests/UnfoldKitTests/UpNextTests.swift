@@ -596,7 +596,7 @@ struct UpNextTests {
     @Test func sleepingAtTheEndOfTheChapterStopsThere() async {
         await here.load()
         await here.play("s1")
-        here.player.sleepAtEndOfChapter()
+        here.player.setSleep(.endOfChapter(0))
         await here.hearTheEnd()
         #expect(here.playing == nil && here.player.sleep == .off && here.list == ["s2", "s3", "s4"])
     }

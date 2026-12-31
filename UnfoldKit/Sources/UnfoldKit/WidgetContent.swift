@@ -61,12 +61,14 @@ public struct WidgetBook: Codable, Equatable, Sendable {
 
     /// Time left at the book's speed, as Now Playing counts it. Never a number that can't be shown,
     /// whatever the file says: a widget that crashes stays grey.
-    public var remaining: Double { min(max(0, duration - place) / (speed > 0 ? speed : 1), 36_000_000) }
-    public var left: String { DurationText.length(remaining) + " left" }
+    public var remaining: Double { min(max(0, duration - place) / (isBegun && speed > 0 ? speed : 1), 36_000_000) }
+    /// One not begun has its length, which no speed changes and which is not "left".
+    public var isBegun: Bool { place > 0 }
+    public var left: String { DurationText.length(remaining) + (isBegun ? " left" : "") }
     /// How much of the book was heard, 0 to 1.
     public var heard: Double { min(1, max(0, place / max(1, duration))) }
 
-    /// Time left in one unit, for the round widget: "10 h", or "45 min" under an hour.
+    /// The same in one unit, for the round widget: "10 h", or "45 min" under an hour.
     public var hoursLeft: String {
         let minutes = Int((remaining / 60).rounded())
         return minutes < 60 ? DurationText.length(remaining) : "\((minutes + 30) / 60) h"

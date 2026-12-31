@@ -180,7 +180,7 @@ struct SettingsTests {
         // Each in one place: what plays next, and what is kept on this device.
         let ofUpNext = ["Continue the Series", "end of a chapter"]
         let ofDownloads = ["Download Ahead", "Next 3", "5 GB", "Use Mobile Data", "Remove When Finished", "finished on this device"]
-        for (page, here, elsewhere, all, mine) in [(SettingsPage.playback, ofUpNext, ofDownloads, 4, 1...1), (.downloads, ofDownloads + ["Downloaded Books", "Space Used", "Space Left"], ofUpNext, 2, 0...1)] {
+        for (page, here, elsewhere, all, mine) in [(SettingsPage.playback, ofUpNext, ofDownloads, 4, 1...1), (.downloads, ofDownloads + ["Space Used", "Space Left"], ofUpNext, 2, 0...1)] {
             let shown = try await show(app, page: page)
             defer { shown.window.isHidden = true }
             try await expect(shown.window, says: here, not: elsewhere, "\(page)")
@@ -231,7 +231,7 @@ struct SettingsTests {
             (.account, ["Choose Photo", "Name", "demo", "Server", "books.example.com", "Sign Out"]),
             (.playback, ["Skip Back"]),
             (.sleep, ["Start by Itself"]),
-            (.downloads, ["Download Ahead", "Downloaded Books"]),
+            (.downloads, ["Download Ahead", "Space Used"]),
             (.appearance, ["Appearance"]),
             (.users, ["Users"]),
             (.about, ["Unfold", "Audiobookshelf", "2.39.0", "independent app"]),

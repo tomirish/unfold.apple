@@ -104,6 +104,9 @@ public struct BookSummary: Sendable, Identifiable, Hashable {
     /// A PDF to read, with no audio.
     public let isPDF: Bool
 
+    /// Said where the time left would stand.
+    public static let noAudio = "No audio on your server"
+
     public init(id: String, title: String, author: String, duration: Double, addedAt: Double = 0, seriesName: String = "",
                 narrator: String = "", hasCover: Bool = true, isPlayable: Bool = true, size: Int64 = 0, isPDF: Bool = false) {
         self.id = id

@@ -146,7 +146,7 @@ private struct DownloadSettingsPage: View {
                 Section { DownloadSettingsRows(ahead: ahead) }
             }
             Section {
-                SettingsRow(title: "Downloaded Books", symbol: "books.vertical", open: open) { Text("\(books.count)") }
+                SettingsRow(title: "Downloads", symbol: "books.vertical", open: open) { Text("\(books.count)") }
                 if let used { LabeledContent("Space Used", value: DownloadsView.text(Int64(used))) }
                 if let room { LabeledContent("Space Left", value: DownloadsView.text(room)) }
             }

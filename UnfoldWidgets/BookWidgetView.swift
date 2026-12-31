@@ -88,7 +88,7 @@ struct TimeLeft: View {
     let book: WidgetBook
 
     /// On two lines it breaks before "left", never inside the time.
-    private var left: String { DurationText.length(book.remaining).replacing(" ", with: "\u{00A0}") + " left" }
+    private var left: String { DurationText.length(book.remaining).replacing(" ", with: "\u{00A0}") + (book.isBegun ? " left" : "") }
 
     var body: some View {
         Text(book.failure ?? left).monospacedDigit().invalidatableContent()
@@ -314,7 +314,7 @@ private struct RoundBook: View {
         } currentValueLabel: {
             VStack(spacing: -2) {
                 Text(book.hoursLeft).font(.headline).minimumScaleFactor(0.6)
-                Text("left").font(.caption2)
+                if book.isBegun { Text("left").font(.caption2) }
             }
             .lineLimit(1)
         }

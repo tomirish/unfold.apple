@@ -50,6 +50,19 @@ struct DurationTextTests {
         #expect(DurationText.left(duration: 45 * 60, progress: nil, speed: 1) == "45 min")
     }
 
+    @Test func theButtonSaysWhatItDoes() {
+        func word(_ place: Double, finished: Bool = false) -> String {
+            MediaProgress?.some(MediaProgress(libraryItemId: "b", currentTime: place, duration: 100, isFinished: finished)).playWord
+        }
+        #expect(MediaProgress?.none.playWord == "Play" && word(0) == "Play" && word(10) == "Resume" && word(100, finished: true) == "Listen Again")
+    }
+
+    @Test func aBookUpNextSaysWhoAndHowLong() {
+        #expect(UpNextBook(id: "a", title: "A", author: "Ana Example", duration: 3600).line(left: "30 min left") == "Ana Example · 30 min left")
+        #expect(UpNextBook(id: "a", title: "A", author: "", duration: 3600).line(left: "1 h 0 min") == "1 h 0 min")
+        #expect(UpNextBook(id: "a", title: "A", author: "Ana Example", duration: 0).line(left: "0 min") == "Ana Example")
+    }
+
     /// The same book said 10 h 33 min in one place and 7 h 2 min in another.
     @Test func timeLeftIsAtTheBooksSpeed() {
         let started = MediaProgress(libraryItemId: "b", currentTime: 3600, duration: 4 * 3600, isFinished: false)
@@ -153,6 +166,9 @@ struct LibraryModelTests {
         #expect(model.continueListening.map(\.id) == ["2"])
         #expect(model.leftText(for: model.books[1]) == "10 min left")
         #expect(model.leftText(for: model.books[0]) == "6 h 57 min")
+        // What has no audio has no time, not "0 min".
+        #expect(model.leftText(for: BookSummary(id: "p", title: "Paper", author: "", duration: 0, isPlayable: false, isPDF: true)) == "PDF")
+        #expect(model.leftText(for: BookSummary(id: "e", title: "Empty", author: "", duration: 0, isPlayable: false)) == "No audio on your server")
     }
 
     /// A speed set in the player counts at once, and one kept from before from the start.

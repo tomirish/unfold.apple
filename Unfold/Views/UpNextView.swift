@@ -42,14 +42,14 @@ struct UpNextPanel: View {
             ForEach(upNext.picked) { book in
                 row(book)
                     .swipeActions {
-                        Button("Take Off", systemImage: "minus.circle", role: .destructive) { remove(book) }.tint(.red)
+                        Button("Take Off Up Next", systemImage: "minus.circle", role: .destructive) { remove(book) }.tint(.red)
                     }
                     .contextMenu {
                         playNow(book)
                         if book.id != upNext.picked.first?.id {
                             Button("Move to the Top", systemImage: "arrow.up.to.line") { moveUp(book) }
                         }
-                        Button("Take Off", systemImage: "minus.circle", role: .destructive) { remove(book) }
+                        Button("Take Off Up Next", systemImage: "minus.circle", role: .destructive) { remove(book) }
                     }
             }
             .onMove { from, to in Task { await upNext.move(from: from, to: to) } }
@@ -66,7 +66,7 @@ struct UpNextPanel: View {
                 row(book)
                     .contextMenu {
                         playNow(book)
-                        Button("Add to Your Picks", systemImage: "text.badge.plus") { Task { await upNext.add([book.id]) } }
+                        Button("Add to Up Next", systemImage: "text.badge.plus") { Task { await upNext.add([book.id]) } }
                     }
             }
         } header: {
@@ -113,12 +113,26 @@ struct UpNextRow: View {
             CoverView(bookID: book.id, client: client, size: 48)
             VStack(alignment: .leading, spacing: 2) {
                 Text(book.title).font(.headline)
-                Text("\(book.author) · \(DurationText.length(book.duration))").font(.subheadline).foregroundStyle(.secondary)
+                UpNextLine(book: book)
             }
             if !size.isAccessibilitySize { Spacer(minLength: 0) }
             DownloadMark(bookID: book.id)
         }
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Who wrote it and what is left of it, or that it can't play now. A view of its own: the places move while a book plays.
+private struct UpNextLine: View {
+    let book: UpNextBook
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if let library = app.library {
+            let isAway = library.isOffline && !library.downloadedIDs.contains(book.id)
+            let left = DurationText.left(duration: book.duration, progress: library.progress[book.id], speed: library.speed(of: book.id))
+            Text(isAway ? UpNextBook.needsConnection : book.line(left: left)).font(.subheadline).foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -213,12 +227,11 @@ struct UpNextButton: View {
                 isWorking = false
             }
         } label: {
-            HalfLabel(title: isPicked ? "In Up Next" : "Add to Up Next", symbol: isPicked ? "checkmark" : "text.badge.plus")
+            HalfLabel(title: isPicked ? "Take Off Up Next" : "Add to Up Next", symbol: isPicked ? "minus.circle" : "text.badge.plus")
         }
         .buttonStyle(.bordered)
         .font(.subheadline)
         .disabled(isWorking || (!isPicked && !upNext.canAdd(bookID)))
-        .accessibilityHint(isPicked ? "Takes it off Up Next" : "")
         .sensoryFeedback(.success, trigger: isPicked) { _, now in now }
     }
 }
@@ -240,6 +253,7 @@ private struct BookMenu: ViewModifier {
 
     func body(content: Content) -> some View {
         content.contextMenu {
+            if !isPDF { Button("Play Now", systemImage: "play") { Task { await app.play(bookID) } }.disabled(!isPlayable) }
             if !isPDF, let upNext = app.upNext {
                 if upNext.picked.contains(where: { $0.id == bookID }) {
                     Button("Take Off Up Next", systemImage: "minus.circle") { Task { await upNext.remove([bookID]) } }
@@ -248,7 +262,6 @@ private struct BookMenu: ViewModifier {
                         .disabled(!isPlayable || !upNext.canAdd(bookID))
                 }
             }
-            if !isPDF { Button("Play Now", systemImage: "play") { Task { await app.play(bookID) } }.disabled(!isPlayable) }
             FinishButton(bookID: bookID, asksToFinish: $asksToFinish)
         }
         .finishQuestion(isPresented: $asksToFinish) { await app.finish?.markFinished() }

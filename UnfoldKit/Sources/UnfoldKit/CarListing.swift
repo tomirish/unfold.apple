@@ -71,8 +71,8 @@ public enum CarListing {
             CarRow(id: $0.id, title: $0.title, detail: needsConnection($0.id) ? UpNextBook.needsConnection : facts.left($0.id, $0.duration))
         }
         let then = upNext.prefix(max(0, limit - (first == nil ? 0 : 1))).map { book in
-            let detail = [book.author, facts.left(book.id, book.duration)].filter { !$0.isEmpty }.joined(separator: " · ")
-            return CarRow(id: book.id, title: book.title, detail: needsConnection(book.id) ? UpNextBook.needsConnection : detail)
+            CarRow(id: book.id, title: book.title,
+                   detail: needsConnection(book.id) ? UpNextBook.needsConnection : book.line(left: facts.left(book.id, book.duration)))
         }
         return [CarSection(header: nil, rows: first.map { [$0] } ?? []), CarSection(header: "Up Next", rows: then)].filter { !$0.rows.isEmpty }
     }

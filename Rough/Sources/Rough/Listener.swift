@@ -331,7 +331,7 @@ final class Listener {
         case 19:
             let minutes = Double(5 + tapping.roll(55))
             act("sleep in \(Int(minutes)) minutes") { $0.player.setSleep(.remaining(minutes * 60)) }
-        case 20: act("sleep at the end of the chapter") { $0.player.sleepAtEndOfChapter() }
+        case 20: act("sleep at the end of the chapter") { $0.player.sleep(atEndOf: 1) }
         case 21:
             act("no sleep timer") { [unowned self] in
                 $0.player.setSleep(.off)

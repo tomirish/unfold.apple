@@ -85,7 +85,7 @@ struct OneRewindTests {
         let player = rig.player()
         await player.play("book")
         player.setSpeed(3)
-        player.sleepAtEndOfChapter()
+        player.sleep(atEndOf: 1)
         _ = rig.engine.advance(1, lengths: FakePlaybackAPI.tracks.map(\.duration))
         await rig.listen(player, 1)
         #expect(!player.isPlaying && player.elapsed == 50)
@@ -127,7 +127,7 @@ struct NextBookAndSleepTests {
     @Test func theEndOfAChapterIsTheEndOfTheNightAlsoInTheLastChapter() async {
         await here.load()
         await here.play("s1")
-        here.player.sleepAtEndOfChapter()
+        here.player.setSleep(.endOfChapter(0))
         await here.hearTheEnd()
         #expect(here.player.session == nil && !here.player.isPlaying && here.player.sleep == .off)
         #expect(here.player.finished?.libraryItemId == "s1" && server.playsOpened == ["s1"])

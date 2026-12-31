@@ -133,7 +133,7 @@ private struct CurrentCard: View {
 
     /// The series and the number in it, or who wrote it.
     private var line: String {
-        if let entry = tools.browse.series(of: id).first, let name = entry.series { return entry.number.map { "\(name), Book \($0)" } ?? name }
+        if let entry = tools.browse.series(of: id).first, let name = entry.series { return entry.number.map { "\(name) · Book \($0)" } ?? name }
         return tools.library.continueListening.first { $0.id == id }?.author ?? tools.player.session?.displayAuthor ?? ""
     }
 
@@ -175,7 +175,7 @@ private struct CurrentCard: View {
                 .accessibilityValue(place ?? "")
                 .accessibilityHint("Shows the book")
                 if !isLarge { Spacer(minLength: 0) }
-                ResumeButton(id: id, player: tools.player, navigation: navigation)
+                ResumeButton(id: id, tools: tools, navigation: navigation)
             }
             .frame(minHeight: isLarge ? nil : cover)
         }
@@ -211,23 +211,24 @@ private struct CardTime<Content: View>: View {
     }
 }
 
+/// A view of its own: its word follows the place.
 private struct ResumeButton: View {
     let id: String
-    let player: Player
+    let tools: LibraryTools
     let navigation: Navigation
     @State private var isOpening = false
 
-    private var plays: Bool { player.isPlaying && player.session?.libraryItemId == id }
+    private var plays: Bool { tools.player.isPlaying && tools.player.session?.libraryItemId == id }
 
     var body: some View {
         Button {
             isOpening = true
             Task {
-                await navigation.resume(id, with: player)
+                await navigation.resume(id, with: tools.player)
                 isOpening = false
             }
         } label: {
-            Label(plays ? "Pause" : "Resume", systemImage: plays ? "pause.fill" : "play.fill")
+            Label(plays ? "Pause" : tools.library.progress[id].playWord, systemImage: plays ? "pause.fill" : "play.fill")
                 .fontWeight(.semibold).lineLimit(1).minimumScaleFactor(0.7).onAccent().frame(maxWidth: .infinity)
         }
         .buttonStyle(.borderedProminent)

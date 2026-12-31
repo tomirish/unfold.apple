@@ -463,7 +463,7 @@ private struct BooksPage<Head: View>: View {
     private func heading(_ count: Int) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 12) {
             if tools.browse.showsDownloadsOnly {
-                MoreTitle("Downloaded") { tools.open(.downloads) }
+                MoreTitle("Downloads") { tools.open(.downloads) }
             } else {
                 Text(library.filter == .all ? "All Books" : library.filter.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
             }
