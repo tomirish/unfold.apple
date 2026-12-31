@@ -189,12 +189,14 @@ struct DownloadSettingsSection: View {
             Picker("Download Ahead", selection: $ahead.ahead) {
                 ForEach(DownloadsAhead.allCases, id: \.self) { Text($0.title).tag($0) }
             }
-            Toggle("Use Cellular Data", isOn: $ahead.usesMobileData).disabled(ahead.ahead == .off)
-            Toggle("Remove When Finished", isOn: $ahead.removesFinished)
         } header: {
             if let title { Text(title) }
         } footer: {
-            Text("The book you are in and the next ones, after five minutes of listening. 5 GB always stay free.")
+            Text("Downloads the book you're in and the next ones after five minutes of listening. 5 GB always stay free.")
+        }
+        Section {
+            Toggle("Use Cellular Data", isOn: $ahead.usesMobileData).disabled(ahead.ahead == .off)
+            Toggle("Remove When Finished", isOn: $ahead.removesFinished)
         }
     }
 }

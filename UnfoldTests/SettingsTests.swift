@@ -210,7 +210,7 @@ struct SettingsTests {
         (ahead.ahead, ahead.usesMobileData, ahead.removesFinished) = (.three, false, true)
         let shown = try await show(app, page: .downloads)
         defer { shown.window.isHidden = true }
-        try await expect(shown.window, says: ["Download Ahead", "Next 3", "5 GB", "Use Cellular Data", "Remove When Finished", "None", "free on this"])
+        try await expect(shown.window, says: ["Download Ahead", "Next 3", "Downloads the book you", "5 GB", "Use Cellular Data", "Remove When Finished", "Downloaded Books", "None", "free on this"])
         let toggles = switches(on: shown)
         try #require(toggles.count == 2)
         for toggle in toggles { try await flip(toggle) }
