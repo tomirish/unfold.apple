@@ -42,11 +42,9 @@ struct MainView: View {
             .onChange(of: tappedBook, initial: true) { showTappedBook() }
             .onChange(of: app.isSigningOut) { navigation.closeEverything() }
             .task {
-                library.downloaded = app.downloads.downloaded.map(\.summary)
                 await library.load()
                 await app.sendOfflineListening()
             }
-            .onChange(of: app.downloads.downloaded) { _, now in library.downloaded = now.map(\.summary) }
     }
 
     private var tabs: some View {

@@ -158,8 +158,12 @@ final class AppModel {
 
     /// The books on this device stand in for the library with no connection.
     private func followDownloads() {
-        guard let browse else { return }
-        withObservationTracking { browse.downloaded = downloads.downloaded.map(\.summary) } onChange: { [weak self] in
+        guard let browse, let library else { return }
+        withObservationTracking {
+            let books = downloads.downloaded.map(\.summary)
+            browse.downloaded = books
+            library.downloaded = books
+        } onChange: { [weak self] in
             Task { @MainActor in self?.followDownloads() }
         }
     }

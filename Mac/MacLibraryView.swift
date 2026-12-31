@@ -33,11 +33,9 @@ struct MacLibraryView: View {
         .environment(\.openPDF) { openWindow(value: $0) }
         .onChange(of: section) { path = [] }
         .task {
-            library.downloaded = app.downloads.downloaded.map(\.summary)
             await library.load()
             await app.sendOfflineListening()
         }
-        .onChange(of: app.downloads.downloaded) { _, now in library.downloaded = now.map(\.summary) }
     }
 
     private var columns: some View {
