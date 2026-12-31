@@ -91,7 +91,7 @@ CarPlay Audio on.
   `.tint`, or `\.accent` where a `Color` is needed: `Color.accentColor` never follows the pick. With no color
   picked `.tint` is the window's, in the window's mode: a part with a `colorScheme` of its own sets `.tint` itself.
 - The player's slider covers the chapter (`Player.chapterSpan`, `Player.slide`); how far the whole book is stands
-  in words beside the chapter, or under the slider in a low window. Far moves go through the chapter list.
+  in words under the chapter's name, in every window (`DurationText.heardAndLeft`, as in the small bar and the car). Far moves go through the chapter list.
 - On a folded Duo only Close goes in the player's bar: the system puts that at the side, and anything else in a
   row above the cover. The night timer's notice lies over the cover there.
 - iOS leaves the keyboard out of screenshots while a password field has the focus: a Sign In picture

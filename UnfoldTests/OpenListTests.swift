@@ -57,6 +57,25 @@ struct OpenListTests {
         }
     }
 
+    /// The chapter on a line of its own, how far the book is under it, and the slider below: in a low window too.
+    @Test(arguments: [(CGSize(width: 402, height: 700), false), (CGSize(width: 382, height: 600), true), (CGSize(width: 380, height: 340), true)])
+    func theChapterAndTheBookHaveALineEach(size: CGSize, compact: Bool) async throws {
+        let (app, player, client) = try await playing()
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(origin: .zero, size: size)
+        window.rootViewController = UIHostingController(rootView: PlayerControls(player: player, client: client, bookmarks: nil, panel: .constant(nil), compact: compact)
+            .environment(app))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await expect(window, says: ["One", "13% · 8 h 37 min left"], not: ["of book"])
+        let lines = try Screen.lines(of: window)
+        // The places are measured from the bottom.
+        let chapter = try #require(lines.first { $0.text == "One" }).place, book = try #require(lines.first { $0.text.contains("min left") }).place
+        #expect(chapter.minY >= book.maxY - 2 && abs(chapter.minX - book.minX) < 4, "\(lines)")
+        await player.stop()
+    }
+
     private struct TwoPlaces: View {
         let client: ABSClient
         let isSmall: Bool

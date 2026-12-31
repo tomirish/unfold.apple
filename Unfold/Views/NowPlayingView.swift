@@ -479,7 +479,7 @@ struct PlayerControls: View {
         let here = min(max(scrub?.place ?? elapsed, span.lowerBound), span.upperBound)
         let chapter = isChapter ? player.chapters.index(at: span.lowerBound).map { player.chapters[$0].title } : nil
         return VStack(alignment: .leading, spacing: 6) {
-            if !compact, let chapter { chapterLine(chapter) }
+            lines(chapter)
             // After a flick the slider glides on, and it doesn't always tell when that is over; at its
             // end it tells many times. So the player moves once the finger is off and the slider rests.
             // A locked bar only shows: no thumb to take hold of.
@@ -502,70 +502,40 @@ struct PlayerControls: View {
             .accessibilityAdjustableAction { direction in
                 if direction == .increment { player.skipForward() } else { player.skipBack() }
             }
-            times(from: DurationText.clock(here - span.lowerBound), to: "-" + DurationText.clock(timeLeft(from: here, to: span.upperBound)),
-                  chapter: compact ? chapter : nil, hasBook: compact || chapter == nil)
+            times(from: DurationText.clock(here - span.lowerBound), to: "-" + DurationText.clock(timeLeft(from: here, to: span.upperBound)))
         }
     }
 
-    /// The chapter, and how far the whole book is: beside it, or below where the chapter's name is long.
-    private func chapterLine(_ chapter: String) -> some View {
-        let name = Text(chapter).font(.subheadline.weight(.semibold))
-        let book = Text("\(bookDone) · \(bookLeft)")
-            .font(.footnote.monospacedDigit())
-            .foregroundStyle(.secondary)
-            .accessibilityLabel("Book")
-            .accessibilityValue("\(bookDone), \(bookLeft)")
-        return ViewThatFits(in: .horizontal) {
-            HStack(alignment: .firstTextBaseline) {
-                name
-                Spacer()
-                book
+    /// Over the slider: the chapter, and under it how far the whole book is, the same in every window.
+    private func lines(_ chapter: String?) -> some View {
+        let book = DurationText.heardAndLeft(duration: duration, place: scrub?.place ?? elapsed, speed: waiting?.speed ?? player.speed)
+        return VStack(alignment: .leading, spacing: 2) {
+            if let chapter {
+                Text(chapter).font(.subheadline.weight(.semibold)).lineLimit(compact && !textSize.isAccessibilitySize ? 1 : nil)
             }
-            .lineLimit(1)
-            VStack(alignment: .leading, spacing: 4) {
-                name
-                book
-            }
+            Text(book)
+                .font(.footnote.monospacedDigit())
+                .foregroundStyle(.secondary)
+                .accessibilityLabel("Book")
+                .accessibilityValue(book)
         }
         .playerTitle()
     }
 
-    /// Under the slider. In a low window how far the book is stands between the times, or below them when that
-    /// is too long; so it does for a book without chapters.
-    private func times(from start: String, to end: String, chapter: String?, hasBook: Bool) -> some View {
-        let lock = Image(systemName: "lock.fill").accessibilityLabel("Progress bar locked")
-        let book = Text([chapter, "\(bookDone) of book"].compactMap(\.self).joined(separator: " · "))
-            .accessibilityLabel([chapter, "Book"].compactMap(\.self).joined(separator: ", "))
-            .accessibilityValue("\(bookDone), \(bookLeft)")
-        return ViewThatFits(in: .horizontal) {
-            HStack {
-                Text(start)
-                Spacer(minLength: 0)
-                if player.settings.isBarLocked { lock }
-                if hasBook { book }
-                Spacer(minLength: 0)
-                Text(end)
-            }
-            .lineLimit(1)
-            VStack(alignment: .leading, spacing: 4) {
-                HStack {
-                    Text(start)
-                    Spacer()
-                    if player.settings.isBarLocked { lock }
-                    Spacer()
-                    Text(end)
-                }
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                if hasBook { book.playerTitle() }
-            }
+    /// Under the slider.
+    private func times(from start: String, to end: String) -> some View {
+        HStack {
+            Text(start)
+            Spacer()
+            if player.settings.isBarLocked { Image(systemName: "lock.fill").accessibilityLabel("Progress bar locked") }
+            Spacer()
+            Text(end)
         }
+        .lineLimit(1)
+        .minimumScaleFactor(0.5)
         .font(.footnote.monospacedDigit())
         .foregroundStyle(.secondary)
     }
-
-    private var bookDone: String { "\(Int((scrub?.place ?? elapsed) / max(duration, 1) * 100))%" }
-    private var bookLeft: String { DurationText.length(timeLeft(from: scrub?.place ?? elapsed, to: duration)) + " left" }
 
     private var elapsed: Double { waiting?.place ?? player.elapsed }
     private var duration: Double { waiting?.duration ?? player.duration }
