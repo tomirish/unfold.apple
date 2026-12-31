@@ -41,7 +41,7 @@ struct CoverPlace: View {
 
     private func symbol(_ name: String, _ label: String) -> some View {
         Image(systemName: name)
-            // On a picture, and as large as its circle at any size of the text.
+            // Its circle stays as it is at any size of the text.
             .font(.system(size: 11, weight: .bold))
             .frame(width: 22, height: 22)
             .accessibilityLabel(label)

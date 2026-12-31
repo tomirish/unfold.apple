@@ -306,7 +306,7 @@ struct OnePageTests {
         try await expect(shown.window, says: ["Series"], not: ["Check your connection", "Try Again"])
         shown.navigation.libraryPage = .books
         // On another tab the small player has it.
-        shown.navigation.tab = .settings
+        shown.navigation.tab = .profile
         try await expect(shown.window, says: ["Three Parts", "13% · 8 h 37 min left"])
     }
 

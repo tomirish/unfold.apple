@@ -121,7 +121,6 @@ struct AccountRow: View {
                     Text(status.line(for: steady.shown))
                 }
             }
-            .accessibilityLabel("Account")
             .accessibilityValue(status.spoken)
             // What it is when the page comes up is not news.
             .onAppear { steady = SteadySign(status.sign) }

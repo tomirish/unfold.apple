@@ -17,6 +17,7 @@ struct LibraryStopPage: View {
                 .navigationTitle(PlayerPanel.upNext.title)
                 .inlineTitle()
         case .discover: DiscoverPage(tools: tools)
+        case .settings(let page): SettingsStop(page: page, client: tools.client)
         case .book(let id):
             BookView(bookID: id, player: tools.player, client: tools.client, openPlayer: openPlayer).id(id)
                 .environment(\.openSeries) { Navigation.goToSeries($0, in: &path) }

@@ -121,7 +121,7 @@ struct TabsTests {
     }
 
     /// Each second of a playing book drew the whole menu again: a slow and warm phone.
-    @Test(arguments: [MainTab.library, .profile, .settings])
+    @Test(arguments: [MainTab.library, .profile])
     func onlyTheSmallBarFollowsABookThatPlays(tab: MainTab) async throws {
         let shown = try await show()
         defer { shown.window.isHidden = true }

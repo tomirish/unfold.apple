@@ -26,43 +26,55 @@ enum SettingsPage: Hashable {
     }
 }
 
-/// A row for each group of settings, and one for the account. A row opens its page; in a wide window the two are side by side, as in the Library, and the rows can be put away.
+/// Settings in a wide window: a row for each group of them and one for the account, and beside them the page of the row that was chosen,
+/// Playback at first. The rows can be put away, as in the Library.
 struct SettingsView: View {
     let client: ABSClient
     @Bindable var navigation: Navigation
-    /// Room for the page beside the rows.
-    let isWide: Bool
 
     /// Beside the rows there is always a page.
     private var chosen: SettingsPage { navigation.settingsPage ?? .playback }
 
-    private var isListAway: Bool { isWide && navigation.areSettingsRowsHidden }
-
-    private var pushed: Binding<SettingsPage?> {
-        Binding(get: { isWide ? nil : navigation.settingsPage }, set: { if !isWide { navigation.settingsPage = $0 } })
-    }
-
     var body: some View {
         let _ = Redraws.count("SettingsView")
-        ListBesidePage(isWide: isWide, isListAway: isListAway) {
+        ListBesidePage(isWide: true, isListAway: navigation.areSettingsRowsHidden) {
             NavigationStack {
-                SettingsRows(chosen: isWide ? chosen : nil) { navigation.settingsPage = $0 }
+                SettingsRows(chosen: chosen) { navigation.openSettings($0) }
                     // As in the Library: the room of the menu at the side.
-                    .ignoresSafeArea(isWide ? .container : [], edges: .trailing)
-                    .toolbar { if isWide, !isListAway { listButton } }
-                    .navigationDestination(item: pushed) { page($0) }
+                    .ignoresSafeArea(.container, edges: .trailing)
+                    .toolbar { if !navigation.areSettingsRowsHidden { listButton } }
             }
         } page: {
             NavigationStack {
-                page(chosen).toolbar { if isListAway { listButton } }
+                SettingsPageView(page: chosen, client: client) { navigation.showDownloads() }
+                    .toolbar {
+                        if navigation.areSettingsRowsHidden { listButton }
+                        // Back to Profile. The system has no button for it: this is the first page here.
+                        ToolbarItem(placement: .topBarLeading) {
+                            Button("Back", systemImage: "chevron.backward") { navigation.profilePath = [] }
+                        }
+                    }
             }
             .id(chosen)
         }
     }
 
     private var listButton: SideListButton { SideListButton(isListAway: $navigation.areSettingsRowsHidden) }
+}
 
-    private func page(_ page: SettingsPage) -> some View { SettingsPageView(page: page, client: client) { navigation.showDownloads() } }
+/// The rows of Settings or one of their pages, on top of Profile.
+struct SettingsStop: View {
+    let page: SettingsPage?
+    let client: ABSClient
+    @Environment(Navigation.self) private var navigation
+
+    var body: some View {
+        if let page {
+            SettingsPageView(page: page, client: client) { navigation.showDownloads() }
+        } else {
+            SettingsRows(chosen: nil) { navigation.openSettings($0) }
+        }
+    }
 }
 
 private struct SettingsRows: View {
@@ -101,6 +113,7 @@ private struct SettingsRows: View {
 
     private func row(_ page: SettingsPage, value: String? = nil) -> some View {
         SettingsRow(title: page.title, symbol: page.symbol, isChosen: page == chosen) { open(page) } value: { value.map { Text($0) } }
+            .accessibilityValue(value ?? "")
     }
 
     private var downloads: String {
@@ -123,7 +136,7 @@ struct SettingsRow<Value: View>: View {
                 Label {
                     LabeledContent(title) { value.foregroundStyle(.secondary) }
                 } icon: {
-                    Image(systemName: symbol).foregroundStyle(.tint)
+                    Image(systemName: symbol).foregroundStyle(.tint).accessibilityHidden(true)
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
@@ -132,6 +145,8 @@ struct SettingsRow<Value: View>: View {
             .contentShape(.rect)
         }
         .foregroundStyle(.primary)
+        // With no value beside it the row would have no name.
+        .accessibilityLabel(title)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
         .listRowBackground(isChosen ? Color.card.overlay(.tint.opacity(0.14)) : nil)
     }

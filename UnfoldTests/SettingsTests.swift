@@ -75,14 +75,14 @@ struct SettingsTests {
 
     /// Settings in a window of its own, as tall as all of it.
     private func show(_ app: AppModel, page: SettingsPage? = nil, isWide: Bool = false) async throws -> Shown {
-        let client = try #require(app.client)
+        let client = try #require(app.client), library = try #require(app.library), player = try #require(app.player)
         let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-settings-\(UUID().uuidString)")!)
-        navigation.settingsPage = page
+        navigation.openSettings(page)
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: isWide ? 900 : 440, height: 1500)
-        window.rootViewController = UIHostingController(rootView: SettingsView(client: client, navigation: navigation, isWide: isWide)
-            .environment(app).environment(\.downloadStore, app.downloadStore))
+        window.rootViewController = UIHostingController(rootView: ProfileTab(library: library, player: player, client: client, navigation: navigation, isWide: isWide) {}
+            .environment(navigation).environment(app).environment(\.downloadStore, app.downloadStore))
         window.makeKeyAndVisible()
         return Shown(app: app, navigation: navigation, window: window)
     }
@@ -227,12 +227,12 @@ struct SettingsTests {
     /// Settings has the options, the Library the books: the row between them.
     @Test func theDownloadedBooksAreInTheLibrary() {
         let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-settings-\(UUID().uuidString)")!)
-        navigation.tab = .settings
+        navigation.tab = .profile
         navigation.libraryPath = [.book("b1")]
         navigation.showDownloads()
         #expect(navigation.tab == .library && navigation.libraryPath.isEmpty && navigation.libraryPage == .downloads)
         navigation.lists[.downloads] = false
-        navigation.tab = .settings
+        navigation.tab = .profile
         navigation.showDownloads()
         #expect(navigation.tab == .library && navigation.libraryPath == [.downloads] && navigation.libraryPage == .books)
     }
@@ -293,7 +293,7 @@ struct SettingsTests {
         shown = try await show(app, page: .downloads, isWide: true)
         defer { shown.window.isHidden = true }
         try await expect(shown.window, says: ["Account", "Download Ahead"])
-        shown.navigation.settingsPage = .sleep
+        shown.navigation.openSettings(.sleep)
         try await expect(shown.window, says: ["Rewind After Sleep"])
     }
 
@@ -306,7 +306,7 @@ struct SettingsTests {
             subviews(UINavigationBar.self, in: shown.window).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
         }
         try await expect(shown.window, says: ["Skip Back"])
-        #expect(bars().map(\.buttonNames) == [["Hide List"], []])
+        #expect(bars().map(\.buttonNames) == [["Hide List"], ["Back"]])
         let rows = try #require(subviews(UICollectionView.self, in: shown.window).min { $0.convert(CGPoint.zero, to: nil).x < $1.convert(CGPoint.zero, to: nil).x })
         rows.setContentOffset(CGPoint(x: 0, y: 60), animated: false)
         try await Task.sleep(for: .milliseconds(300))
@@ -314,7 +314,7 @@ struct SettingsTests {
         #expect(place.y > 30)
         shown.navigation.areSettingsRowsHidden = true
         try await expect(shown.window, says: ["Skip Back"], not: ["Appearance"])
-        #expect(bars().map(\.buttonNames) == [[], ["Show List"]])
+        #expect(bars().map(\.buttonNames) == [[], ["Show List", "Back"]])
         let page = try #require(bars().last)
         #expect(page.convert(CGPoint.zero, to: nil).x == 0 && page.bounds.width == 900)
         shown.navigation.areSettingsRowsHidden = false
@@ -328,14 +328,30 @@ struct SettingsTests {
         defer { shown.window.isHidden = true }
         shown.navigation.areSettingsRowsHidden = true
         try await expect(shown.window, says: ["Downloads", "Appearance", "Account"])
-        #expect(subviews(UINavigationBar.self, in: shown.window).flatMap(\.buttonNames).isEmpty)
+        #expect(!subviews(UINavigationBar.self, in: shown.window).flatMap(\.buttonNames).contains("Show List"))
+    }
+
+    /// Settings have no tab: the gear is on Profile, and Back goes there from the rows at any width.
+    @Test(arguments: [false, true]) func theGearOnProfileOpensSettings(isWide: Bool) async throws {
+        let shown = try await show(await start(), isWide: isWide)
+        defer { shown.window.isHidden = true }
+        func buttons() -> [String] { subviews(UINavigationBar.self, in: shown.window).flatMap(\.buttonNames) }
+        try await expect(shown.window, says: ["Settings", "Playback", "Account"], not: ["Add Photo"])
+        shown.navigation.profilePath = []
+        try await expect(shown.window, says: ["Add Photo", "demo"], not: ["Sleep Timer"])
+        #expect(buttons() == ["Settings"])
+        shown.navigation.openSettings(.account)
+        try await expect(shown.window, says: ["Server", "Sign Out"])
+        #expect(shown.navigation.isInSettings && shown.navigation.settingsPage == .account)
+        shown.navigation.openSettings()
+        #expect(shown.navigation.settingsPage == nil && shown.navigation.profilePath.count == 1)
     }
 
     @Test func theOpenPageStaysWhenTheWidthChanges() async throws {
         let app = await start()
         let shown = try await showAll(app) {
-            $0.tab = .settings
-            $0.settingsPage = .playback
+            $0.tab = .profile
+            $0.openSettings(.playback)
         }
         let window = shown.window, navigation = shown.navigation
         defer { window.isHidden = true }

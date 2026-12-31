@@ -59,21 +59,7 @@ struct MainView: View {
             }
             Tab("Profile", systemImage: "person.crop.circle", value: MainTab.profile) {
                 noticed(.profile) {
-                    NavigationStack(path: $navigation.profilePath) {
-                        profile
-                            .navigationDestination(for: LibraryStop.self) { stop in
-                                if let browse = app.browse {
-                                    LibraryStopPage(stop: stop, tools: LibraryTools(library: library, browse: browse, player: player, client: client) {
-                                        navigation.profilePath.append($0)
-                                    }, path: $navigation.profilePath, openPlayer: openPlayer)
-                                }
-                            }
-                    }
-                }
-            }
-            Tab("Settings", systemImage: "gearshape", value: MainTab.settings) {
-                noticed(.settings) {
-                    SettingsView(client: client, navigation: navigation, isWide: isWide)
+                    ProfileTab(library: library, player: player, client: client, navigation: navigation, isWide: isWide, openPlayer: openPlayer)
                 }
             }
         }
@@ -82,12 +68,6 @@ struct MainView: View {
             CurrentBookBar(library: library, player: player, client: client) { show($0) }
                 .environment(\.isBarCovered, navigation.isCovered)
                 .matchedTransitionSource(id: "player", in: playerZoom)
-        }
-    }
-
-    @ViewBuilder private var profile: some View {
-        if let stats = app.stats {
-            ProfileView(client: client, library: library, model: stats) { navigation.profilePath.append(.book($0)) }
         }
     }
 
@@ -122,6 +102,39 @@ struct MainView: View {
         let isSomethingOpen = UIApplication.shared.connectedScenes
             .contains { ($0 as? UIWindowScene)?.keyWindow?.rootViewController?.presentedViewController != nil }
         if !isSomethingOpen { show(id) }
+    }
+}
+
+/// Profile with the gear that opens Settings on top of it, or in its place where the rows and a page of theirs stand beside each other.
+struct ProfileTab: View {
+    let library: LibraryModel
+    let player: Player
+    let client: ABSClient
+    @Bindable var navigation: Navigation
+    let isWide: Bool
+    let openPlayer: () -> Void
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if isWide, navigation.isInSettings {
+            SettingsView(client: client, navigation: navigation)
+        } else {
+            NavigationStack(path: $navigation.profilePath) {
+                if let stats = app.stats {
+                    ProfileView(client: client, library: library, model: stats) { navigation.profilePath.append(.book($0)) }
+                        .toolbar {
+                            ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { navigation.openSettings() } }
+                        }
+                        .navigationDestination(for: LibraryStop.self) { stop in
+                            if let browse = app.browse {
+                                LibraryStopPage(stop: stop, tools: LibraryTools(library: library, browse: browse, player: player, client: client) {
+                                    navigation.profilePath.append($0)
+                                }, path: $navigation.profilePath, openPlayer: openPlayer)
+                            }
+                        }
+                }
+            }
+        }
     }
 }
 

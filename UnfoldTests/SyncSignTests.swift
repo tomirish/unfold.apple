@@ -116,11 +116,11 @@ struct SyncSignTests {
 
     /// Settings says it at any time, and at once.
     @Test func theAccountHasTheWholeState() async throws {
-        let shown = try show(try await start()) { SettingsView(client: $2, navigation: Navigation(), isWide: false) }
+        let shown = try show(try await start()) { SettingsStop(page: nil, client: $2).environment(Navigation()) }
         defer { shown.window.isHidden = true }
         shown.window.frame.size.height = 1500
         try await expect(shown.window, says: ["Account", "your server"], not: ["Offline"])
-        let away = try show(try await start(unsent: [("b1", "Three Parts", 1080, 0)])) { SettingsView(client: $2, navigation: Navigation(), isWide: false) }
+        let away = try show(try await start(unsent: [("b1", "Three Parts", 1080, 0)])) { SettingsStop(page: nil, client: $2).environment(Navigation()) }
         defer { away.window.isHidden = true }
         away.window.frame.size.height = 1500
         try await expect(away.window, says: ["Offline · 18 min"], not: ["All on your server"])

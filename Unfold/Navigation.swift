@@ -1,9 +1,10 @@
 import SwiftUI
 import UnfoldKit
 
-/// The tabs along the bottom, or along the top or side of a wide screen.
+/// The tabs along the bottom, or along the top or side of a wide screen. Settings are set once and have no tab: a gear on
+/// Profile opens them.
 enum MainTab: Hashable {
-    case library, profile, settings
+    case library, profile
 }
 
 /// Where the person is: the tab, and what is open in each. One per signed-in window. The views are
@@ -16,8 +17,6 @@ final class Navigation {
     var profilePath: [LibraryStop] = [] { didSet { forgetStrips() } }
     var libraryPath: [LibraryStop] = [] { didSet { forgetStrips() } }
     @ObservationIgnored private var strips: [Shelf.ID: StripPlace] = [:]
-    /// What is open from Settings.
-    var settingsPage: SettingsPage?
     /// The books, or the list in their place. Unfold starts with the books: the current one is above them.
     var libraryPage = BookLayouts.Screen.books
     /// The search is open, in the place of the page.
@@ -69,6 +68,19 @@ final class Navigation {
         lists = ListLayout(from: defaults)
         isListHidden = defaults.bool(forKey: Self.listKey)
         areSettingsRowsHidden = defaults.bool(forKey: Self.rowsKey)
+    }
+
+    /// Settings are open on Profile: a list there, or in a wide window the rows with a page beside them.
+    var isInSettings: Bool { profilePath.first == .settings(nil) }
+    /// The page of Settings that is open, if there is one.
+    var settingsPage: SettingsPage? {
+        guard isInSettings, profilePath.count > 1, case .settings(let page) = profilePath[1] else { return nil }
+        return page
+    }
+
+    /// Opens Settings, or one of its pages.
+    func openSettings(_ page: SettingsPage? = nil) {
+        profilePath = [.settings(nil)] + (page.map { [.settings($0)] } ?? [])
     }
 
     /// Shows the books or a list, from its box or its word in the line.
@@ -196,9 +208,9 @@ final class Navigation {
 }
 
 /// Something opened from the Library, Profile or a search: a book, a series, author or narrator, a list, all that is
-/// downloaded, up next or in Discover.
+/// downloaded, up next or in Discover. From Profile also Settings, their rows or a page of them.
 enum LibraryStop: Hashable {
-    case book(String), shelf(Shelf.ID), list(BookList.ID), downloads, upNext, discover
+    case book(String), shelf(Shelf.ID), list(BookList.ID), downloads, upNext, discover, settings(SettingsPage?)
 }
 
 /// How far each page of the Library was scrolled, by what was at its top. Nothing is drawn again for it.

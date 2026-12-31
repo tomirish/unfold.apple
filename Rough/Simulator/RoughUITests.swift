@@ -82,6 +82,8 @@ final class RoughUITests: XCTestCase {
     private func menus() {
         mark("menus")
         for tab in ["Settings", "Library"] {
+            // Settings are behind the gear on Profile.
+            if tab == "Settings" { press("Profile") }
             press(tab)
             sleep(1)
             for i in 0..<6 {
@@ -147,7 +149,7 @@ final class RoughUITests: XCTestCase {
             case 10, 11: press(roll(2) == 0 ? "Pause" : "Play")
             case 12: press(["Chapters", "Sleep Timer", "Up Next"][roll(3)])
             case 13: press("Done")
-            case 14 where roll(2) == 0: press(["Library", "Stats", "Settings"][roll(3)])
+            case 14 where roll(2) == 0: press(["Library", "Profile", "Settings"][roll(3)])
             case 14:
                 leave()
                 app.activate()
