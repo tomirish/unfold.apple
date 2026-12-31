@@ -68,10 +68,10 @@ struct OpenListTests {
             .environment(app))
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
-        try await expect(window, says: ["One", "13% · 8 h 37 min left"], not: ["of book"])
+        try await expect(window, says: ["One", "13% · 8 h 37 min"], not: ["of book"])
         let lines = try Screen.lines(of: window)
         // The places are measured from the bottom.
-        let chapter = try #require(lines.first { $0.text == "One" }).place, book = try #require(lines.first { $0.text.contains("min left") }).place
+        let chapter = try #require(lines.first { $0.text == "One" }).place, book = try #require(lines.first { $0.text.contains("37 min") }).place
         #expect(chapter.minY >= book.maxY - 2 && abs(chapter.minX - book.minX) < 4, "\(lines)")
         await player.stop()
     }
@@ -195,7 +195,7 @@ struct OpenListTests {
     }
 
     /// Beside the player: its rows went on behind the bar and its button, and its margin was on one side only.
-    /// Where the bar's buttons are at the right edge, on an open Duo, the list has the whole height.
+    /// Where the bar's buttons are at the right edge, on an open Duo, only the list's own name and Done are above it.
     @Test func besideThePlayerTheListLiesBelowTheBar() async throws {
         let (app, player, client) = try await playing()
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
@@ -218,7 +218,9 @@ struct OpenListTests {
             #expect(top >= end, "\(top), the bar ends at \(end)")
             #expect(row.minX > 0 && abs(row.minX - (list.bounds.width - row.maxX)) < 1, "\(row) in \(list.bounds.width)")
         } else {
-            #expect(top == 0 && row.minX == 0, "\(top), \(row)")
+            // The places are measured from the bottom, and the player's button has the word too.
+            let name = try #require(try Screen.lines(of: window).first { $0.text == "Chapters" && $0.place.minX > 420 }).place
+            #expect((0...30).contains(top - (window.bounds.height - name.minY)) && row.minX == 0, "\(top), \(row), \(name)")
         }
         await player.stop()
     }
