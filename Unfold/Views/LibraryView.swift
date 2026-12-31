@@ -149,26 +149,3 @@ struct LibraryEmpty: View {
         }
     }
 }
-
-struct BookRow: View {
-    let book: BookSummary
-    let detail: String
-    let client: ABSClient
-    var downloaded = false
-
-    var body: some View {
-        RowStack {
-            CoverView(bookID: book.id, client: client, size: 48)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(book.title).font(.headline)
-                Text(detail).font(.subheadline).foregroundStyle(.secondary)
-            }
-            if downloaded {
-                Spacer()
-                Image(systemName: "arrow.down.circle.fill").foregroundStyle(.secondary).accessibilityLabel("Downloaded")
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .bookMenu(book.id)
-    }
-}

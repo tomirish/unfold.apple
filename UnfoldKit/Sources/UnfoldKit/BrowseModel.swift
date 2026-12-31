@@ -166,6 +166,9 @@ public final class BrowseModel {
     /// A shelf as it is now, for a page that stays open while the library loads again.
     public func shelf(_ id: Shelf.ID) -> Shelf? { now?.shelves[id] }
 
+    /// Nil for a book outside this library.
+    public func book(_ id: String) -> BookSummary? { now?.books[id] }
+
     /// The series a book is in, with its number in each. None for a book outside this library.
     public func series(of bookID: String) -> [Shelf.Entry] { now?.byName.places[bookID] ?? [] }
 

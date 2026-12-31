@@ -9,6 +9,9 @@ struct LibraryTools {
     let player: Player
     let client: ABSClient
     let open: (LibraryStop) -> Void
+
+    /// A book of Up Next with all the library knows of it.
+    func summary(of book: UpNextBook) -> BookSummary { browse.book(book.id) ?? book.summary }
 }
 
 /// A book with where the listener is in it. A tap opens it; its button plays it, and the list stays.
@@ -28,8 +31,15 @@ struct LibraryRow: View {
     /// The list it is played from, which goes on after it.
     var list: [String]?
     var isChosen = false
+    /// After the time left: "225 MB".
+    var note: String?
+    /// It can't play now, which stands in place of the time.
+    var isAway = false
+    /// Puts it first, where the listener has the order. In its menu.
+    var moveUp: (() -> Void)?
     let tools: LibraryTools
-    @ScaledMetric(relativeTo: .headline) private var scaled: CGFloat = 60
+    static let cover: CGFloat = 60
+    @ScaledMetric(relativeTo: .headline) private var scaled = cover
     private var cover: CGFloat { min(scaled, 90) }
     @Environment(\.dynamicTypeSize) private var type
     /// Very large text gets the lines it needs.
@@ -46,7 +56,7 @@ struct LibraryRow: View {
                         let line = [number, showsAuthor ? book.author : nil, narrator == .afterNumber ? reader : nil].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
                         if !line.isEmpty { Text(line).font(.subheadline).foregroundStyle(.secondary).lineLimit(lines(1)) }
                         if narrator == .ownLine, let reader { Text(reader).font(.footnote).foregroundStyle(.secondary).lineLimit(lines(1)) }
-                        PlaceLine(book: book, library: tools.library)
+                        PlaceLine(book: book, library: tools.library, note: note, isAway: isAway)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                 }
@@ -59,7 +69,29 @@ struct LibraryRow: View {
         }
         .padding(.vertical, 8)
         .background(isChosen ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(.clear), in: .rect(cornerRadius: 12).inset(by: -8))
-        .bookMenu(book.id, isPlayable: book.isPlayable, isPDF: book.isPDF)
+        .bookMenu(book.id, isPlayable: book.isPlayable, isPDF: book.isPDF, moveUp: moveUp)
+    }
+}
+
+extension View {
+    /// The same row in a list of the system's, which can be swiped and dragged: its edges, and the line under it.
+    func inLibraryList() -> some View {
+        listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+            .listRowBackground(Color(.systemBackground))
+            .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
+            .alignmentGuide(.listRowSeparatorTrailing) { $0.width }
+            .listSectionSeparator(.hidden, edges: .top)
+    }
+}
+
+/// Over the rows of such a list, as "Books" is on a series' page.
+struct ListHeading: View {
+    let title: String
+
+    init(_ title: String) { self.title = title }
+
+    var body: some View {
+        Text(title).font(.title3.bold()).foregroundStyle(Color.primary).textCase(nil).frame(minHeight: 44).accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -68,6 +100,8 @@ struct LibraryRow: View {
 struct PlaceLine: View {
     let book: BookSummary
     let library: LibraryModel
+    var note: String?
+    var isAway = false
 
     private var place: MediaProgress? { library.progress[book.id] }
     private var isBegun: Bool { place.map { !$0.isFinished && $0.currentTime > 0 } ?? false }
@@ -82,7 +116,7 @@ struct PlaceLine: View {
             if isBegun, let place {
                 HeardBar(part: place.currentTime / max(1, book.duration)).frame(minWidth: 24, maxWidth: 72)
             }
-            Text(library.leftText(for: book)).layoutPriority(1)
+            Text([isAway ? UpNextBook.needsConnection : library.leftText(for: book), note].compactMap(\.self).joined(separator: " · ")).layoutPriority(1)
         }
         .font(.footnote)
         .foregroundStyle(.secondary)

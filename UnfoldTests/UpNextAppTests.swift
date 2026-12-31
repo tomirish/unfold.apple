@@ -169,6 +169,29 @@ struct UpNextAppTests {
         ahead.check()
         await ahead.settled()
         #expect(ahead.isNotAllowed && ahead.waiting.map(\.id) == ["n1", "n2", "n3"])
-        try await expect(NavigationStack { DownloadsView() }, of: app, says: ["this account", "No Downloads"])
+        let tools = try tools(app)
+        try await expect(NavigationStack { DownloadsView(tools: tools) }, of: app, says: ["this account", "No Downloads"])
+    }
+
+    private func tools(_ app: AppModel) throws -> LibraryTools {
+        LibraryTools(library: try #require(app.library), browse: try #require(app.browse), player: try #require(app.player), client: try #require(app.client)) { _ in }
+    }
+
+    private func keep(_ id: String, in app: AppModel) throws {
+        let file = DownloadedBook.File(track: AudioTrack(index: 1, duration: 36_000), name: "track-1.mp3")
+        try app.downloadStore.save(DownloadedBook(id: id, title: "Book \(id)", author: "Ben Example", duration: 36_000, chapters: [], files: [file], downloadedAt: Date()))
+        try Data(count: 2_000_000).write(to: app.downloadStore.fileURL(for: id, name: file.name))
+        app.downloads.reload()
+    }
+
+    /// The library's row, with what each list has of its own.
+    @Test func theListsHaveTheRowOfTheLibrary() async throws {
+        let (app, upNext, _) = try await open()
+        try keep("n3", in: app)
+        let tools = try tools(app)
+        await app.browse?.settled()
+        try await expect(NavigationStack { DownloadsView(tools: tools) }, of: app, says: ["Book n3", "Ben Example", "10 h 0 min · 2 MB"])
+        await upNext.add(["alone"])
+        try await expect(UpNextPage(tools: tools), of: app, says: ["Your Picks", "Book alone", "Ben Example", "10 h 0 min", "The Rest of North", "Book n2"])
     }
 }

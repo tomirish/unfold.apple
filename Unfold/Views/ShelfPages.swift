@@ -11,7 +11,7 @@ struct LibraryStopPage: View {
 
     var body: some View {
         switch stop {
-        case .downloads: DownloadsView()
+        case .downloads: DownloadsView(tools: tools)
         case .upNext:
             UpNextPage(tools: tools)
                 .navigationTitle(PlayerPanel.upNext.title)
@@ -45,7 +45,7 @@ struct UpNextPage: View {
 
     var body: some View {
         if let upNext = app.upNext, let ahead = app.ahead {
-            UpNextPanel(player: tools.player, upNext: upNext, ahead: ahead, client: tools.client) { tools.open(.book($0)) }.listStyle(.plain)
+            UpNextPanel(player: tools.player, upNext: upNext, ahead: ahead, client: tools.client, tools: tools).listStyle(.plain)
         }
     }
 }

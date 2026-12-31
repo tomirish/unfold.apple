@@ -274,7 +274,10 @@ struct SettingsTests {
     }
 
     @Test func bookmarksAreAListOfTheLibraryAndPlayFromTheirPlace() async throws {
-        let shown = try await showAll(await start()) { $0.go(to: .bookmarks) }
+        let shown = try await showAll(await start()) {
+            $0.lists[.bookmarks] = true
+            $0.go(to: .bookmarks)
+        }
         defer { shown.window.isHidden = true }
         try await expect(shown.window, says: ["Bookmarks", "Book b1", "The bell rings", "1:02:03"])
         // The first book, and its bookmark.

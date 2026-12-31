@@ -161,37 +161,31 @@ private struct DownloadSettingsPage: View {
 
 /// Every bookmark by book, the book marked last first. A tap plays from there.
 struct BookmarksPage: View {
-    let browse: BrowseModel
-    let player: Player
-    let client: ABSClient
+    let tools: LibraryTools
+
+    private var browse: BrowseModel { tools.browse }
 
     var body: some View {
         let groups = browse.bookmarks ?? []
-        PlainRows {
+        List {
             if !groups.isEmpty, let error = browse.bookmarksError {
-                Label(error.message, systemImage: "wifi.exclamationmark").font(.subheadline)
+                Label(error.message, systemImage: "wifi.exclamationmark").font(.subheadline).frame(minHeight: 44).inLibraryList()
             }
             ForEach(groups) { group in
                 Section {
-                    RowStack {
-                        CoverView(bookID: group.book.id, client: client, size: 48)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(group.book.title).font(.headline)
-                            Text(group.book.author).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
-                    .accessibilityAddTraits(.isHeader)
+                    LibraryRow(book: group.book, tools: tools).inLibraryList()
                     ForEach(group.bookmarks) { mark in
-                        Button { Task { await player.play(mark) } } label: {
-                            TimedRow(seconds: mark.time) { Text(mark.title) }
+                        Button { Task { await tools.player.play(mark) } } label: {
+                            TimedRow(seconds: mark.time) { Text(mark.title) }.padding(.vertical, 11).frame(minHeight: 44)
                         }
+                        .inLibraryList()
                         .tint(.primary)
                         .accessibilityHint("Plays from here")
                     }
                 }
             }
         }
+        .listStyle(.plain)
         .overlay {
             if groups.isEmpty {
                 if let error = browse.bookmarksError {

@@ -8,8 +8,10 @@ struct UpNextPanel: View {
     let upNext: UpNextModel
     let ahead: AheadDownloads
     let client: ABSClient
-    /// Shows a book. Nil in the player, where there is no page for one.
-    var open: ((String) -> Void)?
+    #if os(iOS)
+    /// For the rows of the page in the Library. Nil in the player, where there is no page for a book.
+    var tools: LibraryTools?
+    #endif
 
     var body: some View {
         PanelList {
@@ -23,7 +25,7 @@ struct UpNextPanel: View {
             if !upNext.fromSeries.isEmpty { series }
             if upNext.books.isEmpty { nothing }
             Section {
-                UpNextSettingsRows(upNext: upNext)
+                pageEdges(UpNextSettingsRows(upNext: upNext))
             } header: {
                 Text("Settings")
             }
@@ -42,21 +44,14 @@ struct UpNextPanel: View {
             ForEach(upNext.picked) { book in
                 row(book)
                     .swipeActions {
-                        Button("Take Off Up Next", systemImage: "minus.circle", role: .destructive) { remove(book) }.tint(.red)
-                    }
-                    .contextMenu {
-                        playNow(book)
-                        if book.id != upNext.picked.first?.id {
-                            Button("Move to the Top", systemImage: "arrow.up.to.line") { moveUp(book) }
-                        }
-                        Button("Take Off Up Next", systemImage: "minus.circle", role: .destructive) { remove(book) }
+                        Button("Take Off Up Next", systemImage: "minus.circle", role: .destructive) { Task { await upNext.remove([book.id]) } }.tint(.red)
                     }
             }
             .onMove { from, to in Task { await upNext.move(from: from, to: to) } }
         } header: {
-            Text("Your Picks")
+            heading("Your Picks")
         } footer: {
-            if upNext.picked.count > 1 { Text("Hold a book and drag it to change the order.").panelFooter() }
+            if upNext.picked.count > 1 { pageEdges(Text("Hold a book and drag it to change the order.").panelFooter()) }
         }
     }
 
@@ -64,13 +59,9 @@ struct UpNextPanel: View {
         Section {
             ForEach(upNext.fromSeries) { book in
                 row(book)
-                    .contextMenu {
-                        playNow(book)
-                        Button("Add to Up Next", systemImage: "text.badge.plus") { Task { await upNext.add([book.id]) } }
-                    }
             }
         } header: {
-            Text(upNext.seriesName.map { "The Rest of \($0)" } ?? "The Rest of the Series")
+            heading(upNext.seriesName.map { "The Rest of \($0)" } ?? "The Rest of the Series")
         }
     }
 
@@ -82,20 +73,35 @@ struct UpNextPanel: View {
     }
 
     @ViewBuilder private func row(_ book: UpNextBook) -> some View {
-        if let open {
-            Button { open(book.id) } label: { UpNextRow(book: book, client: client).contentShape(.rect) }
-                .buttonStyle(.plain)
-                .accessibilityHint("Shows the book")
+        let first = upNext.picked.first?.id, moveUp = first == book.id || !upNext.picked.contains(book) ? nil : { self.moveUp(book) }
+        #if os(iOS)
+        if let tools {
+            LibraryRow(book: tools.summary(of: book), isAway: tools.library.isOffline && !tools.library.downloadedIDs.contains(book.id), moveUp: moveUp, tools: tools)
+                .inLibraryList()
         } else {
-            UpNextRow(book: book, client: client)
+            UpNextRow(book: book, client: client).bookMenu(book.id, moveUp: moveUp)
         }
+        #else
+        UpNextRow(book: book, client: client).bookMenu(book.id, moveUp: moveUp)
+        #endif
     }
 
-    private func playNow(_ book: UpNextBook) -> some View {
-        Button("Play Now", systemImage: "play") { Task { await player.play(book.id) } }
+    /// On the page all of it begins and ends where the rows do.
+    @ViewBuilder private func pageEdges(_ part: some View) -> some View {
+        #if os(iOS)
+        if tools != nil { part.listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)) } else { part }
+        #else
+        part
+        #endif
     }
 
-    private func remove(_ book: UpNextBook) { Task { await upNext.remove([book.id]) } }
+    @ViewBuilder private func heading(_ title: String) -> some View {
+        #if os(iOS)
+        if tools != nil { ListHeading(title).listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 16)) } else { Text(title) }
+        #else
+        Text(title)
+        #endif
+    }
 
     private func moveUp(_ book: UpNextBook) {
         guard let index = upNext.picked.firstIndex(of: book) else { return }
@@ -238,8 +244,8 @@ struct UpNextButton: View {
 
 extension View {
     /// The menu of a book anywhere it is shown: hold its row or its cover.
-    func bookMenu(_ bookID: String, isPlayable: Bool = true, isPDF: Bool = false) -> some View {
-        modifier(BookMenu(bookID: bookID, isPlayable: isPlayable, isPDF: isPDF))
+    func bookMenu(_ bookID: String, isPlayable: Bool = true, isPDF: Bool = false, moveUp: (() -> Void)? = nil) -> some View {
+        modifier(BookMenu(bookID: bookID, isPlayable: isPlayable, isPDF: isPDF, moveUp: moveUp))
     }
 }
 
@@ -248,12 +254,15 @@ private struct BookMenu: ViewModifier {
     let isPlayable: Bool
     /// Nothing to hear, now or next.
     let isPDF: Bool
+    /// Before the other picks of Up Next, in its own list.
+    let moveUp: (() -> Void)?
     @Environment(AppModel.self) private var app
     @State private var asksToFinish = false
 
     func body(content: Content) -> some View {
         content.contextMenu {
             if !isPDF { Button("Play Now", systemImage: "play") { Task { await app.play(bookID) } }.disabled(!isPlayable) }
+            if let moveUp { Button("Move to the Top", systemImage: "arrow.up.to.line", action: moveUp) }
             if !isPDF, let upNext = app.upNext {
                 if upNext.picked.contains(where: { $0.id == bookID }) {
                     Button("Take Off Up Next", systemImage: "minus.circle") { Task { await upNext.remove([bookID]) } }

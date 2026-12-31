@@ -60,8 +60,8 @@ struct LibraryPages: View {
             }
         case .new: NewPage(tools: tools, navigation: navigation, chosen: chosen).refreshable { await tools.library.load() }
         case .upNext: UpNextPage(tools: tools)
-        case .downloads: DownloadsView()
-        case .bookmarks: BookmarksPage(browse: tools.browse, player: tools.player, client: tools.client)
+        case .downloads: DownloadsView(tools: tools)
+        case .bookmarks: BookmarksPage(tools: tools)
         }
     }
 }
