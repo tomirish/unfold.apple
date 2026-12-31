@@ -96,13 +96,16 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 ## Slice 5: Profile and the admin tools
 
-- Profile, a tab of its own: your photo and name, the hours, books and days you listened, and the books you heard,
-  month by month, the newest first, each with how long you listened to it. A tap on a cover opens the book, and
-  Earlier Months shows the rest.
-- A few facts about the year: the longest series and book, the biggest day and the most days in a row. One that
-  would say little is left out.
-- It is your server's record, from every device and app. A book counts when it is marked finished and at least a
-  third of it was heard, for many are only marked by hand; the page says how many those are.
+- Profile, a tab of its own: your photo and name, the hours and days you listened, and every book you marked finished,
+  counted. Under them Recent Books, the ones you listened to last, in the strip of a series' page. Show All has every
+  finished book with its day.
+- Listening Stats, a page on top of Profile: a week, a month, a year or all time as bars, with what was more or less than
+  before. An arrow or a swipe goes back in time, and a finger held on the bars reads them.
+- A week and a month show their books, each with its time in them. A tap on one shows all the days that book was
+  heard, however long ago, and a tap on its name opens it. A tap on a day's bar shows the books of that day.
+- A year has a few facts: the longest series and book, the biggest day and the most days in a row. One that would say
+  little is left out, and a book that was only marked is none.
+- It is your server's record, from every device and app.
 - A tap on the photo chooses one in Apple's picker, so Unfold sees that photo and no other. A small
   copy without place or camera data stays in the app's own folder, for this account and on this device
   alone. It is never sent anywhere, and Sign Out removes it.

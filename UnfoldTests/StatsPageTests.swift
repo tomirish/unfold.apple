@@ -89,6 +89,7 @@ struct StatsPageTests {
         let client = try #require(app.client), library = try #require(app.library)
         let model = StatsModel(api: client, defaults: defaults)
         model.pick(range)
+        if tapped != nil { await model.load() }
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = PageWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: width, height: height)
@@ -224,7 +225,7 @@ struct StatsPageTests {
             let total = try #require(summary.total(of: range))
             let own = switch range {
             case .week, .month: ["Books", "Most"]
-            case .year: ["Longest Book", "Biggest Day"]
+            case .year: ["Biggest Day", "Best Run"]
             case .all: ["Since", "Heard Most"]
             }
             try await expect(window, says: [total.title(summary), "\(DurationText.length(total.seconds)) on \(count(total.daysHeard, "day"))", "Average a Day"] + own,
@@ -306,7 +307,7 @@ struct StatsPageTests {
 
     /// A fact and a figure never say the same.
     @Test func withItsFactsAYearHasOneFigure() async throws {
-        let window = try await open(ListeningServer(days: 800, books: 5), width: 390)
+        let window = try await open(ListeningServer(days: 800, books: 5), width: 390, height: 1200)
         defer { window.isHidden = true }
         try await expect(window, says: ["Biggest Day", "Best Run", "Average a Day"], not: ["Most,"])
     }

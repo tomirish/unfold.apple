@@ -117,8 +117,10 @@ CarPlay Audio on.
   `OnAccent` (white, or near black `#121213` on orange) for text on a filled button, because white on
   orange fails contrast (light mode blue since 2026-12-23; the iOS style guide has it too). That is the
   default: the listener can pick another on iPhone and iPad.
-- **Profile is a recap, not a report** (2026-12-31): the books heard, by month, and no chart, calendar or day boxes. A mark alone is no
-  book heard: many are set by hand (`ListeningRecap`).
+- **Profile is you and your books, Listening Stats has the numbers** (2026-12-31). A mark alone counts as a book, and is
+  neither listening nor a fact: many are set by hand (`ListeningRecap`).
+- **The bars change through `StatsView.change`**, so that the wave plays each time. `turn.play(waits:)` needs its `settle`,
+  or it goes on for ever.
 - **`HalfPlace` is measured in hundredths of a point.** Unrounded, the page is laid out for its own width plus a
   rounding error, measures that, and never comes to rest: the app froze on an open Duo.
 - **A width that is measured and then drawn with is measured on something its content can't widen**

@@ -231,11 +231,15 @@ One page since 2026-12-29, in place of Home, Library and Search.
   opened from it is one path, beside the page where there is room.
 - **Play on a row** starts the book and leaves the list. In a list of the server's, the books after it go
   to Up Next. **A series has one line that plays:** Start, Next, Resume, or Listen Again, which asks first.
-- **Profile** (2026-12-31) is the other tab, a recap and no report: no chart, calendar or comparison. `ListeningRecap` works it out from the
-  server's one answer about the listening, the places and the library, without paging through sessions. A book was heard
-  to the end when it is marked finished and a third of it was heard. It stands once, in the month it was finished, or else heard
+- **Profile** (2026-12-31) is the other tab: the person and their books, and nothing measured but three numbers. Every book marked
+  finished counts, for years of old ones are moved over by hand. Recent Books are only those listened to, by when they were heard
   last: by the last ten sessions, by where this device stopped if that is the place still, and only then by the server's
-  stamp, which moves when a book is only touched. The facts are of the last year with three books heard to the end.
+  stamp, which moves when a book is only touched. `ListeningRecap` works it out without paging through sessions.
+- **Listening Stats** (2026-12-31) is a page on top of it with all that is measured. The bars go through a short sound wave into every new
+  picture, and keep it up while the server looks; with Reduce Motion they fade. A week and a month have their books, which
+  take the sessions of that time. A tapped book has the bars to itself, across months: the server gives the sessions of one
+  book, and only for one it has lost all sessions are searched, up to a bound, and the page says so. A year has facts in
+  place of figures. A book makes a fact when it is marked finished and a third of it was heard.
 - **Settings** have no tab: the gear on Profile opens them, one step deep, and on a wide page the rows stand beside the open one. Trouble
   with sending is on the Account row, and on Profile itself as soon as something waits or was refused.
 - **Bookmarks and Downloads** are lists here too. The options of the downloads and the room they take are under

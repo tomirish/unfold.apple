@@ -109,10 +109,20 @@ struct ProfileView: View {
     private var statsRow: some View {
         Button { open(.stats) } label: {
             Card {
-                HStack {
-                    Label { Text("Listening Stats") } icon: { Image(systemName: "chart.bar.fill").foregroundStyle(.tint) }
-                    Spacer(minLength: 8)
-                    Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+                let name = Text("Listening Stats"), symbol = Image(systemName: "chart.bar.fill").foregroundStyle(.tint).accessibilityHidden(true)
+                if type.isAccessibilitySize {
+                    // Beside the symbol the words would be broken.
+                    VStack(alignment: .leading) {
+                        symbol
+                        name
+                    }
+                } else {
+                    HStack(spacing: 12) {
+                        symbol
+                        name
+                        Spacer(minLength: 8)
+                        Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary).accessibilityHidden(true)
+                    }
                 }
             }
             .contentShape(.rect)

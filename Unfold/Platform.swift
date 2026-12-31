@@ -51,7 +51,7 @@ extension View {
     /// The cards of a list begin and end where those of the other pages do.
     @ViewBuilder func inPageColumn() -> some View {
         #if os(iOS)
-        contentMargins(.horizontal, 16, for: .scrollContent)
+        modifier(PageColumn())
         #else
         self
         #endif
@@ -81,3 +81,17 @@ private struct OnAccent: ViewModifier {
         content.foregroundStyle(hasAccent ? Color("OnAccent") : .primary)
     }
 }
+
+#if os(iOS)
+/// Margins of its own let a list go on below the side a closed Duo keeps free, so they have that in them.
+private struct PageColumn: ViewModifier {
+    @State private var side = EdgeInsets()
+
+    func body(content: Content) -> some View {
+        content
+            .contentMargins(.leading, 16 + side.leading, for: .scrollContent)
+            .contentMargins(.trailing, 16 + side.trailing, for: .scrollContent)
+            .onGeometryChange(for: EdgeInsets.self) { $0.safeAreaInsets } action: { side = $0 }
+    }
+}
+#endif
