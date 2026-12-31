@@ -199,19 +199,42 @@ struct UpNextAppTests {
     }
 
     /// The button went away for a thin line while the book came.
-    @Test func aDownloadUnderWayKeepsTheButtonsShape() throws {
+    @Test func aDownloadUnderWayKeepsTheButtonsShape() async throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        func size(_ button: some View) -> CGSize {
-            let host = UIHostingController(rootView: button.buttonStyle(.bordered).font(.subheadline))
-            host.safeAreaRegions = []
+        final class Halves { var sizes: [CGSize] = [.zero, .zero] }
+        /// The two halves in a book page's place for them.
+        func halves(_ button: some View) async throws -> [CGSize] {
+            let halves = Halves()
+            let buttons = BookButtons {
+                button.onGeometryChange(for: CGSize.self) { $0.size } action: { halves.sizes[0] = $0 }
+                Button {} label: { HalfLabel(title: "Take Off Up Next", symbol: "minus.circle") }
+                    .onGeometryChange(for: CGSize.self) { $0.size } action: { halves.sizes[1] = $0 }
+            }
             let window = UIWindow(windowScene: scene)
-            window.rootViewController = host
+            window.rootViewController = UIHostingController(rootView: buttons.buttonStyle(.bordered).frame(width: 350))
             window.isHidden = false
             defer { window.isHidden = true }
-            return host.sizeThatFits(in: CGSize(width: 170, height: 200))
+            #expect(try await becomes { halves.sizes.allSatisfy { $0.width > 0 } })
+            return halves.sizes
         }
-        let coming = size(DownloadingButton(part: 0.4) {}), before = size(Button {} label: { HalfLabel(title: "Download", symbol: "arrow.down.circle") })
-        #expect(abs(coming.width - before.width) < 1 && abs(coming.height - before.height) < 1, "\(coming), \(before)")
+        let coming = try await halves(DownloadingButton(part: 0.4) {})
+        let before = try await halves(Button {} label: { HalfLabel(title: "Download", symbol: "arrow.down.circle") })
+        for (now, then) in zip(coming, before) { #expect(abs(now.width - then.width) < 1 && abs(now.height - then.height) < 1, "\(coming), \(before)") }
+        #expect(abs(coming[0].width - coming[1].width) < 1 && coming[0].width < 200, "\(coming)")
+    }
+
+    @Test func aTapOnTheDownloadUnderWayStopsIt() async throws {
+        final class Taps { var count = 0 }
+        let taps = Taps(), scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: List { DownloadingButton(part: 0.4) { taps.count += 1 } })
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        func lists(_ view: UIView) -> [UICollectionView] { (view as? UICollectionView).map { [$0] } ?? view.subviews.flatMap(lists) }
+        #expect(try await becomes { lists(window).first?.numberOfSections == 1 })
+        let list = try #require(lists(window).first)
+        list.delegate?.collectionView?(list, performPrimaryActionForItemAt: IndexPath(item: 0, section: 0))
+        #expect(try await becomes { taps.count == 1 })
     }
 
     /// A dot alone at the start of a line stood there for nothing.

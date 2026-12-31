@@ -171,14 +171,18 @@ struct KeptListTests {
         await player.stop()
     }
 
+    private static func hasButtonsOnTop() -> Bool {
+        let window = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow }.first
+        return window.map { $0.safeAreaInsets.left + $0.safeAreaInsets.right == 0 } ?? true
+    }
+
     /// The bar has no background: at the largest text the title went up behind its buttons.
-    @Test func whatGoesUpEndsBelowTheBar() async throws {
+    @Test(.enabled("A Duo has its buttons at the side, and nothing goes up behind them") { await hasButtonsOnTop() })
+    func whatGoesUpEndsBelowTheBar() async throws {
         let (app, player, client) = try await playing()
         let (window, host) = try window(NowPlayingView(player: player, client: client).environment(app).dynamicTypeSize(.accessibility5), size: CGSize(width: 390, height: 600))
         host.traitOverrides.horizontalSizeClass = .compact
         defer { window.isHidden = true }
-        // A Duo has its buttons at the side.
-        guard window.safeAreaInsets.left + window.safeAreaInsets.right == 0 else { return await player.stop() }
         try await Task.sleep(for: .milliseconds(500))
         try await expect(window, says: ["Three Parts"])
         func views(_ view: UIView) -> [UIView] { [view] + view.subviews.flatMap(views) }
