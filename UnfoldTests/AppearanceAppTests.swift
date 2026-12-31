@@ -138,11 +138,11 @@ struct AppearanceAppTests {
 
     @Test func thePageHasEveryColorAndIconAndPicks() async throws {
         let app = await model()
-        let window = try await window(NavigationStack { AppearancePage(settings: settings) }.environment(app).accent(nil), height: 1700)
+        let window = try await window(NavigationStack { AppearancePage(settings: settings, playback: app.playback) }.environment(app).accent(nil), height: 1700)
         defer { window.isHidden = true }
         try await expect(window, says: ["Light Mode", "#0E779D", "#FF6D10", "Play", "easy to read"] + AppColor.allCases.map(\.name), headers: ["App Icon"])
         let list = try #require(subviews(UICollectionView.self, in: window).first)
-        #expect((0..<list.numberOfSections).map(list.numberOfItems) == [1, 8, 6])
+        #expect((0..<list.numberOfSections).map(list.numberOfItems) == [1, 8, 6, 1])
         list.delegate?.collectionView?(list, performPrimaryActionForItemAt: IndexPath(item: 3, section: 1))
         #expect(try await becomes { settings.color == .green })
         try await expect(window, says: ["#1A7A41"], not: ["#0E779D", "#FF6D10"])
@@ -152,7 +152,7 @@ struct AppearanceAppTests {
     @Test(arguments: [AppColor.unfold, .green]) func eachCardIsInItsOwnShade(color: AppColor) async throws {
         settings.color = color
         let app = await model()
-        let window = try await window(NavigationStack { AppearancePage(settings: settings) }.environment(app).accent(settings.picked))
+        let window = try await window(NavigationStack { AppearancePage(settings: settings, playback: app.playback) }.environment(app).accent(settings.picked))
         defer { window.isHidden = true }
         for style in [UIUserInterfaceStyle.dark, .light] {
             window.overrideUserInterfaceStyle = style

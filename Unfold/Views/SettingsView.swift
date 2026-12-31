@@ -4,36 +4,30 @@ import UnfoldKit
 
 /// The pages behind the rows of Settings, in their order.
 enum SettingsPage: Hashable {
-    case account
-    case playback, sleep, downloads, appearance
-    case users, about
+    case playback, sleep, downloads, appearance, account
 
     var title: String {
         switch self {
-        case .account: "Account"
         case .playback: "Playback"
         case .sleep: "Sleep Timer"
         case .downloads: "Downloads"
         case .appearance: "Appearance"
-        case .users: "Users"
-        case .about: "About"
+        case .account: "Account"
         }
     }
 
     var symbol: String {
         switch self {
-        case .account: "person.crop.circle"
         case .playback: "play.circle"
         case .sleep: "moon.zzz"
         case .downloads: "arrow.down.circle"
         case .appearance: "paintpalette"
-        case .users: "person.2"
-        case .about: "info.circle"
+        case .account: "person.crop.circle"
         }
     }
 }
 
-/// The account, and a row for each group of settings. A row opens its page; in a wide window the two are side by side, as in the Library, and the rows can be put away.
+/// A row for each group of settings, and one for the account. A row opens its page; in a wide window the two are side by side, as in the Library, and the rows can be put away.
 struct SettingsView: View {
     let client: ABSClient
     @Bindable var navigation: Navigation
@@ -76,28 +70,9 @@ private struct SettingsRows: View {
     let chosen: SettingsPage?
     let open: (SettingsPage) -> Void
     @Environment(AppModel.self) private var app
-    @State private var refused: [String] = []
 
     var body: some View {
         PlainRows {
-            Section {
-                AccountRow(isChosen: chosen == .account) { open(.account) }
-                    .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
-                    .listRowSeparator(.hidden)
-                if app.signInNeeded {
-                    Button("Sign In Again") { app.isAskingToSignIn = true }
-                }
-            }
-            .listSectionSeparator(.hidden, edges: .top)
-            if !refused.isEmpty {
-                Section {
-                    ForEach(refused, id: \.self) { Text($0) }
-                } header: {
-                    Text("Not Taken by Your Server")
-                } footer: {
-                    Text("Your server won't take the listening for these books. They may have been deleted there, or this account can't open them now. It is safe on this device, and Unfold tries again once a day.")
-                }
-            }
             Section {
                 row(.playback)
                 row(.sleep)
@@ -105,14 +80,24 @@ private struct SettingsRows: View {
                 row(.appearance)
             }
             Section {
-                SyncRow()
-                if app.credentials?.isAdmin == true { row(.users) }
-                row(.about)
+                AccountRow(isChosen: chosen == .account) { open(.account) }
+                if app.signInNeeded {
+                    Button("Sign In Again") { app.isAskingToSignIn = true }
+                }
+            } footer: {
+                Text(about).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 8)
             }
         }
-        .onAppear { refused = app.downloadStore.refusedBooks }
         .navigationTitle("Settings")
         .toolbarTitleDisplayMode(.inlineLarge)
+    }
+
+    /// Which versions these are, in the words a question about them needs.
+    private var about: String {
+        let info = Bundle.main.infoDictionary
+        let unfold = "Unfold \(info?["CFBundleShortVersionString"] as? String ?? "") (\(info?["CFBundleVersion"] as? String ?? ""))"
+        return [unfold, app.serverVersion.map { "Audiobookshelf \($0)" }].compactMap(\.self).joined(separator: " · ")
+            + "\nUnfold is an independent app, not made by the Audiobookshelf project."
     }
 
     private func row(_ page: SettingsPage, value: String? = nil) -> some View {
@@ -150,35 +135,6 @@ struct SettingsRow<Value: View>: View {
         .foregroundStyle(.primary)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
         .listRowBackground(isChosen ? AnyView(Rectangle().fill(.tint.opacity(0.14))) : AnyView(Color(.systemBackground)))
-    }
-}
-
-/// Whose account this is, on which server.
-private struct AccountRow: View {
-    let isChosen: Bool
-    let open: () -> Void
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        Button(action: open) {
-            RowStack {
-                PhotoCircle(picture: app.photo?.picture, name: app.credentials?.username ?? "", size: 56)
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(app.credentials?.username ?? "").font(.title3.bold())
-                    Text(app.credentials?.server.host ?? "").font(.subheadline).foregroundStyle(.secondary)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
-            }
-            .padding(14)
-            .background(isChosen ? AnyShapeStyle(.tint.opacity(0.14)) : AnyShapeStyle(Color(.secondarySystemBackground)), in: .rect(cornerRadius: 20))
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityElement(children: .combine)
-        .accessibilityHint("Your photo, your server and Sign Out")
-        .accessibilityAddTraits(isChosen ? .isSelected : [])
     }
 }
 

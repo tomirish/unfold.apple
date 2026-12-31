@@ -67,29 +67,29 @@ struct SyncWatch: View {
     }
 }
 
-/// In Settings, at any time: all is there, or what the Library says, with how much waits.
-struct SyncRow: View {
+/// The account in Settings. It says at any time whether all is there, or what the Library says, with how much waits.
+struct AccountRow: View {
+    let isChosen: Bool
+    let open: () -> Void
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
     @State private var steady = SteadySign()
-    @State private var isOpen = false
 
     var body: some View {
-        if let sync = app.sync, let library = app.library, let client = app.client {
+        if let sync = app.sync, let library = app.library {
             let status = SyncStatus(app: app, sync: sync, library: library)
-            SettingsRow(title: "Sync", symbol: "arrow.triangle.2.circlepath") { isOpen = true } value: {
+            SettingsRow(title: SettingsPage.account.title, symbol: SettingsPage.account.symbol, isChosen: isChosen, open: open) {
                 HStack(spacing: 6) {
                     // At the largest text the words need all the room.
                     if !type.isAccessibilitySize { SyncSymbol(sign: steady.shown).foregroundStyle(steady.shown.color) }
                     Text(status.line(for: steady.shown))
                 }
             }
-            .accessibilityLabel("Sync")
+            .accessibilityLabel("Account")
             .accessibilityValue(status.spoken)
             // What it is when the page comes up is not news.
             .onAppear { steady = SteadySign(status.sign) }
             .follows(status.sign, as: $steady)
-            .sheet(isPresented: $isOpen) { SyncSheet(sync: sync, library: library, client: client) }
         }
     }
 }
@@ -149,7 +149,7 @@ extension SyncModel.Sign {
     }
 }
 
-/// What the sign, the row in Settings and the sheet say.
+/// What the sign, the account and the sheet say.
 @MainActor
 struct SyncStatus {
     let state: SyncModel.State
@@ -218,43 +218,52 @@ struct SyncSheet: View {
     let sync: SyncModel
     let library: LibraryModel
     let client: ABSClient
-    @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var size
 
     var body: some View {
-        let status = SyncStatus(app: app, sync: sync, library: library)
         NavigationStack {
-            List {
-                Section { head(status).listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
-                if !sync.waiting.isEmpty {
-                    Section { ForEach(sync.waiting) { row($0) } }
-                }
-                if !sync.refused.isEmpty {
-                    Section {
-                        ForEach(sync.refused) { row($0) }
-                    } header: {
-                        Text("Not Taken by Your Server")
-                    } footer: {
-                        Text("They may have been deleted there, or this account can't open them now. The listening is safe on this device, and Unfold tries again once a day.")
-                    }
-                }
-                if let last = sync.lastSynced {
-                    Section { LabeledContent("Last Synced") { Text(Self.time(last)) } }
-                }
-                if canTry {
-                    Section { again.disabled(isTrying || status.state == .sending).listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
-                }
-            }
+            List { SyncSections(sync: sync, library: library, client: client) }
             .listSectionSpacing(.compact)
             .navigationTitle("Sync")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { DoneItem { dismiss() } }
         }
         // Try Again is in sight on a folded Duo too.
-        .presentationDetents(size.isAccessibilitySize ? [.large] : [canTry ? .fraction(0.7) : .medium, .large])
+        .presentationDetents(size.isAccessibilitySize ? [.large] : [.fraction(0.7), .large])
         // The gray lines are hard to read with covers behind them.
         .presentationBackground(Color(.systemGroupedBackground))
+    }
+}
+
+/// All there is to say about it, in the sheet and on the page Account.
+struct SyncSections: View {
+    let sync: SyncModel
+    let library: LibraryModel
+    let client: ABSClient
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let status = SyncStatus(app: app, sync: sync, library: library)
+        Section {
+            head(status)
+            if let last = sync.lastSynced { LabeledContent("Last Synced") { Text(Self.time(last)) } }
+        }
+        if !sync.waiting.isEmpty {
+            Section { ForEach(sync.waiting) { row($0) } }
+        }
+        if !sync.refused.isEmpty {
+            Section {
+                ForEach(sync.refused) { row($0) }
+            } header: {
+                Text("Not Taken by Your Server")
+            } footer: {
+                Text("They may have been deleted there, or this account can't open them now. The listening is safe on this device, and Unfold tries again once a day.")
+            }
+        }
+        if canTry {
+            Section { again.disabled(isTrying || status.state == .sending).listRowBackground(Color.clear).listRowInsets(EdgeInsets()) }
+        }
     }
 
     private var isTrying: Bool { sync.isTrying || library.isLoading }
@@ -263,16 +272,15 @@ struct SyncSheet: View {
     private func head(_ status: SyncStatus) -> some View {
         RowStack(spacing: 14) {
             SyncSymbol(sign: status.sign)
-                .font(.largeTitle)
+                .font(.title2)
                 .foregroundStyle(status.sign.color)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
-                Text(status.title).font(.title3.bold())
+                Text(status.title)
                 Text(status.detail).font(.subheadline).foregroundStyle(.secondary)
             }
             .accessibilityElement(children: .combine)
         }
-        .padding(.horizontal, 4)
     }
 
     private func row(_ book: UnsentBook) -> some View {

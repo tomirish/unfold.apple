@@ -4,6 +4,7 @@ import UnfoldKit
 /// The app's color and, apart from it, the icon: iOS shows a note each time the icon changes.
 struct AppearancePage: View {
     @Bindable var settings: AppearanceSettings
+    @Bindable var playback: PlaybackSettings
     @Environment(AppModel.self) private var app
     @Environment(\.self) private var environment
     @State private var icon = UIApplication.shared.alternateIconName
@@ -37,6 +38,7 @@ struct AppearancePage: View {
                     }
                 }
             }
+            Section { Toggle("Words Under the Player's Buttons", isOn: $playback.hasButtonWords) }
         }
     }
 

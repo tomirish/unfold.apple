@@ -15,17 +15,15 @@ struct SettingsPageView: View {
 
     @ViewBuilder private var content: some View {
         switch page {
-        case .playback: PlaybackPage(settings: app.playback, upNext: app.upNext)
+        case .playback: PlaybackPage(settings: app.playback)
         case .sleep:
             PlainRows {
+                Section { SleepSettingsRows() }
                 NightTimerRows()
-                Section("Always") { SleepSettingsRows() }
             }
         case .downloads: DownloadSettingsPage(open: openDownloads)
-        case .appearance: AppearancePage(settings: app.appearance)
-        case .account: AccountPage()
-        case .about: AboutPage()
-        case .users: UsersView(model: UsersModel(api: client, myID: app.credentials?.userID ?? "")).listStyle(.plain)
+        case .appearance: AppearancePage(settings: app.appearance, playback: app.playback)
+        case .account: AccountPage(client: client)
         }
     }
 }
@@ -48,27 +46,27 @@ struct PlainRows<Content: View>: View {
 
 private struct PlaybackPage: View {
     @Bindable var settings: PlaybackSettings
-    let upNext: UpNextModel?
 
     var body: some View {
         PlainRows {
-            skips("Skip Back", $settings.skipBack)
-            skips("Skip Forward", $settings.skipForward)
-            Picker("Speed for New Books", selection: $settings.newBookSpeed) {
-                ForEach(BookSpeeds.choices, id: \.self) { Text(SpeedMenu.label($0)).tag($0) }
+            Section {
+                skips("Skip Back", $settings.skipBack)
+                skips("Skip Forward", $settings.skipForward)
             }
-            Toggle(isOn: $settings.rewinds) {
-                Text("Rewind When You Come Back")
-                Text("5 to 30 seconds, more after a longer break")
+            Section {
+                Picker("Speed for New Books", selection: $settings.newBookSpeed) {
+                    ForEach(BookSpeeds.choices, id: \.self) { Text(SpeedMenu.label($0)).tag($0) }
+                }
+                Toggle(isOn: $settings.rewinds) {
+                    Text("Rewind When You Come Back")
+                    Text("5 to 30 seconds, more after a longer break")
+                }
             }
-            if let upNext { UpNextSettingsRows(upNext: upNext) }
-            Toggle(isOn: $settings.isBarLocked) {
-                Text("Lock the Progress Bar")
-                Text("In Unfold, on the Lock Screen and in the car. The skip buttons still work.")
-            }
-            Toggle(isOn: $settings.hasButtonWords) {
-                Text("Words Under the Player's Buttons")
-                Text("Off shows only the symbols")
+            Section {
+                Toggle(isOn: $settings.isBarLocked) {
+                    Text("Lock the Progress Bar")
+                    Text("Also on the Lock Screen and in the car. The skip buttons still work.")
+                }
             }
         }
     }
@@ -80,8 +78,12 @@ private struct PlaybackPage: View {
     }
 }
 
+/// Whose account this is, on which server, and whether the server has everything.
 private struct AccountPage: View {
+    let client: ABSClient
     @Environment(AppModel.self) private var app
+    /// For admins.
+    @State private var users: UsersModel?
     @State private var asksToSignOut = false
 
     var body: some View {
@@ -97,6 +99,22 @@ private struct AccountPage: View {
             Section {
                 LabeledContent("Name", value: app.credentials?.username ?? "")
                 LabeledContent("Server", value: app.credentials?.server.host ?? "")
+            }
+            if app.signInNeeded {
+                Section { Button("Sign In Again") { app.isAskingToSignIn = true } }
+            }
+            if let sync = app.sync, let library = app.library { SyncSections(sync: sync, library: library, client: client) }
+            if let users {
+                Section {
+                    NavigationLink { UsersView(model: users) } label: {
+                        LabeledContent("Users") { if !users.users.isEmpty { Text("\(users.users.count)") } }
+                    }
+                } footer: {
+                    Text("Only admins see Users.")
+                }
+                .task { await users.load() }
+            }
+            Section {
                 Button("Sign Out", role: .destructive) { asksToSignOut = true }
                     .confirmationDialog("Sign out?", isPresented: $asksToSignOut, titleVisibility: .visible) {
                         Button("Sign Out", role: .destructive) { Task { await app.signOut() } }
@@ -106,28 +124,9 @@ private struct AccountPage: View {
                     }
             }
         }
-    }
-}
-
-private struct AboutPage: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        PlainRows {
-            Section {
-                LabeledContent("Unfold", value: Self.version)
-                if let version = app.serverVersion {
-                    LabeledContent("Audiobookshelf", value: version)
-                }
-            } footer: {
-                Text("Unfold is an independent app for Audiobookshelf. It is not made by the Audiobookshelf project.")
-            }
+        .onAppear {
+            if users == nil, app.credentials?.isAdmin == true { users = UsersModel(api: client, myID: app.credentials?.userID ?? "") }
         }
-    }
-
-    private static var version: String {
-        let info = Bundle.main.infoDictionary
-        return "\(info?["CFBundleShortVersionString"] as? String ?? "") (\(info?["CFBundleVersion"] as? String ?? ""))"
     }
 }
 
@@ -140,15 +139,19 @@ private struct DownloadSettingsPage: View {
 
     private var books: [DownloadedBook] { app.downloads.downloaded }
 
+    /// "3 · 574.9 MB"
+    private var downloads: String {
+        guard !books.isEmpty else { return "None" }
+        return "\(books.count)" + (used.map { " · \(DownloadsView.text(Int64($0)))" } ?? "")
+    }
+
     var body: some View {
         PlainRows {
-            if let ahead = app.ahead {
-                Section { DownloadSettingsRows(ahead: ahead) }
-            }
+            if let ahead = app.ahead { DownloadSettingsSection(ahead: ahead) }
             Section {
-                SettingsRow(title: "Downloads", symbol: "books.vertical", open: open) { Text("\(books.count)") }
-                if let used { LabeledContent("Space Used", value: DownloadsView.text(Int64(used))) }
-                if let room { LabeledContent("Space Left", value: DownloadsView.text(room)) }
+                SettingsRow(title: "Downloads", symbol: "books.vertical", open: open) { Text(downloads) }
+            } footer: {
+                if let room { Text("\(DownloadsView.text(room)) free on this \(UIDevice.current.localizedModel).") }
             }
         }
         .task(id: books.map(\.id)) {

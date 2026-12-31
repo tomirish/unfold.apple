@@ -28,7 +28,7 @@ struct UpNextPanel: View {
             Section { pageEdges(UpNextSettingsRows(upNext: upNext)) }
             #if os(macOS)
             // The Mac has no Downloads page to have them.
-            Section("Downloads") { DownloadSettingsRows(ahead: ahead) }
+            DownloadSettingsSection(title: "Downloads", ahead: ahead)
             #endif
         }
         #if os(iOS)
@@ -163,7 +163,7 @@ struct DownloadMark: View {
     }
 }
 
-/// What decides which book plays next, the same in Up Next and under Playback in Settings.
+/// What decides which book plays next.
 struct UpNextSettingsRows: View {
     @Bindable var upNext: UpNextModel
 
@@ -180,41 +180,21 @@ struct UpNextSettingsRows: View {
 }
 
 /// What decides which books are kept on this device.
-struct DownloadSettingsRows: View {
+struct DownloadSettingsSection: View {
+    var title: String?
     @Bindable var ahead: AheadDownloads
 
     var body: some View {
-        ExplainedPicker(title: "Download Ahead",
-                        detail: "The book you are in and the next ones, after five minutes of listening. 5 GB always stay free.",
-                        selection: $ahead.ahead) {
-            ForEach(DownloadsAhead.allCases, id: \.self) { Text($0.title).tag($0) }
-        }
-        Toggle("Use Mobile Data", isOn: $ahead.usesMobileData).disabled(ahead.ahead == .off)
-        Toggle(isOn: $ahead.removesFinished) {
-            Text("Remove When Finished")
-            Text("A download goes once its book is finished on this device")
-        }
-    }
-}
-
-/// A choice with a line that says what it is for. On a phone the value has no room beside them and stands below,
-/// where the system's button would begin its text a little to the right of theirs.
-struct ExplainedPicker<Value: Hashable, Choices: View>: View {
-    let title: String
-    let detail: String
-    @Binding var selection: Value
-    @ViewBuilder let choices: Choices
-
-    var body: some View {
-        LabeledContent {
-            Picker(title, selection: $selection) { choices }
-                .labelsHidden()
-                #if os(iOS)
-                .padding(.leading, -12)
-                #endif
-        } label: {
-            Text(title)
-            Text(detail)
+        Section {
+            Picker("Download Ahead", selection: $ahead.ahead) {
+                ForEach(DownloadsAhead.allCases, id: \.self) { Text($0.title).tag($0) }
+            }
+            Toggle("Use Cellular Data", isOn: $ahead.usesMobileData).disabled(ahead.ahead == .off)
+            Toggle("Remove When Finished", isOn: $ahead.removesFinished)
+        } header: {
+            if let title { Text(title) }
+        } footer: {
+            Text("The book you are in and the next ones, after five minutes of listening. 5 GB always stay free.")
         }
     }
 }

@@ -61,9 +61,8 @@ struct UserDetailView: View {
         if let user = model.users.first(where: { $0.id == userID }) {
             Form {
                 Section {
-                    LabeledContent("Type", value: user.type.title)
                     if model.canChangeTypeOrActive(user) {
-                        Picker("Change Type", selection: Binding(get: { user.type },
+                        Picker("Type", selection: Binding(get: { user.type },
                                                                  set: { type in
                             if type == .admin { confirmAdmin = true } else { Task { await model.setType(type, for: user) } }
                         })) {
@@ -73,6 +72,8 @@ struct UserDetailView: View {
                                                             set: { on in
                             if on { Task { await model.setActive(true, for: user) } } else { confirmOff = true }
                         }))
+                    } else {
+                        LabeledContent("Type", value: user.type.title)
                     }
                     if model.canEdit(user) {
                         Toggle("Can Download", isOn: Binding(get: { user.permissions.download },

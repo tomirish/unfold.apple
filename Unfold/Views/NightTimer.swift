@@ -9,11 +9,8 @@ struct NightTimerRows: View {
     @AppStorage(SleepSettings.nightMinutesKey) private var minutes = 30
 
     var body: some View {
-        Section("At Night") {
-            Toggle(isOn: $isOn.animation()) {
-                Text("Start by Itself")
-                Text("Starts between these hours. Not with CarPlay, but it does in a car that only has Bluetooth.")
-            }
+        Section {
+            Toggle("Start by Itself", isOn: $isOn.animation())
             if isOn {
                 time("From", $from)
                 time("Until", $until)
@@ -21,6 +18,10 @@ struct NightTimerRows: View {
                     ForEach(SleepSettings.nightLengths, id: \.self) { Text(Self.label($0)).tag($0) }
                 }
             }
+        } header: {
+            Text("At Night")
+        } footer: {
+            Text("Starts the timer when you play between these hours. Not with CarPlay.")
         }
     }
 

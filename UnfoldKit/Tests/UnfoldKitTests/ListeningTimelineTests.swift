@@ -553,10 +553,10 @@ struct ListeningTimelineTests {
         server.refuseLocal("gone", with: status)
         await phone.comesToTheFront()
         #expect(server.time(in: "book") == 60)
-        #expect(phone.store.refusedBooks.isEmpty)
+        #expect(await phone.playback.report().refused.isEmpty)
         for _ in 0..<9 { await phone.comesToTheFront() }
         #expect(server.localsRefused.count == 3)
-        #expect(phone.store.refusedBooks == ["Three Parts"])
+        #expect(await phone.playback.report().refused.map(\.title) == ["Three Parts"])
         clock.advance(86400)
         for _ in 0..<5 { await phone.comesToTheFront() }
         #expect(server.localsRefused.count == 4)
@@ -564,7 +564,7 @@ struct ListeningTimelineTests {
         clock.advance(86400)
         await phone.comesToTheFront()
         #expect(server.time(in: "gone") == 60)
-        #expect(phone.store.refusedBooks.isEmpty)
+        #expect(await phone.playback.report().refused.isEmpty)
     }
 
     /// A server in trouble for a while is not a refusal.

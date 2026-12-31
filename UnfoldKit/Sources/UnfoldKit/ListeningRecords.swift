@@ -299,11 +299,6 @@ extension DownloadStore {
     /// All of them, read once.
     public func places() -> [String: MediaProgress] { listening.lastPlaces().mapValues(MediaProgress.init) }
 
-    /// The books whose listening the server won't take. It stays on this device.
-    public var refusedBooks: [String] {
-        Set(listening.records().filter(\.isRefused).map(\.session.displayTitle)).sorted()
-    }
-
     /// The listening of whoever is signed in.
     var listening: ListeningStore { listening(of: owner ?? "") }
 
