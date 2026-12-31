@@ -64,7 +64,7 @@ public struct WidgetBook: Codable, Equatable, Sendable {
     public var remaining: Double { min(max(0, duration - place) / (isBegun && speed > 0 ? speed : 1), 36_000_000) }
     /// One not begun has its length, which no speed changes and which is not "left".
     public var isBegun: Bool { place > 0 }
-    public var left: String { DurationText.length(remaining) + (isBegun ? " left" : "") }
+    public var left: String { !isBegun ? DurationText.length(remaining) : remaining > 0 ? DurationText.length(remaining) + " left" : "Finished" }
     /// How much of the book was heard, 0 to 1.
     public var heard: Double { min(1, max(0, place / max(1, duration))) }
 

@@ -39,6 +39,9 @@ struct DurationTextTests {
         #expect(DurationText.length(16 * 3600 + 10 * 60) == hard("16 h 10 min"))
         #expect(DurationText.length(45 * 60) == hard("45 min"))
         #expect(DurationText.length(20) == hard("1 min"))
+        // At its very end nothing is left, and "0 min left" would say nothing.
+        #expect(DurationText.left(duration: 3600, place: 3600, speed: 1) == "Finished" && DurationText.heardAndLeft(duration: 3600, place: 3600, speed: 1) == "100%")
+        #expect(DurationText.heardAndLeft(duration: 3600, place: 3599.5, speed: 1) == hard("99% · 1 min left"))
         #expect(DurationText.length(0) == hard("0 min"))
     }
 

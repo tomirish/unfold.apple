@@ -44,15 +44,18 @@ public enum DurationText {
         return progress.isFinished ? "Finished" : left(duration: duration, place: progress.currentTime, speed: speed)
     }
 
-    /// The same of a book in a player or a widget, at its place.
+    /// The same of a book in a player or a widget, at its place. "0 min left" says nothing: at its very end it is finished.
     public static func left(duration: Double, place: Double, speed: Double) -> String {
-        place > 0 ? length(max(0, duration - place) / speed) + " left" : length(duration)
+        guard place > 0 else { return length(duration) }
+        return place < duration ? length((duration - place) / speed) + " left" : "Finished"
     }
 
-    /// The line every player has, in the car too: "91% · 1 h 18 min left", and the length alone at the very beginning.
+    /// The line every player has, in the car too: "91% · 1 h 18 min left", the length alone at the very beginning, and
+    /// the percent alone at the very end.
     public static func heardAndLeft(duration: Double, place: Double, speed: Double) -> String {
         let left = left(duration: duration, place: place, speed: speed)
-        return place > 0 ? "\(Int(min(1, place / max(duration, 1)) * 100))% · \(left)" : left
+        guard place > 0 else { return left }
+        return place < duration ? "\(Int(place / duration * 100))% · \(left)" : "100%"
     }
 
     /// For a book's own page: "16 h 10 min · 3 h 12 min left", and the length once for a book not begun.
