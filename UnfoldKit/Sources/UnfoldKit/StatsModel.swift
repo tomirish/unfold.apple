@@ -50,7 +50,16 @@ public final class StatsModel {
     }
     private static let oldAfter: TimeInterval = 600
 
+    /// One at a time, whoever asks. It goes on when the page that asked is gone, for the next one waits for the same answer.
     public func load() async {
+        let task = running ?? Task { await ask() }
+        running = task
+        await task.value
+    }
+    @ObservationIgnored private var running: Task<Void, Never>?
+
+    private func ask() async {
+        defer { running = nil }
         do {
             let stats = try await api.listeningStats()
             self.stats = stats
@@ -58,8 +67,6 @@ public final class StatsModel {
             dayBooks = DayBooks(source: MonthBooks(api: api))
             loadedAt = now()
             error = nil
-        } catch is CancellationError {
-            // The screen went away: nothing to say.
         } catch {
             self.error = error as? ABSError ?? .server(0)
         }

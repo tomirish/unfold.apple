@@ -215,6 +215,22 @@ struct StatsModelTests {
         #expect(calls.next() == 4)
     }
 
+    /// Profile and Listening Stats on top of it ask in the same moment, and the first is gone before the answer.
+    @Test func asksOnceForTwoPages() async {
+        let calls = Counter()
+        let model = model(FakeTransport { _ in
+            _ = calls.next()
+            return HTTPResponse(status: 200, body: try Fixture.data("listening-stats"))
+        })
+        let pages = (0..<2).map { _ in Task { await model.open() } }
+        pages[0].cancel()
+        for page in pages { await page.value }
+        #expect(calls.next() == 2 && model.stats != nil && model.error == nil)
+        // The next one is a new one.
+        await model.load()
+        #expect(calls.next() == 4)
+    }
+
     @Test func aFailedRefreshKeepsWhatWasThere() async {
         let calls = Counter()
         let net = FakeTransport { request in
