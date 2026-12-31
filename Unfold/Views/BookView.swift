@@ -184,7 +184,7 @@ extension String {
 
 /// The two buttons of a book's page: side by side, both a little smaller where that is all it takes, else one under the
 /// other.
-private struct BookButtons<Content: View>: View {
+struct BookButtons<Content: View>: View {
     @ViewBuilder let content: Content
     @Environment(\.dynamicTypeSize) private var type
 
@@ -268,21 +268,21 @@ struct DownloadMenuButton: View {
 
     var body: some View {
         switch app.downloads.state(of: bookID) {
-        case .none:
-            Button("Download", systemImage: "arrow.down.circle") {
-                Task {
-                    guard let client = app.client else { return }
-                    do {
-                        await app.downloads.download(try await client.book(bookID), client: client)
-                    } catch {
-                        problem = "Couldn't download the book. " + SignInModel.message(for: error)
-                    }
-                }
+        case .none: Button("Download", systemImage: "arrow.down.circle", action: download)
+        case .failed: Button("Try Again", systemImage: "arrow.clockwise", action: download)
+        case .downloaded: Button("Remove Download", systemImage: "trash") { asksToRemove = true }
+        case .downloading: Button("Downloading", systemImage: "arrow.down.circle.dotted") {}.disabled(true)
+        }
+    }
+
+    private func download() {
+        Task {
+            guard let client = app.client else { return }
+            do {
+                await app.downloads.download(try await client.book(bookID), client: client)
+            } catch {
+                problem = "Couldn't download the book. " + SignInModel.message(for: error)
             }
-        case .downloaded:
-            Button("Remove Download", systemImage: "trash") { asksToRemove = true }
-        default:
-            Button("Downloading", systemImage: "arrow.down.circle.dotted") {}.disabled(true)
         }
     }
 }
