@@ -41,7 +41,7 @@ struct FinishAppTests {
         await finish.undo()
         #expect(library.finished.isEmpty && app.upNext?.books.map(\.id) == ["n2", "n3", "n4"] && library.continueListening.map(\.id) == ["n1"])
         // As before it was marked: a book never begun is not resumed.
-        try await expect(page, of: app, says: ["Play", "Mark as Finished"], not: ["Resume"])
+        try await expect(page, of: app, says: ["Play", "Mark as Finished"], not: ["Resume", "Starts at"])
         await finish.markFinished(book)
         finish.forget()
         await finish.markNotFinished(book)

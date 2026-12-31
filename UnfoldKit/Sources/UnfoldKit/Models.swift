@@ -432,3 +432,11 @@ struct SyncBody: Encodable {
     let timeListened: Double
     let duration: Double
 }
+
+extension MediaProgress? {
+    /// What the button that plays a book says, wherever it has a word.
+    public var playWord: String {
+        guard let self else { return "Play" }
+        return self.isFinished ? "Listen Again" : self.isBegun ? "Resume" : "Play"
+    }
+}

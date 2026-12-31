@@ -95,13 +95,13 @@ struct BookView: View {
                 mainButton("Read") { openPDF(OpenedPDF(bookID: bookID, title: title, file: pdf, among: extras)) }
             } else {
                 Text(DurationText.lengthAndLeft(duration: length, progress: progress, speed: app.library?.speed(of: bookID) ?? 1)).font(.subheadline).foregroundStyle(.secondary)
-                mainButton(actionTitle(progress)) {
+                // It plays, as on the main page, or shows the book that does.
+                mainButton(isPlaying ? "Now Playing" : progress.playWord, symbol: isPlaying ? nil : "play.fill") {
                     Task {
                         await player.play(bookID)
                         if player.session?.libraryItemId == bookID { openPlayer() }
                     }
                 }
-                Text(startsAt(progress)).font(.footnote).foregroundStyle(.secondary)
             }
             BookButtons {
                 download()
@@ -125,27 +125,20 @@ struct BookView: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func mainButton(_ words: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(words).onAccent().frame(maxWidth: .infinity) }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
-            .padding(.top, 8)
+    private func mainButton(_ words: String, symbol: String? = nil, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Group { if let symbol { Label(words, systemImage: symbol) } else { Text(words) } }.onAccent().frame(maxWidth: .infinity)
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .padding(.top, 8)
     }
 
     private func byline(_ book: Book) -> String {
         book.narrator.isEmpty ? book.author : "\(book.author) · Read by \(book.narrator)"
     }
 
-    private func actionTitle(_ progress: MediaProgress?) -> String {
-        if player.session?.libraryItemId == bookID, player.isPlaying { return "Now Playing" }
-        guard let progress else { return "Play" }
-        return progress.isFinished ? "Listen Again" : progress.currentTime > 0 ? "Resume" : "Play"
-    }
-
-    private func startsAt(_ progress: MediaProgress?) -> String {
-        guard let progress, !progress.isFinished, progress.currentTime > 0 else { return "Starts at the beginning" }
-        return "Starts at \(DurationText.clock(progress.currentTime))"
-    }
+    private var isPlaying: Bool { player.session?.libraryItemId == bookID && player.isPlaying }
 }
 
 extension EnvironmentValues {

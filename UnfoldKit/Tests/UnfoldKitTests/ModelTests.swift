@@ -56,6 +56,9 @@ struct DurationTextTests {
         #expect(DurationText.left(duration: 4 * 3600, progress: started, speed: 1.5) == "2 h 0 min left")
         // A length stays a length.
         #expect(DurationText.left(duration: 4 * 3600, progress: nil, speed: 1.5) == "4 h 0 min")
+        // As the players have it.
+        #expect(DurationText.heardAndLeft(duration: 4 * 3600, place: 3600, speed: 1.5) == "25% · 2 h 0 min left")
+        #expect(DurationText.heardAndLeft(duration: 4 * 3600, place: 0, speed: 1.5) == "4 h 0 min")
     }
 
     @Test func aPageSaysTheLengthOfABookNotBegunOnce() {
