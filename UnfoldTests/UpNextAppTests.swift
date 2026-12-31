@@ -192,6 +192,6 @@ struct UpNextAppTests {
         await app.browse?.settled()
         try await expect(NavigationStack { DownloadsView(tools: tools) }, of: app, says: ["Book n3", "Ben Example", "10 h 0 min · 2 MB"])
         await upNext.add(["alone"])
-        try await expect(UpNextPage(tools: tools), of: app, says: ["Your Picks", "Book alone", "Ben Example", "10 h 0 min", "The Rest of North", "Book n2"])
+        try await expect(UpNextPage(tools: tools), of: app, says: ["Your Picks", "Book alone", "Ben Example", "10 h 0 min", "The Rest of North", "Book n2", "Continue the Series"], not: ["Settings"])
     }
 }

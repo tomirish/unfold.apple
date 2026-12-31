@@ -24,11 +24,8 @@ struct UpNextPanel: View {
             if !upNext.picked.isEmpty { picks }
             if !upNext.fromSeries.isEmpty { series }
             if upNext.books.isEmpty { nothing }
-            Section {
-                pageEdges(UpNextSettingsRows(upNext: upNext))
-            } header: {
-                Text("Settings")
-            }
+            // It says itself what it does.
+            Section { pageEdges(UpNextSettingsRows(upNext: upNext)) }
             #if os(macOS)
             // The Mac has no Downloads page to have them.
             Section("Downloads") { DownloadSettingsRows(ahead: ahead) }
