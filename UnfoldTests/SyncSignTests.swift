@@ -119,7 +119,7 @@ struct SyncSignTests {
         let shown = try show(try await start()) { SettingsStop(page: nil, client: $2).environment(Navigation()) }
         defer { shown.window.isHidden = true }
         shown.window.frame.size.height = 1500
-        try await expect(shown.window, says: ["Account", "your server"], not: ["Offline"])
+        try await expect(shown.window, says: ["Server", "your server"], not: ["Offline"])
         let away = try show(try await start(unsent: [("b1", "Three Parts", 1080, 0)])) { SettingsStop(page: nil, client: $2).environment(Navigation()) }
         defer { away.window.isHidden = true }
         away.window.frame.size.height = 1500

@@ -19,7 +19,7 @@ struct SyncReport: Sendable, Equatable {
     var lastSynced: Date?
 }
 
-/// Whether the server has everything heard on this device: the sign on the Library, its sheet, and the account in Settings.
+/// Whether the server has everything heard on this device: the sign on the Library, its sheet, and the server in Settings.
 @MainActor
 @Observable
 public final class SyncModel {

@@ -131,7 +131,7 @@ struct SignInView: View {
                         .listRowBackground(Color.clear)
                         .id(Self.button)
                     } footer: {
-                        Text("Unfold is an independent app for Audiobookshelf. It is not made by the Audiobookshelf project.")
+                        Text(AppName.isIndependent)
                     }
                 }
                 .scrollDismissesKeyboard(.interactively)

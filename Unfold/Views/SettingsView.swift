@@ -3,7 +3,7 @@ import UnfoldKit
 
 /// The pages behind the rows of Settings, in their order.
 enum SettingsPage: Hashable {
-    case playback, sleep, downloads, appearance, account
+    case playback, sleep, downloads, appearance, server, about
 
     var title: String {
         switch self {
@@ -11,7 +11,8 @@ enum SettingsPage: Hashable {
         case .sleep: "Sleep Timer"
         case .downloads: "Downloads"
         case .appearance: "Appearance"
-        case .account: "Account"
+        case .server: "Server"
+        case .about: "About"
         }
     }
 
@@ -21,12 +22,13 @@ enum SettingsPage: Hashable {
         case .sleep: "moon.zzz"
         case .downloads: "arrow.down.circle"
         case .appearance: "paintpalette"
-        case .account: "person.crop.circle"
+        case .server: "server.rack"
+        case .about: "info.circle"
         }
     }
 }
 
-/// Settings in a wide window: a row for each group of them and one for the account, and beside them the page of the row that was chosen,
+/// Settings in a wide window: a row for each group of them, one for the server and one about the app, and beside them the page of the row that was chosen,
 /// Playback at first. The rows can be put away, as in the Library.
 struct SettingsView: View {
     let client: ABSClient
@@ -91,24 +93,15 @@ private struct SettingsRows: View {
                 row(.appearance)
             }
             Section {
-                AccountRow(isChosen: chosen == .account) { open(.account) }
+                ServerRow(isChosen: chosen == .server) { open(.server) }
                 if app.signInNeeded {
                     Button("Sign In Again") { app.isAskingToSignIn = true }
                 }
-            } footer: {
-                Text(about).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.top, 8)
+                row(.about)
             }
         }
         .navigationTitle("Settings")
         .navigationBarTitleDisplayMode(.large)
-    }
-
-    /// Which versions these are, in the words a question about them needs.
-    private var about: String {
-        let info = Bundle.main.infoDictionary
-        let unfold = "Unfold \(info?["CFBundleShortVersionString"] as? String ?? "") (\(info?["CFBundleVersion"] as? String ?? ""))"
-        return [unfold, app.serverVersion.map { "Audiobookshelf \($0)" }].compactMap(\.self).joined(separator: " · ")
-            + "\nUnfold is an independent app, not made by the Audiobookshelf project."
     }
 
     private func row(_ page: SettingsPage, value: String? = nil) -> some View {

@@ -103,8 +103,8 @@ struct SyncNotice: View {
     }
 }
 
-/// The account in Settings. It says at any time whether all is there, or what the Library says, with how much waits.
-struct AccountRow: View {
+/// The server in Settings. It says at any time whether all is there, or what the Library says, with how much waits.
+struct ServerRow: View {
     let isChosen: Bool
     let open: () -> Void
     @Environment(AppModel.self) private var app
@@ -114,7 +114,7 @@ struct AccountRow: View {
     var body: some View {
         if let sync = app.sync, let library = app.library {
             let status = SyncStatus(app: app, sync: sync, library: library)
-            SettingsRow(title: SettingsPage.account.title, symbol: SettingsPage.account.symbol, isChosen: isChosen, open: open) {
+            SettingsRow(title: SettingsPage.server.title, symbol: SettingsPage.server.symbol, isChosen: isChosen, open: open) {
                 HStack(spacing: 6) {
                     // At the largest text the words need all the room.
                     if !type.isAccessibilitySize { SyncSymbol(sign: steady.shown).foregroundStyle(steady.shown.color) }
@@ -271,7 +271,7 @@ struct SyncSheet: View {
     }
 }
 
-/// All there is to say about it, in the sheet and on the page Account.
+/// All there is to say about it, in the sheet and on the page Server.
 struct SyncSections: View {
     let sync: SyncModel
     let library: LibraryModel

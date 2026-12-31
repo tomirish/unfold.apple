@@ -103,13 +103,13 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   before. An arrow or a swipe goes back in time, and a finger held on the bars reads them.
 - A week and a month show their books, each with its time in them. A tap on one shows all the days that book was
   heard, however long ago, and a tap on its name opens it. A tap on a day's bar shows the books of that day.
-- A year has a few facts: the longest series and book, the biggest day and the most days in a row. One that would say
-  little is left out, and a book that was only marked is none.
+- A year stands in its months and all time in its years: a tap on a bar goes there. Both have a few facts: the longest series and book, the biggest day and the most days in a row. One that would say
+  little is left out. Those of a year are of what you heard, and those of all time of every book you marked finished.
 - It is your server's record, from every device and app.
 - A tap on the photo chooses one in Apple's picker, so Unfold sees that photo and no other. A small
   copy without place or camera data stays in the app's own folder, for this account and on this device
   alone. It is never sent anywhere, and Sign Out removes it.
-- Users, for admins, under Account in Settings: who has an account and who is listening now (heard on the server in the last two minutes); add an account with a type
+- Users, for admins, under Server in Settings: who has an account and who is listening now (heard on the server in the last two minutes); add an account with a type
   and download permission; switch an account off or on, change its type or download permission,
   reset its password, or delete it after a confirmation. Root can only be changed by root and is
   never deleted, and nobody deletes or switches off their own account.
@@ -169,9 +169,10 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 ## Settings
 
 - The gear on Profile opens them, and Back returns there. A row for each page: Playback, Sleep Timer, Downloads and
-  Appearance, then Account. The version stands below.
-- Account has your name and server, whether your server has everything you heard, Users for admins, and Sign Out.
+  Appearance, then Server and About.
+- Server has its address and your name on it, whether your server has everything you heard, Users for admins, and Sign Out.
   Its row says it too, and Profile does as soon as something waits or was refused.
+- About has the version of the app and of your server.
 - Each page fits a folded Duo without scrolling. What a setting does stands under it.
 - On a wide screen the rows stay on the left, with the open page on the right.
 

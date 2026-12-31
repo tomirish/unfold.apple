@@ -135,21 +135,20 @@ struct SettingsTests {
         #expect(abs(card.lowerBound - other.lowerBound) <= 1 && abs(card.upperBound - other.upperBound) <= 1, "\(card) \(other)")
     }
 
-    @Test func fourPagesAreSetAndTheLastIsTheAccount() async throws {
+    @Test func theRowsOfSettings() async throws {
         let shown = try await show(await start())
         defer { shown.window.isHidden = true }
-        try await expect(shown.window, says: ["Settings", "Playback", "Sleep Timer", "Downloads", "Appearance", "Account", "your server",
-                                              "Audiobookshelf 2.39.0", "independent app"],
-                         not: ["demo", "Bookmarks", "Sign Out", "Users", "About"])
+        try await expect(shown.window, says: ["Settings", "Playback", "Sleep Timer", "Downloads", "Appearance", "Server", "your server", "About"],
+                         not: ["demo", "Bookmarks", "Sign Out", "Users", "2.39.0", "independent"])
     }
 
     @Test(arguments: [true, false]) func usersAreForAdmins(isAdmin: Bool) async throws {
-        let shown = try await show(await start(isAdmin: isAdmin), page: .account)
+        let shown = try await show(await start(isAdmin: isAdmin), page: .server)
         defer { shown.window.isHidden = true }
         try await expect(shown.window, says: isAdmin ? ["Sign Out", "Users", "2", "Only admins see Users"] : ["Sign Out"], not: isAdmin ? [] : ["Users"])
     }
 
-    @Test func aRefusedSignInIsInSettingsAndTheAccountNamesTheBooks() async throws {
+    @Test func aRefusedSignInIsInSettingsAndTheServersPageNamesTheBooks() async throws {
         let app = await start()
         var record = ListeningRecord(session: LocalSession(libraryItemId: "gone", displayTitle: "A Lost Book", displayAuthor: "", duration: 60,
                                                            startTime: 0, now: Date()))
@@ -163,7 +162,7 @@ struct SettingsTests {
         for _ in 0..<100 where !app.signInNeeded { try await Task.sleep(for: .milliseconds(50)) }
         app.isAskingToSignIn = false
         #expect(app.signInNeeded)
-        for (page, says, headers) in [(nil, ["Sign In Again", "Not Synced"], []), (.account, ["Sign In Again", "A Lost Book", "safe on this device"], ["Not Taken by Your Server"])] as [(SettingsPage?, [String], [String])] {
+        for (page, says, headers) in [(nil, ["Sign In Again", "Not Synced"], []), (.server, ["Sign In Again", "A Lost Book", "safe on this device"], ["Not Taken by Your Server"])] as [(SettingsPage?, [String], [String])] {
             let shown = try await show(app, page: page)
             defer { shown.window.isHidden = true }
             try await expect(shown.window, says: says, headers: headers)
@@ -221,7 +220,7 @@ struct SettingsTests {
 
     @Test func signingOutAsksFirst() async throws {
         let app = await start()
-        let shown = try await show(app, page: .account)
+        let shown = try await show(app, page: .server)
         defer { shown.window.isHidden = true }
         try await expect(shown.window, says: ["Sign Out"])
         // The last row.
@@ -241,7 +240,8 @@ struct SettingsTests {
     @Test func everyRowHasItsPage() async throws {
         let app = await start(isAdmin: true)
         let expected: [(SettingsPage, [String])] = [
-            (.account, ["Name", "demo", "Server", "books.example.com", "All on your server", "Last Synced", "Users", "Sign Out"]),
+            (.server, ["Address", "books.example.com", "Signed In As", "demo", "All on your server", "Last Synced", "Users", "Sign Out"]),
+            (.about, [AppName.name, AppName.version, "Audiobookshelf", "Version 2.39.0", "independent app"]),
             (.playback, ["Skip Back"]),
             (.sleep, ["Start by Itself"]),
             (.downloads, ["Download Ahead"]),
@@ -319,11 +319,11 @@ struct SettingsTests {
     @Test func heldWideTheRowsAndThePageAreSideBySide() async throws {
         let app = await start()
         var shown = try await show(app, isWide: true)
-        try await expect(shown.window, says: ["Skip Back", "Account"])
+        try await expect(shown.window, says: ["Skip Back", "Server"])
         shown.window.isHidden = true
         shown = try await show(app, page: .downloads, isWide: true)
         defer { shown.window.isHidden = true }
-        try await expect(shown.window, says: ["Account", "Download Ahead"])
+        try await expect(shown.window, says: ["Server", "Download Ahead"])
         shown.navigation.openSettings(.sleep)
         try await expect(shown.window, says: ["Rewind After Sleep"])
     }
@@ -358,7 +358,7 @@ struct SettingsTests {
         let shown = try await show(await start())
         defer { shown.window.isHidden = true }
         shown.navigation.areSettingsRowsHidden = true
-        try await expect(shown.window, says: ["Downloads", "Appearance", "Account"])
+        try await expect(shown.window, says: ["Downloads", "Appearance", "Server"])
         #expect(!subviews(UINavigationBar.self, in: shown.window).flatMap(\.buttonNames).contains("Show List"))
     }
 
@@ -367,13 +367,13 @@ struct SettingsTests {
         let shown = try await show(await start(), isWide: isWide)
         defer { shown.window.isHidden = true }
         func buttons() -> [String] { subviews(UINavigationBar.self, in: shown.window).flatMap(\.buttonNames) }
-        try await expect(shown.window, says: ["Settings", "Playback", "Account"], not: ["Add Photo"])
+        try await expect(shown.window, says: ["Settings", "Playback", "Server"], not: ["Add Photo"])
         shown.navigation.profilePath = []
         try await expect(shown.window, says: ["Add Photo", "demo"], not: ["Sleep Timer"])
         #expect(buttons() == ["Settings"])
-        shown.navigation.openSettings(.account)
-        try await expect(shown.window, says: ["Server", "Sign Out"])
-        #expect(shown.navigation.isInSettings && shown.navigation.settingsPage == .account)
+        shown.navigation.openSettings(.server)
+        try await expect(shown.window, says: ["Address", "Sign Out"])
+        #expect(shown.navigation.isInSettings && shown.navigation.settingsPage == .server)
         shown.navigation.openSettings()
         #expect(shown.navigation.settingsPage == nil && shown.navigation.profilePath.count == 1)
     }

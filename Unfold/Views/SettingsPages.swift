@@ -23,7 +23,8 @@ struct SettingsPageView: View {
             }
         case .downloads: DownloadSettingsPage(open: openDownloads)
         case .appearance: AppearancePage(settings: app.appearance, playback: app.playback)
-        case .account: AccountPage(client: client)
+        case .server: ServerPage(client: client)
+        case .about: AboutPage()
         }
     }
 }
@@ -71,8 +72,8 @@ private struct PlaybackPage: View {
     }
 }
 
-/// Whose account this is, on which server, and whether the server has everything.
-private struct AccountPage: View {
+/// Which server it is, who is signed in, and whether it has everything.
+private struct ServerPage: View {
     let client: ABSClient
     @Environment(AppModel.self) private var app
     /// For admins.
@@ -82,8 +83,8 @@ private struct AccountPage: View {
     var body: some View {
         SettingsCards {
             Section {
-                LabeledContent("Name", value: app.credentials?.username ?? "")
-                LabeledContent("Server", value: app.credentials?.server.host ?? "")
+                LabeledContent("Address", value: app.credentials?.server.host ?? "")
+                LabeledContent("Signed In As", value: app.credentials?.username ?? "")
             }
             if app.signInNeeded {
                 Section { Button("Sign In Again") { app.isAskingToSignIn = true } }
@@ -113,6 +114,30 @@ private struct AccountPage: View {
             if users == nil, app.credentials?.isAdmin == true { users = UsersModel(api: client, myID: app.credentials?.userID ?? "") }
         }
     }
+}
+
+/// Which versions these are, in the words a question about them needs, and whose app this is.
+private struct AboutPage: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        SettingsCards {
+            Section {
+                LabeledContent(AppName.name, value: "Version \(AppName.version)")
+                if let version = app.serverVersion { LabeledContent("Audiobookshelf", value: "Version \(version)") }
+            }
+            Section { Text(AppName.isIndependent) }
+        }
+    }
+}
+
+/// The app's name is the one the Home Screen shows, and is written nowhere else on these pages.
+enum AppName {
+    static let name = info("CFBundleDisplayName")
+    static let version = "\(info("CFBundleShortVersionString")) (\(info("CFBundleVersion")))"
+    static let isIndependent = "\(name) is an independent app for Audiobookshelf. It is not made by the Audiobookshelf project."
+
+    private static func info(_ key: String) -> String { Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "" }
 }
 
 /// What is downloaded by itself, and the room it all takes. The books are in the Library.

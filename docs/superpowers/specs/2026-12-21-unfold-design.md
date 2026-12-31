@@ -45,7 +45,7 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
   sign doesn't flicker. The retry shows nothing. The last sync is when the server last took something, or
   told every place with nothing waiting here (`synced.json`). The Library shows nothing when all is
   there, else Syncing…, Offline or Waiting in gray (with no signal nothing is wrong) or Not Synced in red; a
-  green check is in Settings only, on the Account row and its page, as a check on a cover means finished. `SteadySign` keeps it from flickering:
+  green check is in Settings only, on the Server row and its page, as a check on a cover means finished. `SteadySign` keeps it from flickering:
   Syncing… after 1.5 seconds and for one at least, Offline after three.
 - The place heard last wins, by the server's stamp, as Audiobookshelf itself decides it. A place on the
   server counts as this device's own only when it was taken as this device sent it: the same number at
@@ -238,10 +238,11 @@ One page since 2026-12-29, in place of Home, Library and Search.
 - **Listening Stats** (2026-12-31) is a page on top of it with all that is measured. The bars go through a short sound wave into every new
   picture, and keep it up while the server looks; with Reduce Motion they fade. A week and a month have their books, which
   take the sessions of that time. A tapped book has the bars to itself, across months: the server gives the sessions of one
-  book, and only for one it has lost all sessions are searched, up to a bound, and the page says so. A year has facts in
-  place of figures. A book makes a fact when it is marked finished and a third of it was heard.
+  book, and only for one it has lost all sessions are searched, up to a bound, and the page says so. A year and all
+  time have facts in place of figures. In a year a book makes one when it is marked finished and a third of it was heard; for all time every finished
+  book does, for years of old ones are moved over, and without the library those facts are left out.
 - **Settings** have no tab: the gear on Profile opens them, one step deep, and on a wide page the rows stand beside the open one. Trouble
-  with sending is on the Account row, and on Profile itself as soon as something waits or was refused.
+  with sending is on the Server row, and on Profile itself as soon as something waits or was refused.
 - **Bookmarks and Downloads** are lists here too. The options of the downloads and the room they take are under
   Settings, so there is one list of the books.
 - **Lists** are only shown and played. Making and changing them is still to come.
