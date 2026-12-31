@@ -144,7 +144,8 @@ struct KeptListTests {
         // The very first picture has it, and not on its way in.
         let screen = try Screen(window)
         #expect(screen.says("Lantern") && screen.says("Up Next"), "\(screen.text)")
-        try await expect(window, says: ["Up Next", "Lantern"])
+        // With its name and a way to close it, as in a sheet.
+        try await expect(window, says: ["Up Next", "Lantern", "Chapters", "Done"])
         #expect(kept == "chapters")
         await player.stop()
     }

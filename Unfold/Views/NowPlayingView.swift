@@ -71,6 +71,7 @@ struct NowPlayingView: View {
                             VStack(spacing: 0) {
                                 // Keeps the rows below the bar: a list that touches it goes on behind its button.
                                 if isBarAbove { Divider() }
+                                PanelHeading(panel: panel) { self.panel = nil }
                                 PanelView(panel: panel, player: player, client: client, bookmarks: bookmarks) { self.panel = nil }
                                     // The system leaves a margin only at the window's own edge.
                                     .contentMargins(.leading, isBarAbove ? 20 : nil, for: .scrollContent)
@@ -357,6 +358,22 @@ struct FinishedBook: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
+    }
+}
+
+/// Over a list beside the player: what a sheet has in its bar.
+private struct PanelHeading: View {
+    let panel: PlayerPanel
+    let close: () -> Void
+
+    var body: some View {
+        HStack {
+            Text(panel.title).font(.headline).accessibilityAddTraits(.isHeader)
+            Spacer()
+            Button("Done", action: close).buttonStyle(.glass).foregroundStyle(.tint)
+        }
+        .padding(.horizontal, 20)
+        .padding(.vertical, 8)
     }
 }
 
