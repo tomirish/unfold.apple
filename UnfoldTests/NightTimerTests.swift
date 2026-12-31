@@ -51,7 +51,7 @@ struct NightTimerTests {
     // MARK: Settings
 
     @Test(arguments: [true, false]) func theHoursShowOnceItIsOn(isDark: Bool) async throws {
-        let window = try await show(PlainRows { NightTimerRows() }, isDark: isDark)
+        let window = try await show(SettingsCards { NightTimerRows() }, isDark: isDark)
         defer { window.isHidden = true }
         try await expect(window, says: ["Start by Itself", "between these hours", "Not with CarPlay"], headers: ["At Night"], not: ["Until", "Stop After"])
         let toggle = try #require(subviews(UISwitch.self, in: window).first)
@@ -66,7 +66,7 @@ struct NightTimerTests {
         settings.isNightOn = true
         settings.night = NightHours(from: 1395, until: 0)
         settings.nightMinutes = 0
-        let window = try await show(PlainRows { NightTimerRows() })
+        let window = try await show(SettingsCards { NightTimerRows() })
         defer { window.isHidden = true }
         try await expect(window, says: ["End of the Chapter"])
         let pickers = subviews(UIDatePicker.self, in: window).sorted { $0.convert(CGPoint.zero, to: nil).y < $1.convert(CGPoint.zero, to: nil).y }

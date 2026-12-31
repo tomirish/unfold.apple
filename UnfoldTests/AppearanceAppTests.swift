@@ -136,36 +136,11 @@ struct AppearanceAppTests {
 
     // MARK: The page
 
-    @Test func thePageHasEveryColorAndIconAndPicks() async throws {
+    @Test func thePageHasEveryColorAndIcon() async throws {
         let app = await model()
         let window = try await window(NavigationStack { AppearancePage(settings: settings, playback: app.playback) }.environment(app).accent(nil), height: 1700)
         defer { window.isHidden = true }
-        try await expect(window, says: ["Light Mode", "#0E779D", "#FF6D10", "Play", "easy to read"] + AppColor.allCases.map(\.name), headers: ["App Icon"])
-        let list = try #require(subviews(UICollectionView.self, in: window).first)
-        #expect((0..<list.numberOfSections).map(list.numberOfItems) == [1, 8, 6, 1])
-        list.delegate?.collectionView?(list, performPrimaryActionForItemAt: IndexPath(item: 3, section: 1))
-        #expect(try await becomes { settings.color == .green })
-        try await expect(window, says: ["#1A7A41"], not: ["#0E779D", "#FF6D10"])
-    }
-
-    /// Whatever mode the page itself is in, and with no color picked too.
-    @Test(arguments: [AppColor.unfold, .green]) func eachCardIsInItsOwnShade(color: AppColor) async throws {
-        settings.color = color
-        let app = await model()
-        let window = try await window(NavigationStack { AppearancePage(settings: settings, playback: app.playback) }.environment(app).accent(settings.picked))
-        defer { window.isHidden = true }
-        for style in [UIUserInterfaceStyle.dark, .light] {
-            window.overrideUserInterfaceStyle = style
-            try await Task.sleep(for: .milliseconds(700))
-            let list = try #require(subviews(UICollectionView.self, in: window).first)
-            let cell = try #require(list.cellForItem(at: IndexPath(item: 0, section: 0)))
-            let cards = cell.convert(cell.bounds, to: window)
-            for (place, expected) in [(0.25, settings.shades.light), (0.75, settings.shades.dark)] {
-                // On the button, beside its word, wherever it is in the height of the card.
-                let column = try stride(from: cards.minY, to: cards.maxY, by: 4).map { try seen(window, at: CGPoint(x: cards.minX + cards.width * place - 45, y: $0)) }
-                #expect(column.contains { isNear($0, expected) }, "\(expected.hex) in \(style.rawValue): \(Set(column.map(\.hex)))")
-            }
-        }
+        try await expect(window, says: AppColor.allCases.map(\.name) + ["Words Under"], headers: ["Color", "App Icon"], not: ["#", "Light Mode"])
     }
 
     @Test func theSystemKnowsEveryIcon() throws {

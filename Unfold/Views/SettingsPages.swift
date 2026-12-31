@@ -17,7 +17,7 @@ struct SettingsPageView: View {
         switch page {
         case .playback: PlaybackPage(settings: app.playback)
         case .sleep:
-            PlainRows {
+            SettingsCards {
                 Section { SleepSettingsRows() }
                 NightTimerRows()
             }
@@ -28,19 +28,12 @@ struct SettingsPageView: View {
     }
 }
 
-/// Rows from edge to edge on the plain background, in groups with a line above and below.
-struct PlainRows<Content: View>: View {
+/// Rows on cards, as in the system's own settings.
+struct SettingsCards<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        List {
-            Group { content }.listRowBackground(Color(.systemBackground))
-        }
-        .listStyle(.grouped)
-        .listSectionSpacing(18)
-        .scrollContentBackground(.hidden)
-        .background(Color(.systemBackground))
-        .environment(\.defaultMinListRowHeight, 56)
+        List { content }.listStyle(.insetGrouped).listSectionSpacing(16)
     }
 }
 
@@ -48,7 +41,7 @@ private struct PlaybackPage: View {
     @Bindable var settings: PlaybackSettings
 
     var body: some View {
-        PlainRows {
+        SettingsCards {
             Section {
                 skips("Skip Back", $settings.skipBack)
                 skips("Skip Forward", $settings.skipForward)
@@ -87,7 +80,7 @@ private struct AccountPage: View {
     @State private var asksToSignOut = false
 
     var body: some View {
-        PlainRows {
+        SettingsCards {
             if let photo = app.photo {
                 Section {
                     PhotoButton(photo: photo, name: app.credentials?.username ?? "")
@@ -146,7 +139,7 @@ private struct DownloadSettingsPage: View {
     }
 
     var body: some View {
-        PlainRows {
+        SettingsCards {
             if let ahead = app.ahead { DownloadSettingsSection(ahead: ahead) }
             Section {
                 SettingsRow(title: "Downloads", symbol: "books.vertical", open: open) { Text(downloads) }

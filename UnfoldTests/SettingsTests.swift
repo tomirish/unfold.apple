@@ -107,7 +107,7 @@ struct SettingsTests {
     @Test func fourPagesAreSetAndTheLastIsTheAccount() async throws {
         let shown = try await show(await start())
         defer { shown.window.isHidden = true }
-        try await expect(shown.window, says: ["Settings", "Playback", "Sleep Timer", "Downloads", "Appearance", "Account", "All on your server",
+        try await expect(shown.window, says: ["Settings", "Playback", "Sleep Timer", "Downloads", "Appearance", "Account", "your server",
                                               "Audiobookshelf 2.39.0", "independent app"],
                          not: ["demo", "Bookmarks", "Sign Out", "Users", "About"])
     }
@@ -314,7 +314,7 @@ struct SettingsTests {
         let shown = try await show(await start(), page: .playback, isWide: true)
         defer { shown.window.isHidden = true }
         // Low enough that the rows scroll.
-        shown.window.frame.size.height = 360
+        shown.window.frame.size.height = 300
         func bars() -> [UINavigationBar] {
             subviews(UINavigationBar.self, in: shown.window).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
         }

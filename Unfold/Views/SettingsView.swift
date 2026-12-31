@@ -72,7 +72,7 @@ private struct SettingsRows: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        PlainRows {
+        SettingsCards {
             Section {
                 row(.playback)
                 row(.sleep)
@@ -89,7 +89,7 @@ private struct SettingsRows: View {
             }
         }
         .navigationTitle("Settings")
-        .toolbarTitleDisplayMode(.inlineLarge)
+        .navigationBarTitleDisplayMode(.large)
     }
 
     /// Which versions these are, in the words a question about them needs.
@@ -134,7 +134,7 @@ struct SettingsRow<Value: View>: View {
         }
         .foregroundStyle(.primary)
         .accessibilityAddTraits(isChosen ? .isSelected : [])
-        .listRowBackground(isChosen ? AnyView(Rectangle().fill(.tint.opacity(0.14))) : AnyView(Color(.systemBackground)))
+        .listRowBackground(isChosen ? Color.card.overlay(.tint.opacity(0.14)) : nil)
     }
 }
 
