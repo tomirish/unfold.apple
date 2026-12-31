@@ -279,6 +279,10 @@ struct OnePageTests {
         defer { shown.window.isHidden = true }
         #expect(shown.library.books.isEmpty)
         try await expect(shown.window, says: ["Check your connection"], not: ["All Books"])
+        // On an open Duo "Choose a Book" was broken inside a word.
+        shown.window.open()
+        try await expect(shown.window, says: ["Choose a Book", "Check your connection"])
+        shown.window.closed()
         server.loseSignal(false)
         await shown.library.load()
         try await expect(shown.window, says: ["Three Parts", "Resume"], not: ["Check your connection"])

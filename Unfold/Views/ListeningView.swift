@@ -340,7 +340,11 @@ struct PlayerHalf: View {
         } else {
             NavigationStack {
                 ScrollView {
-                    if let books = app.discover?.books, !books.isEmpty { DiscoverRow(books: Array(books.prefix(12)), tools: tools).padding(.vertical) }
+                    Group {
+                        if let books = app.discover?.books, !books.isEmpty { DiscoverRow(books: Array(books.prefix(12)), tools: tools).padding(.vertical) }
+                    }
+                    // With nothing in it the page was as narrow as that, and what lies over it broke in the middle of a word.
+                    .frame(maxWidth: .infinity)
                 }
                 .refreshable { await tools.library.load() }
                 .overlay {
