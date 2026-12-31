@@ -40,8 +40,18 @@ public enum DurationText {
     /// its length, which no speed changes.
     public static func left(duration: Double, progress: MediaProgress?, speed: Double) -> String {
         guard let progress, progress.isFinished || progress.isBegun else { return length(duration) }
-        if progress.isFinished { return "Finished" }
-        return length(max(0, duration - progress.currentTime) / speed) + " left"
+        return progress.isFinished ? "Finished" : left(duration: duration, place: progress.currentTime, speed: speed)
+    }
+
+    /// The same of a book in a player or a widget, at its place.
+    public static func left(duration: Double, place: Double, speed: Double) -> String {
+        place > 0 ? length(max(0, duration - place) / speed) + " left" : length(duration)
+    }
+
+    /// The line every player has, in the car too: "91% · 1 h 18 min left", and the length alone at the very beginning.
+    public static func heardAndLeft(duration: Double, place: Double, speed: Double) -> String {
+        let left = left(duration: duration, place: place, speed: speed)
+        return place > 0 ? "\(Int(min(1, place / max(duration, 1)) * 100))% · \(left)" : left
     }
 
     /// For a book's own page: "16 h 10 min · 3 h 12 min left", and the length once for a book not begun.

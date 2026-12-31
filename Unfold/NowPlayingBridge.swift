@@ -99,14 +99,13 @@ final class NowPlayingBridge {
         let back: Int, forward: Int, isBarLocked: Bool
     }
 
-    /// The two lines are the title and the artist. What the Lock Screen leaves out goes in the album,
-    /// which the car can show.
+    /// The two lines are the title and the artist. The Lock Screen leaves out the album, which the car can show.
     private func write() {
         guard let card else { return }
         var info: [String: Any] = [
             MPMediaItemPropertyTitle: card.title,
             MPMediaItemPropertyArtist: card.line,
-            MPMediaItemPropertyAlbumTitle: card.author,
+            MPMediaItemPropertyAlbumTitle: card.last,
             MPMediaItemPropertyPlaybackDuration: card.length,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: min(max(0, player.elapsed - card.start), card.length),
             MPNowPlayingInfoPropertyPlaybackRate: card.isMoving ? card.speed : 0.0,

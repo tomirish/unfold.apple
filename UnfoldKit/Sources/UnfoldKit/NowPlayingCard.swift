@@ -1,12 +1,15 @@
 import Foundation
 
 /// What the Lock Screen, Control Center, the car and a speaker show of the book playing. The bar
-/// follows the chapter, as in the player, and a line of text carries the whole book.
+/// follows the chapter, as in the player, and the line under its name is about the whole book.
 public struct NowPlayingCard: Equatable, Sendable {
     public let bookID: String
+    /// The chapter.
     public let title: String
+    /// "91% · 1 h 18 min left".
     public let line: String
-    public let author: String
+    /// The book's title, or who wrote it where the title stands on top already.
+    public let last: String
     public let speed: Double
     /// The sound is on: the system moves the bar by itself.
     public let isMoving: Bool
@@ -24,34 +27,30 @@ public struct NowPlayingCard: Equatable, Sendable {
     @MainActor init?(_ player: Player) {
         guard let session = player.session else { return nil }
         bookID = session.libraryItemId
-        author = session.displayAuthor ?? ""
         speed = player.speed
         isMoving = player.isPlaying && !player.isWaiting
         chapterCount = player.chapters.count
-        left = DurationText.length(player.remainingAtSpeed) + " left"
+        left = DurationText.left(duration: player.duration, place: player.elapsed, speed: player.speed)
+        line = DurationText.heardAndLeft(duration: player.duration, place: player.elapsed, speed: player.speed)
         let book = session.displayTitle ?? ""
-        let heard = "\(Int(player.elapsed / max(player.duration, 1) * 100))% · \(left)"
         if let chapterSpan = player.chapterSpan, let index = player.chapters.index(at: chapterSpan.lowerBound) {
             let name = player.chapters[index].title.trimmingCharacters(in: .whitespaces)
             span = chapterSpan
             chapter = index
             title = name.isEmpty ? "Chapter \(index + 1)" : name
-            line = Self.line(heard, book)
+            last = book
         } else {
             span = 0...max(player.duration, 1)
             chapter = nil
             title = book
-            line = Self.line(heard, author)
+            last = session.displayAuthor ?? ""
         }
         elapsed = min(max(0, player.elapsed - span.lowerBound), span.upperBound - span.lowerBound)
     }
 
-    /// The second line. A small screen cuts its end off, so the numbers come first.
-    private static func line(_ heard: String, _ name: String) -> String { name.isEmpty ? heard : "\(heard) · \(name)" }
-
     /// Whether this says the same, apart from how far it is. The percent waits for the minute to change.
     fileprivate func saysTheSame(as other: NowPlayingCard) -> Bool {
-        bookID == other.bookID && title == other.title && author == other.author && left == other.left && speed == other.speed
+        bookID == other.bookID && title == other.title && last == other.last && left == other.left && speed == other.speed
             && isMoving == other.isMoving && chapter == other.chapter && chapterCount == other.chapterCount && span == other.span
     }
 }

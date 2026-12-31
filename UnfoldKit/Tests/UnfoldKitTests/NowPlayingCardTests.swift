@@ -41,7 +41,7 @@ struct NowPlayingCardTests {
         rig.speeds.set(1.5, for: "book")
         await longBook(at: 12_600)
         let card = try #require(card)
-        #expect(card.title == "Part 4" && card.line == "35% · 4 h 20 min left · Three Parts" && card.author == "Ben Example")
+        #expect(card.title == "Part 4" && card.line == "35% · 4 h 20 min left" && card.last == "Three Parts")
         #expect(card.elapsed == 1800 && card.length == 3600)
         #expect(card.speed == 1.5 && card.isMoving)
         #expect(feed.update() == .same)
@@ -53,10 +53,19 @@ struct NowPlayingCardTests {
         rig.api.startAt = 12_600
         await player.play("other")
         let card = try #require(card)
-        #expect(card.title == "Three Parts" && card.line == "35% · 6 h 30 min left · Ben Example")
+        #expect(card.title == "Three Parts" && card.line == "35% · 6 h 30 min left" && card.last == "Ben Example")
         #expect(card.elapsed == 12_600 && card.length == 36_000)
         feed.slide(to: 20_000)
         #expect(player.elapsed == 20_000)
+    }
+
+    /// Its length, whatever the speed, until something of it was heard.
+    @Test func aBookAtItsBeginningHasItsLength() async throws {
+        rig.speeds.set(2, for: "book")
+        await longBook()
+        #expect(try #require(card).line == "10 h 0 min")
+        player.skipForward()
+        #expect(try #require(card).line == "0% · 5 h 0 min left")
     }
 
     @Test func aChapterWithNoTitleHasItsNumber() async throws {
@@ -80,6 +89,7 @@ struct NowPlayingCardTests {
 
     /// In a short book the percent changes several times a minute.
     @Test func thePercentWaitsForTheMinute() async {
+        rig.api.startAt = 1
         await player.play("book")
         _ = feed.update()
         #expect(await listen(45) <= 1)

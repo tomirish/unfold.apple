@@ -223,8 +223,8 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 ## The Lock Screen, Control Center and the car
 
-- The bar follows the chapter, as in the player. The first line is the chapter, the second the whole
-  book: `35% · 10 h 55 min left · The Long Road North`. The car can show the author too.
+- The bar follows the chapter, as in the player. The first line is the chapter, the second is about
+  the whole book: `35% · 10 h 55 min left`. The car has the book's title below.
 - A book without chapters has its title first, and the bar covers all of it.
 
 ## iPad
