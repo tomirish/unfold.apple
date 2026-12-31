@@ -102,7 +102,7 @@ struct NowPlayingView: View {
                                 .navigationTitle(shown.title)
                                 .navigationBarTitleDisplayMode(.inline)
                                 .toolbar {
-                                    ToolbarItem(placement: .confirmationAction) { Button("Done") { panel = nil } }
+                                    DoneItem { panel = nil }
                                 }
                                 .barStays()
                         }
@@ -357,6 +357,16 @@ struct FinishedBook: View {
             }
             .scrollBounceBehavior(.basedOnSize)
         }
+    }
+}
+
+/// Closes a sheet, in the app's color on each of them.
+struct DoneItem: ToolbarContent {
+    let close: () -> Void
+    @Environment(\.accent) private var accent
+
+    var body: some ToolbarContent {
+        ToolbarItem(placement: .confirmationAction) { Button("Done", action: close).tint(accent) }
     }
 }
 

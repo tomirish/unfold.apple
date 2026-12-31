@@ -29,11 +29,7 @@ struct MainView: View {
             .sheet(item: $navigation.bookPage, onDismiss: { navigation.bookPageClosed(isWide: isWide) }) { page in
                 NavigationStack {
                     BookView(bookID: page.id, player: player, client: client, openPlayer: openPlayer)
-                        .toolbar {
-                            ToolbarItem(placement: .cancellationAction) {
-                                Button("Close", systemImage: "xmark") { navigation.bookPage = nil }
-                            }
-                        }
+                        .toolbar { DoneItem { navigation.bookPage = nil } }
                         // The one over the tabs is under this page.
                         .safeAreaInset(edge: .bottom, spacing: 0) { PlayerNotice() }
                 }

@@ -248,9 +248,7 @@ struct SyncSheet: View {
             .listSectionSpacing(.compact)
             .navigationTitle("Sync")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }
-            }
+            .toolbar { DoneItem { dismiss() } }
         }
         // Try Again is in sight on a folded Duo too.
         .presentationDetents(size.isAccessibilitySize ? [.large] : [sync.waiting.isEmpty ? .medium : .fraction(0.7), .large])

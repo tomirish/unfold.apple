@@ -52,9 +52,7 @@ struct CustomizeLists: View {
             .environment(\.editMode, .constant(.active))
             .navigationTitle("Customize Lists")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
-            }
+            .toolbar { DoneItem { dismiss() } }
             .barStays()
         }
     }
