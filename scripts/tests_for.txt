@@ -67,7 +67,7 @@ Unfold/Views/LibraryRows.swift : @library AppearanceApp | -
 Unfold/Views/LibraryView.swift : @library | -
 Unfold/Views/ListBesidePage.swift : @library Settings | -
 Unfold/Views/ListeningView.swift : @library | -
-Unfold/Views/MiniPlayerBar.swift : BookFileApp OnePage Menu SeriesApp UpNextApp | -
+Unfold/Views/MiniPlayerBar.swift : AccountApp BookFileApp OnePage Menu SeriesApp SlidingText UpNextApp | -
 Unfold/Views/MoreMenu.swift : @player FinishApp | -
 Unfold/Views/NightTimer.swift : @player Settings | -
 Unfold/Views/NowPlayingView.swift : @player | -

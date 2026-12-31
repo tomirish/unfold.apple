@@ -166,7 +166,7 @@ struct AccountAppTests {
         #expect(CurrentBook(player: player, library: library) == nil)
         await library.load()
         let last = try #require(CurrentBook(player: player, library: library))
-        #expect(last.id == "b1" && last.title == "Three Parts" && last.left == "8 h 37 min left")
+        #expect(last.id == "b1" && last.title == "Three Parts" && last.left == "8 h 37 min left" && last.line == "13% · 8 h 37 min left")
         #expect(abs(last.heard - 5000.0 / 36000) < 0.001)
         await player.play("b1")
         // A test that was stopped may have left another one for this book.
@@ -174,7 +174,7 @@ struct AccountAppTests {
         engines().first?.reach(18000)
         await wait { player.elapsed == 18000 }
         let loaded = try #require(CurrentBook(player: player, library: library))
-        #expect(loaded.left == "5 h 0 min left" && loaded.heard == 0.5)
+        #expect(loaded.left == "5 h 0 min left" && loaded.line == "50% · 5 h 0 min left" && loaded.heard == 0.5)
         await player.stop()
     }
 

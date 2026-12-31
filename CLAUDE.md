@@ -78,7 +78,7 @@ CarPlay Audio on.
   is known by its screen or its sound (`AppModel.carSigns`), and no timer starts by itself there.
 - Time listened is wall time spent playing, not distance moved: a skip adds nothing.
 - Nothing in `MainView` or the pages may read `player.elapsed` or `CurrentBook`: each second would draw
-  all the tabs again. `TabsTests` counts it (`Redraws`). `LeftText` is a view of its own for that.
+  all the tabs again. `TabsTests` counts it (`Redraws`). `CardTime` is a view of its own for that.
 - `NowPlayingView` is the only player: over everything, or with `isListAway` as a part of the wide Library. There it
   sets its dark colours itself, as `preferredColorScheme` would reach the list beside it.
 - Skip lengths come from `player.settings` (`SkipButton`), never a number in a view.

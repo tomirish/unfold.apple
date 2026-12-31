@@ -216,7 +216,7 @@ struct BookFileAppTests {
         world.showPDF()
         try await expect(world.window, says: ["Map of the Coast"], not: ["left"])
         await world.player.play("b1")
-        try await expect(world.window, says: ["Map of the Coast", "8 h 37 min left"])
+        try await expect(world.window, says: ["Map of the Coast", "13% · 8 h 37 min left"])
         #expect(world.player.isPlaying)
         await world.player.stop()
     }

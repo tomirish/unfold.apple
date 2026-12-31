@@ -157,7 +157,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   books still to be heard; it says the size and asks first.
 - The series under a book's title, in the player and on the book's page, opens that page; so does
   View Series under More in the player.
-- The current book sits in a small bar with the tabs: the time left, how far it is, the skip back,
+- The current book sits in a small bar with the tabs: how far it is, the time left, the skip back,
   Play and Pause. Tap it for Now Playing. It stays away while the same book's card,
   or the player, is on the screen. Before anything plays it is the book heard last, and a tap
   shows its page: only Play starts the sound.

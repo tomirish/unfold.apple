@@ -87,6 +87,7 @@ struct MainView: View {
         .tabViewStyle(.sidebarAdaptable)
         .currentBookBar(isShown: currentBook != nil, isOnPage: navigation.showsCurrentBook(currentBook, isWide: isWide)) {
             CurrentBookBar(library: library, player: player, client: client) { show($0) }
+                .environment(\.isBarCovered, navigation.isCovered)
                 .matchedTransitionSource(id: "player", in: playerZoom)
         }
     }
