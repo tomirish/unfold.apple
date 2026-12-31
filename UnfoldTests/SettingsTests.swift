@@ -104,6 +104,37 @@ struct SettingsTests {
 
     // MARK: The top and the rows
 
+    /// Where a card begins and ends, at the height of a word in it.
+    private func card(with words: String, in window: UIWindow) throws -> ClosedRange<Int> {
+        let line = try #require(try Screen.lines(of: window).first { $0.text.contains(words) }?.place, "\(words)")
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let picture = try #require(UIGraphicsImageRenderer(bounds: window.bounds, format: format).image { _ in window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }.cgImage)
+        let width = picture.width
+        var bytes = [UInt8](repeating: 0, count: width * picture.height * 4)
+        let context = try #require(CGContext(data: &bytes, width: width, height: picture.height, bitsPerComponent: 8, bytesPerRow: width * 4,
+                                             space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue))
+        context.draw(picture, in: window.bounds)
+        // The words' places count from below.
+        let row = Int(window.bounds.height - line.midY) * width, page = bytes[row * 4]
+        let card = (0..<width).filter { abs(Int(bytes[(row + $0) * 4]) - Int(page)) > 6 }
+        return try #require(card.first)...(try #require(card.last))
+    }
+
+    /// The same column on every page, also where a Duo keeps its side free.
+    @Test func theCardsOfSettingsStandWhereThoseOfProfileDo() async throws {
+        let app = await start(), settings = try await show(app)
+        try await expect(settings.window, says: ["Playback", "Sleep Timer"])
+        let card = try card(with: "Playback", in: settings.window)
+        settings.window.isHidden = true
+        let profile = try await show(app)
+        defer { profile.window.isHidden = true }
+        profile.navigation.profilePath = []
+        try await expect(profile.window, says: ["Listening Stats"], not: ["Playback"])
+        let other = try self.card(with: "Listening Stats", in: profile.window)
+        #expect(abs(card.lowerBound - other.lowerBound) <= 1 && abs(card.upperBound - other.upperBound) <= 1, "\(card) \(other)")
+    }
+
     @Test func fourPagesAreSetAndTheLastIsTheAccount() async throws {
         let shown = try await show(await start())
         defer { shown.window.isHidden = true }

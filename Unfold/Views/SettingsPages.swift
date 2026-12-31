@@ -33,7 +33,7 @@ struct SettingsCards<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        List { content }.listStyle(.insetGrouped).listSectionSpacing(16)
+        List { content }.listStyle(.insetGrouped).listSectionSpacing(16).inPageColumn()
     }
 }
 

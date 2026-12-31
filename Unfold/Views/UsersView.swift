@@ -29,6 +29,7 @@ struct UsersView: View {
                 }
             }
         }
+        .inPageColumn()
         .navigationTitle("Users")
         .toolbar {
             Button("Add User", systemImage: "plus") { adding = true }
@@ -105,6 +106,7 @@ struct UserDetailView: View {
                     Text(error).foregroundStyle(.red)
                 }
             }
+            .inPageColumn()
             .navigationTitle(user.username)
             .confirmationDialog("Make \(user.username) an admin?", isPresented: $confirmAdmin, titleVisibility: .visible) {
                 Button("Make Admin") { Task { await model.setType(.admin, for: user) } }

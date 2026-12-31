@@ -48,6 +48,15 @@ extension View {
     func onAccent() -> some View { modifier(OnAccent()) }
 
     /// A small title in the bar where the platform has one.
+    /// The cards of a list begin and end where those of the other pages do.
+    @ViewBuilder func inPageColumn() -> some View {
+        #if os(iOS)
+        contentMargins(.horizontal, 16, for: .scrollContent)
+        #else
+        self
+        #endif
+    }
+
     @ViewBuilder func inlineTitle() -> some View {
         #if os(iOS)
         navigationBarTitleDisplayMode(.inline)
