@@ -17,7 +17,7 @@ Status: all built but slice 6 and what is marked as waiting on a yes.
    **Up Next** (rules below): the listener's picks, then the rest of the series.
 3. **Downloads and offline**, with progress synced on reconnect.
 4. **CarPlay and HomeView.** Widgets for the Home Screen and Lock Screen.
-5. **Stats and Audiobookshelf's admin tools:** users (list, add, edit type and
+5. **Profile, with what was listened to, and Audiobookshelf's admin tools:** users (list, add, edit type and
    download permission, reset a password, turn off, delete) and who is listening now; admin only. Planned
    and waiting on a yes: server backups.
 6. **App Store readiness:** privacy policy and support pages, a review server, the listing. More
@@ -45,7 +45,7 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
   sign doesn't flicker. The retry shows nothing. The last sync is when the server last took something, or
   told every place with nothing waiting here (`synced.json`). The Library shows nothing when all is
   there, else Syncing…, Offline or Waiting in gray (with no signal nothing is wrong) or Not Synced in red; a
-  green check is in Settings only, as a check on a cover means finished. `SteadySign` keeps it from flickering:
+  green check is in Settings only, on the Account row and its page, as a check on a cover means finished. `SteadySign` keeps it from flickering:
   Syncing… after 1.5 seconds and for one at least, Offline after three.
 - The place heard last wins, by the server's stamp, as Audiobookshelf itself decides it. A place on the
   server counts as this device's own only when it was taken as this device sent it: the same number at
@@ -147,7 +147,7 @@ Play they are looked at in this order, and the first that moves the place rules 
   drops then costs nothing. Once it is here its files take over from the stream, at the same place, with
   the next Play or the next file of the book, never in mid-sentence.
 - **Settings:** how many books ahead come by themselves (Off, 1, 2, 3, 5, All; 2 at first), whether
-  they may use mobile data (no at first), and whether finished books leave the device (yes at first).
+  they may use cellular data (no at first), and whether finished books leave the device (yes at first).
   Low Data Mode always holds these downloads back. A download someone asks for uses any connection.
 - **When:** once five minutes of a book, or half of a short one, are behind the listener. Until then
   nothing comes and nothing is stopped. After that, what came for a series left behind is stopped;
@@ -213,9 +213,9 @@ One page since 2026-12-29, in place of Home, Library and Search.
 - **A wide page** (since 2026-12-30) has the books on the left and the player on the right, `NowPlayingView` itself:
   there is one player, never a second arrangement. What is opened takes its place, with the small bar below, and Back
   or the bar brings it back. Every page there has the list's button, first in its bar. The list put away, the same player has the whole page, cover and controls meeting at the
-  open Duo's fold (`BookPlace`). Its lists take the cover's place beside the list, so no sheet lies over the fold.
+  open Duo's fold (`HalfPlace`). Its lists take the cover's place beside the list, so no sheet lies over the fold.
   Nothing loaded, it shows the book heard last (`WaitingBook`) from what the library knows: no session, no sound,
-  until Play. The other books in progress are **Also Started**, above all books. Stats and Settings keep the small
+  until Play. The other books in progress are **Also Started**, above all books. Profile and Settings keep the small
   bar, and the player opens over them.
 - **Series, authors and narrators** are worked out on the device from the list of books, beside the
   screen (`BrowseModel`): what was there stays until the new is ready, and another library's is never
@@ -231,6 +231,13 @@ One page since 2026-12-29, in place of Home, Library and Search.
   opened from it is one path, beside the page where there is room.
 - **Play on a row** starts the book and leaves the list. In a list of the server's, the books after it go
   to Up Next. **A series has one line that plays:** Start, Next, Resume, or Listen Again, which asks first.
+- **Profile** (2026-12-31) is the other tab, a recap and no report: no chart, calendar or comparison. `ListeningRecap` works it out from the
+  server's one answer about the listening, the places and the library, without paging through sessions. A book was heard
+  to the end when it is marked finished and a third of it was heard. It stands once, in the month it was finished, or else heard
+  last: by the last ten sessions, by where this device stopped if that is the place still, and only then by the server's
+  stamp, which moves when a book is only touched. The facts are of the last year with three books heard to the end.
+- **Settings** have no tab: the gear on Profile opens them, one step deep, and on a wide page the rows stand beside the open one. Trouble
+  with sending is on the Account row, and on Profile itself as soon as something waits or was refused.
 - **Bookmarks and Downloads** are lists here too. The options of the downloads and the room they take are under
   Settings, so there is one list of the books.
 - **Lists** are only shown and played. Making and changing them is still to come.

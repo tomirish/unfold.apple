@@ -94,21 +94,19 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - The app leaves the widgets one small file, up to four covers and the picked color in an App Group. They
   never sign in or use the network, and Sign Out empties the file.
 
-## Slice 5: listening stats and the admin tools
+## Slice 5: Profile and the admin tools
 
-- Stats in a tab of its own: Week, Month, Year or All Time, picked at the top and kept for next
-  time. The time stands as bars on the pages of an open book, and another range turns them into a sound wave
-  that settles into the new ones. Under them the books finished then, the average a day, the most, and the
-  days in a row, or the best run in a longer or an earlier time; the year has a square for every day too, and All Time what was heard most. These are the
-  server's record, from every device. A new listener starts with the week.
-- Arrows, or a finger that turns the book's page, go to the week, month or year before, and a line says how
-  much more or less it is than the time before, counted up to the same day.
-- Month has a calendar: each day has the cover heard most and a line for the time. A tap on a day, there or on
-  its bar, lists its books and when they were heard, and a book there opens its page. A tap on a month or a
-  year shows that one.
-- The bars have their times over them, except a month's thirty. A finger held on the bars and moved over them
-  reads each one.
-- Users, for admins: who has an account and who is listening now (heard on the server in the last two minutes); add an account with a type
+- Profile, a tab of its own: your photo and name, the hours, books and days you listened, and the books you heard,
+  month by month, the newest first, each with how long you listened to it. A tap on a cover opens the book, and
+  Earlier Months shows the rest.
+- A few facts about the year: the longest series and book, the biggest day and the most days in a row. One that
+  would say little is left out.
+- It is your server's record, from every device and app. A book counts when it is marked finished and at least a
+  third of it was heard, for many are only marked by hand; the page says how many those are.
+- A tap on the photo chooses one in Apple's picker, so Unfold sees that photo and no other. A small
+  copy without place or camera data stays in the app's own folder, for this account and on this device
+  alone. It is never sent anywhere, and Sign Out removes it.
+- Users, for admins, under Account in Settings: who has an account and who is listening now (heard on the server in the last two minutes); add an account with a type
   and download permission; switch an account off or on, change its type or download permission,
   reset its password, or delete it after a confirmation. Root can only be changed by root and is
   never deleted, and nobody deletes or switches off their own account.
@@ -125,7 +123,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 
 ## The tabs
 
-- Library, Stats and Settings, where the system puts them: along the bottom of a phone
+- Library and Profile, where the system puts them: along the bottom of a phone
   and of an unfolded one held upright, down the side of a folded one and of an unfolded one held
   wide, along the top on iPad.
 - Library is one page and the first thing Unfold shows. On top the book in progress, with a wide button that
@@ -162,19 +160,16 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   Play and Pause. Tap it for Now Playing. It stays away while the same book's card,
   or the player, is on the screen. Before anything plays it is the book heard last, and a tap
   shows its page: only Play starts the sound.
-- There is one player on a wide screen. In the Library the bar's tap brings it back beside the list; from Stats and
-  Settings it opens over them, and closing it leaves them as they were.
+- There is one player on a wide screen. In the Library the bar's tap brings it back beside the list; from Profile
+  and Settings it opens over them, and closing it leaves them as they were.
 
 ## Settings
 
-- On top one row with your photo, name and server. It opens Account: the photo, the name, the server and Sign Out.
-- A tap on the photo chooses one in Apple's picker, so Unfold sees that photo and no other. A small
-  copy without place or camera data stays in the app's own folder, for this account and on this device
-  alone. It is never sent anywhere, and Sign Out removes it.
-- Below, a row for each page: Playback, Sleep Timer, Downloads and Appearance; Sync, Users for admins, and About.
-  What a setting does stands under it.
-- Recent Listening is at the bottom of Stats, and Bookmarks is a list in the Library: every one in it, by book; a
-  tap plays from there.
+- The gear on Profile opens them, and Back returns there. A row for each page: Playback, Sleep Timer, Downloads and
+  Appearance, then Account. The version stands below.
+- Account has your name and server, whether your server has everything you heard, Users for admins, and Sign Out.
+  Its row says it too, and Profile does as soon as something waits or was refused.
+- Each page fits a folded Duo without scrolling. What a setting does stands under it.
 - On a wide screen the rows stay on the left, with the open page on the right.
 
 ## Appearance
@@ -185,6 +180,8 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   keeps its hue, and is made lighter or darker only as far as that takes.
 - The app icon in six colors, on iPhone and iPad. It is a pick of its own, because iOS shows a note each
   time the icon changes.
+- Words Under the Player's Buttons: on at first. Off, the strip shows its symbols alone and the cover is larger.
+  At the largest text sizes the words stay.
 - Kept on this device, also after Sign Out. The Mac and Apple TV apps keep Unfold's own color.
 
 ## Playback settings
@@ -194,21 +191,19 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 - Speed for New Books: only for books never started. One under way keeps its own.
 - Rewind When You Come Back: after 10 seconds away Play goes back 5 seconds, after 5 minutes 10,
   after an hour 20, after a day 30. Once per stop, and never where you or another device chose the place.
-- Shake for 5 More Minutes: on or off. Go Back After Sleep: off, or 10 seconds to 5 minutes. After sleep
-  the longer of the two rewinds counts, never both.
 - Lock the Progress Bar: it only shows, in the player, on the Lock Screen and in the car.
-- Words Under the Player's Buttons: on at first. Off, the strip shows its symbols alone and the cover is larger.
-  At the largest text sizes the words stay.
+- Under Sleep Timer: At Night, Shake for 5 More Minutes, and Rewind After Sleep: off, or 10 seconds to 5 minutes. After
+  sleep the longer of the two rewinds counts, never both.
 
 ## Up Next and Downloads
 
 - Up Next, a button in the player and a list in the Library: your own picks, to drag and to swipe off, then the
   rest of the series. At the end of a book the first of them starts, unless the sleep timer is set to the
   end of a chapter. Add to Up Next is on a book's page; or hold a cover or a row.
-- Its setting, there and under Playback in Settings: Continue the Series.
+- Its setting is there too: Continue the Series.
 - Downloads, a list in the Library: by series in its order, with what is coming, paused, failed or waiting, and why it
   waits. Remove one by a swipe, or a whole series at its name.
-- Downloads under Settings has what comes by itself, Download Ahead (off, 1, 2, 3, 5 or all; 2 at first), Use Mobile
+- Downloads under Settings has what comes by itself, Download Ahead (off, 1, 2, 3, 5 or all; 2 at first), Use Cellular
   Data (off at first) and Remove When Finished (on at first), and the room taken and left. The Mac has them under
   Up Next.
 
@@ -239,7 +234,7 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
 ## Mac
 
 - A native Mac app on the same code: a sidebar (Continue Listening, All Books, Downloads,
-  Stats, and Users for admins), a grid of covers with search, filter and sort, the book
+  Profile, and Users for admins), a grid of covers with search, filter and sort, the book
   page, and a player bar along the bottom with chapters, speed, the sleep timer and Details,
   Chapters, Bookmarks, Playback History and Up Next in popovers. The Controls menu has the same keys as the iPad.
 - Sandboxed, with outgoing network only. Downloads and offline listening work as on the phone.
@@ -298,7 +293,7 @@ python3 scripts/record_fixtures.py http://127.0.0.1:13378 "$PWD/build/abs-books"
 ## Layout
 
 - `UnfoldKit/`: a Swift package with everything that isn't a screen (the Audiobookshelf client,
-  sign-in and token refresh, the player's rules, downloads, stats, accounts). Every app shares it.
+  sign-in and token refresh, the player's rules, downloads, listening, accounts). Every app shares it.
 - `Unfold/`: the iPhone and iPad app, with CarPlay (SwiftUI). Its models, audio, Keychain and
   several screens are shared with the Mac and Apple TV apps (`project.yml` lists which).
 - `Mac/`: the Mac app's own screens.

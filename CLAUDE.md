@@ -20,7 +20,7 @@ CarPlay Audio on.
   in a simulator plays muted (`AVQueueAudioEngine`); `-sound YES` at launch lets it be heard. The rough run
   is a release build, and its made-up books are silence. A new or changed test that shows a page runs alone
   first, on the Duo and on the iPhone 16 Pro:
-  `SIMULATOR="Unfold Dark" scripts/test_app.sh -only-testing:UnfoldTests/StatsPageTests`. Such a test compares
+  `SIMULATOR="Unfold Dark" scripts/test_app.sh -only-testing:UnfoldTests/ProfilePageTests`. Such a test compares
   the values behind the page. What only the page can show it reads with `expect(window, says:)`
   (`UnfoldTests/Screen.swift`), which waits for it; a fixed sleep is for an animation only. VoiceOver's list is
   empty in these tests.
@@ -117,18 +117,9 @@ CarPlay Audio on.
   `OnAccent` (white, or near black `#121213` on orange) for text on a filled button, because white on
   orange fails contrast (light mode blue since 2026-12-23; the iOS style guide has it too). That is the
   default: the listener can pick another on iPhone and iPad.
-- **Stats is an open book in every range,** the bars standing on its pages, not a large total with a chart under
-  it: that is Unfold's own. The book opens once each time the page comes up, and then the bars play their sound
-  wave (`SoundWave`), never both at once; another range plays the wave alone. Neither with Reduce Motion or
-  VoiceOver. Where bars, months and days lie is `StatsBook` and `YearBook` in UnfoldKit, and every range is added
-  up from the same days (`RangeTotal`).
-- **A finger that goes sideways over the book turns its page** (`PageSwipe`), and only that: up and down stays the
-  page's scrolling. Going back in time turns a page and plays no wave. A finger held first (0.3 s) reads the
-  bars instead.
-- **The server knows no pauses in a session,** and it files one under the day it began by its own clock. So a day's
-  books say when they stopped only where nearly all in between was listening (`Sitting`), and name the weekday
-  where the server's day is another one here.
-- **`BookPlace` is measured in hundredths of a point.** Unrounded, the page is laid out for its own width plus a
+- **Profile is a recap, not a report** (2026-12-31): the books heard, by month, and no chart, calendar or day boxes. A mark alone is no
+  book heard: many are set by hand (`ListeningRecap`).
+- **`HalfPlace` is measured in hundredths of a point.** Unrounded, the page is laid out for its own width plus a
   rounding error, measures that, and never comes to rest: the app froze on an open Duo.
 - **A width that is measured and then drawn with is measured on something its content can't widen**
   (`minWidth: 0`), or a page that gets narrower stays as wide as it was. A page has a test that turns it, not
