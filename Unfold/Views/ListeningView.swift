@@ -1,18 +1,14 @@
 import SwiftUI
 import UnfoldKit
 
-/// The books in progress, one card on the screen and the others a swipe away, with the book that
-/// follows under it. With nothing in progress, books to begin. On a narrow page this is above the books; a wide one
-/// has the player beside them.
+/// The books in progress, one card on the screen and the others a swipe away. With nothing in
+/// progress, books to begin. On a narrow page this is above the books; a wide one has the player beside them.
 struct CurrentBooks: View {
     let tools: LibraryTools
     @Bindable var navigation: Navigation
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// What follows each: after the first, the one in the player or next to go there, what will play, and after the
-    /// others the next book of their series.
-    @State private var next: [String: BookSummary] = [:]
 
     /// The latest heard first. That is the one in the player, before anything of it was heard too.
     private var ids: [String] {
@@ -38,7 +34,6 @@ struct CurrentBooks: View {
                         PageDots(count: cards.count, page: Binding(get: { cards.firstIndex(of: navigation.deck.chosen ?? "") ?? 0 },
                                                                     set: { page in withAnimation(reduceMotion ? nil : .smooth) { navigation.deck.show(cards[page]) } }))
                     }
-                    nextRow(cards)
                 }
             } else if let books = app.discover?.books, !books.isEmpty {
                 DiscoverRow(books: Array(books.prefix(12)), tools: tools)
@@ -48,24 +43,6 @@ struct CurrentBooks: View {
         .onAppear { navigation.deck.open(ids) }
         .onChange(of: phase) { if phase == .active { navigation.deck.open(ids) } }
         .onChange(of: ids) { navigation.deck.follow(ids) }
-        // Not in the body: the places move while a book plays, and `turns` tells what matters here.
-        .onChange(of: Source(ids: ids, turns: tools.library.turns, rounds: tools.browse.rounds, loaded: tools.player.session?.id,
-                             upNext: app.upNext?.books.map(\.id), continuesSeries: app.upNext?.continuesSeries), initial: true) {
-            next = Dictionary(uniqueKeysWithValues: ids.compactMap { id in
-                (id == ids.first ? app.upNext?.next(after: id, inSeries: inSeries) : inSeries(id)).map { (id, $0) }
-            })
-        }
-    }
-
-    private func inSeries(_ id: String) -> BookSummary? { tools.browse.next(after: id, isAgain: app.upNext?.isHeardAgain(id) == true) }
-
-    private struct Source: Equatable {
-        let ids: [String]
-        let turns: Int
-        let rounds: Int
-        let loaded: String?
-        let upNext: [String]?
-        let continuesSeries: Bool?
     }
 
     /// Between the two it stays as it was, so that a finger resting there makes nothing come and go.
@@ -94,19 +71,6 @@ struct CurrentBooks: View {
         // It would go on into the margin where the system puts the tabs at the side.
         .clipped()
         .padding(.vertical, -8)
-    }
-
-    /// While any card has a next book the row keeps its room, so that nothing below jumps from card to card.
-    @ViewBuilder private func nextRow(_ cards: [String]) -> some View {
-        let mine = navigation.deck.chosen.flatMap { next[$0] }
-        if let book = mine ?? cards.lazy.compactMap({ next[$0] }).first {
-            NextRow(title: navigation.deck.chosen == ids.first ? PlayerPanel.upNext.title : "Next in the series", book: book, tools: tools)
-                .opacity(mine == nil ? 0 : 1)
-                .disabled(mine == nil)
-                .accessibilityHidden(mine == nil)
-                .animation(reduceMotion ? nil : .smooth(duration: 0.2), value: mine)
-                .padding(.horizontal)
-        }
     }
 }
 
@@ -270,41 +234,6 @@ private struct ResumeButton: View {
         .buttonBorderShape(.capsule)
         .controlSize(.large)
         .disabled(isOpening)
-    }
-}
-
-/// The book after the one on the card above. A tap shows it, its button plays it.
-private struct NextRow: View {
-    let title: String
-    let book: BookSummary
-    let tools: LibraryTools
-    @Environment(\.dynamicTypeSize) private var type
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Button { tools.open(.book(book.id)) } label: {
-                HStack(spacing: 12) {
-                    if !type.isAccessibilitySize { CoverView(bookID: book.id, client: tools.client, size: 48) }
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(title).font(.footnote).foregroundStyle(.secondary)
-                        // Each as high as the others.
-                        Text(book.title).font(.subheadline.weight(.semibold)).lineLimit(type.isAccessibilitySize ? 2 : 1, reservesSpace: true)
-                    }
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .contentShape(.rect)
-                .accessibilityElement(children: .combine)
-            }
-            .buttonStyle(.plain)
-            .accessibilityHint("Shows the book")
-            .bookMenu(book.id)
-            PlayBookButton(book: book, player: tools.player)
-        }
-        .padding(.vertical, 8)
-        .padding(.leading, 10)
-        .padding(.trailing, 6)
-        .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 16))
     }
 }
 

@@ -163,7 +163,6 @@ struct NextInSeriesTests {
     @Test func withAllHeardItOffersTheFirstAgain() {
         let all = ["1": place(0, finished: true, at: 1), "2": place(0, finished: true, at: 2), "4": place(0, finished: true, at: 3)]
         #expect(next(all) == "again 1")
-        #expect(series.finished(in: all) == 3)
     }
 
     @Test func aSeriesWithoutNumbersGoesByTitle() {
@@ -390,21 +389,14 @@ struct BrowseModelTests {
         #expect(browse.lists == nil)
     }
 
-    /// By the rule of Up Next, and of two series the one heard most.
-    @Test func theNextBookOfASeriesComesAfterThisOne() async {
+    /// In the car and on the phone the same. With no connection those on the device, the last downloaded first.
+    @Test func newIsWhatWasAddedLast() async {
         let (library, browse) = models()
+        #expect(browse.newest.isEmpty)
         await fail(library)
-        browse.downloaded = [book("1", "One", in: "Lanterns #1"), book("2", "Two", in: "Lanterns #2"), book("3", "Three", in: "Lanterns #3, Harbor #1"),
-                             book("4", "Four", in: "Lanterns #4"), book("5", "Five", in: "Harbor #2"), book("6", "Six", in: "Loose"), book("7", "Seven")]
+        browse.downloaded = (1...60).map { BookSummary(id: "\($0)", title: "Book \($0)", author: "", duration: 10, addedAt: Double($0 % 60)) }
         await browse.settled()
-        #expect(browse.next(after: "1")?.id == "2")
-        func finish(_ id: String) { library.note(MediaProgress(libraryItemId: id, currentTime: 0, duration: 10, isFinished: true, lastUpdate: 1)) }
-        finish("2")
-        #expect(browse.next(after: "1")?.id == "3")
-        #expect(browse.next(after: "1", isAgain: true)?.id == "2")
-        #expect(browse.next(after: "3")?.id == "4")
-        // The last of its series, one with no number, one in no series, and one that isn't there.
-        for id in ["4", "6", "7", "gone"] { #expect(browse.next(after: id) == nil) }
+        #expect(browse.newest.map(\.id) == (10...59).reversed().map(String.init))
     }
 
     @Test func theListsAreTheirBooksInOrderWithoutUpNext() async {

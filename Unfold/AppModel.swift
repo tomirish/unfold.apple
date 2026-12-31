@@ -65,6 +65,10 @@ final class AppModel {
     init(store: any SecretStore = KeychainSecretStore(), transport: any HTTPTransport = URLSessionTransport(),
          downloadStore: DownloadStore? = nil, playback: PlaybackSettings = PlaybackSettings(), appearance: AppearanceSettings = AppearanceSettings(),
          engine: @escaping @MainActor () -> any AudioEngine = { AVQueueAudioEngine() }) {
+        #if os(iOS)
+        // Before a sign-in gives this device its id.
+        ListLayout.settle(in: .standard, hadUnfold: UserDefaults.standard.string(forKey: Self.deviceKey) != nil)
+        #endif
         self.transport = transport
         self.makeEngine = engine
         self.playback = playback
@@ -375,12 +379,13 @@ final class AppModel {
         clock.cancel()
     }
 
+    private static let deviceKey = "deviceID"
+
     /// A random id per install, so the server can tell this phone's sessions apart. Nothing else.
     private static func device() -> DeviceInfo {
-        let key = "deviceID"
-        let id = UserDefaults.standard.string(forKey: key) ?? {
+        let id = UserDefaults.standard.string(forKey: deviceKey) ?? {
             let new = UUID().uuidString
-            UserDefaults.standard.set(new, forKey: key)
+            UserDefaults.standard.set(new, forKey: deviceKey)
             return new
         }()
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0"

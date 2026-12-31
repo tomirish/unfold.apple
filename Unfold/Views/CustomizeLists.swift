@@ -9,6 +9,7 @@ extension BookLayouts.Screen {
         case .authors: "person"
         case .narrators: "waveform"
         case .lists: "list.bullet.rectangle"
+        case .new: "sparkles"
         case .upNext: PlayerPanel.upNext.symbol
         case .downloads: "arrow.down.circle"
         case .bookmarks: "bookmark"

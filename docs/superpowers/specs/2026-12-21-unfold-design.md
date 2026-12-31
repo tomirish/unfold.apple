@@ -185,19 +185,19 @@ Play they are looked at in this order, and the first that moves the place rules 
 
 One page since 2026-12-29, in place of Home, Library and Search.
 
-- **From the top:** the library's name with the sort button, the books in progress as cards, the next book of the
-  card's series, the search, a box for each list, all books. Unfold always opens here, on the books.
+- **From the top:** the library's name with the sort button, the books in progress as cards, the search, a box for each list, all books. Unfold always opens here, on the books.
 - **The cards** (`CardDeck`) are the books in progress, the latest heard first. The finger decides which one is on
   the screen: a book that starts moves none while they are looked at, and the order is made anew when the page
-  comes back. A book started elsewhere meanwhile is then the one shown. While any of them has a next book, the row for
-  it keeps its room, so nothing below jumps from card to card.
-- **The row under a card:** for the first one, the book in the player or next to go there, it is Up Next, by the rule
-  the player itself has (`UpNextModel.next(after:)`): the listener's picks, then the series if it goes on, else
-  nothing. For the others it is the next in the series (`BrowseModel.next`).
+  comes back. A book started elsewhere meanwhile is then the one shown. What plays after a
+  book is in Up Next, which has its box: no card says it a second time (2026-12-31).
 - **The line on top** takes the place of search and boxes once they are scrolled away, and stands above every list.
   It lies over the books and takes no room of its own, so nothing moves when it comes.
 - **Which lists, in which order** (`ListLayout`) is one choice for boxes and line, kept on the device. Hiding one
-  takes away its box and its word; what leads there from elsewhere still does.
+  takes away its box and its word; what leads there from elsewhere still does. A new listener starts with Series,
+  Authors, New, Up Next and Downloads (2026-12-31). Whoever had Unfold before keeps every box, with New after them:
+  the choice is written down at the first start, because an older Unfold kept none until something was changed.
+- **New** (`BrowseModel.newest`) is the 50 books added to the library last, the newest first, whatever the filter says.
+  The car has the same list. With no connection it is the downloaded books, the last downloaded first. Its box has no number.
 - **The small bar** is away only while the card of its own book, or on a wide page the player, is on the screen. Between shown and gone there is a
   stretch where it stays as it was, so it can't flicker. On iOS 26.0 it always stays.
 - **Discover** (`DiscoverModel`) stands there with nothing in progress: books that were not started, of a series the

@@ -129,9 +129,9 @@ Unfold is an independent app for Audiobookshelf. It is not made by the Audiobook
   and of an unfolded one held upright, down the side of a folded one and of an unfolded one held
   wide, along the top on iPad.
 - Library is one page and the first thing Unfold shows. On top the book in progress, with a wide button that
-  plays and pauses it there; with several, one card each, a swipe apart, the latest heard first. Under the
-  one in the player is Up Next, the book that will really play when it ends; under another the next of its series. Then the search, a box for each list with how many are in it (Series, Authors,
-  Narrators, Lists, Up Next, Downloads, Bookmarks), and all books.
+  plays and pauses it there; with several, one card each, a swipe apart, the latest heard first. Then the
+  search, a box for each list with how many are in it, and all books. The lists are Series, Authors, New (the books
+  added last), Up Next and Downloads, and Narrators, Lists and Bookmarks for whoever turns them on.
 - Scrolled down, search and boxes become one line that stays on top. A box and its word in the line do the same:
   the page shows that list. Books goes back to the books.
 - The button at the top right filters and sorts the books, and has Customize Lists: which lists have a box and a

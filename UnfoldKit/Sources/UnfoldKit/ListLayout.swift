@@ -5,11 +5,14 @@ import Foundation
 public struct ListLayout: Equatable, Sendable {
     public typealias List = BookLayouts.Screen
 
-    /// Every list there is, in the order the page has them at first.
-    static let all: [List] = [.series, .authors, .narrators, .lists, .upNext, .downloads, .bookmarks]
+    /// Every list there is, in the order the page has them at first, and those a new listener has to turn on.
+    static let all: [List] = [.series, .authors, .new, .upNext, .downloads, .narrators, .lists, .bookmarks]
+    private static let offAtFirst: Set<List> = [.narrators, .lists, .bookmarks]
+    /// What everybody had before New came.
+    private static let beforeNew: [List] = [.series, .authors, .narrators, .lists, .upNext, .downloads, .bookmarks]
     /// All of them, those that are off too.
     public private(set) var rows = Self.all
-    private var off: Set<List> = []
+    private var off = Self.offAtFirst
     /// Those that are on, in their order.
     public var shown: [List] { rows.filter { self[$0] } }
 
@@ -19,6 +22,7 @@ public struct ListLayout: Equatable, Sendable {
     /// is passed over, and one that is new to the listener comes last.
     init(kept: [String]) {
         rows = []
+        off = []
         for text in kept {
             let isOff = text.hasPrefix("-")
             guard let list = List(rawValue: isOff ? String(text.dropFirst()) : text), Self.all.contains(list), !rows.contains(list) else { continue }
@@ -50,6 +54,13 @@ extension ListLayout {
     /// As it was kept on this device.
     public init(from defaults: UserDefaults) {
         self = defaults.stringArray(forKey: Self.key).map(Self.init(kept:)) ?? Self()
+    }
+
+    /// Once for each start, before anything reads the lists. Until New came nothing was kept while a listener changed
+    /// nothing: whoever had Unfold by then keeps the boxes they know, with New after them.
+    public static func settle(in defaults: UserDefaults, hadUnfold: Bool) {
+        guard defaults.stringArray(forKey: key) == nil else { return }
+        (hadUnfold ? Self(kept: beforeNew.map(\.rawValue)) : Self()).keep(in: defaults)
     }
 
     public func keep(in defaults: UserDefaults) { defaults.set(kept, forKey: Self.key) }

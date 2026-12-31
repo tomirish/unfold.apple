@@ -120,7 +120,10 @@ public final class BrowseModel {
         let byCount: Shelves
         let shelves: [Shelf.ID: Shelf]
         let books: [String: BookSummary]
+        let newest: [BookSummary]
         let search: LibrarySearch
+        /// More than anybody scrolls through: all of them are a sort of the books.
+        static let mostNew = 50
 
         init(_ source: Source) {
             self.source = source
@@ -128,6 +131,7 @@ public final class BrowseModel {
             byCount = byName.byCount
             shelves = Dictionary((byName.series + byName.authors + byName.narrators).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
             books = Dictionary(source.books.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            newest = Array(source.books.sorted { $0.addedAt > $1.addedAt }.prefix(Self.mostNew))
             search = LibrarySearch(books: source.books, shelves: byName)
         }
     }
@@ -153,6 +157,9 @@ public final class BrowseModel {
     public var authors: [Shelf] { sorted?.authors ?? [] }
     public var narrators: [Shelf] { sorted?.narrators ?? [] }
 
+    /// The books added to the library last, the newest first. The car has the same list.
+    public var newest: [BookSummary] { now?.newest ?? [] }
+
     /// Nothing has been worked out yet for this library: empty lists don't mean that there is nothing.
     public var isWorking: Bool { now == nil }
 
@@ -161,19 +168,6 @@ public final class BrowseModel {
 
     /// The series a book is in, with its number in each. None for a book outside this library.
     public func series(of bookID: String) -> [Shelf.Entry] { now?.byName.places[bookID] ?? [] }
-
-    /// The book that comes after one in its series, by the rule of Up Next: the next by number that was not heard
-    /// to the end, or simply the next for a listener who hears the series again. Of several series that go on,
-    /// the one heard most. Nil when there is none.
-    public func next(after bookID: String, isAgain: Bool = false) -> BookSummary? {
-        guard let now else { return nil }
-        let places = library.progress
-        return (now.byName.places[bookID] ?? []).compactMap { entry in
-            entry.series.flatMap { now.shelves[Shelf.id(.series, $0)] }.flatMap { shelf in
-                shelf.book(after: bookID, isAgain: isAgain, in: places).map { (book: $0, heard: shelf.finished(in: places)) }
-            }
-        }.max { $0.heard < $1.heard }?.book
-    }
 
     /// "Read by Zoë Reader", for a row of the book. Nil when the server names nobody.
     public func readBy(_ book: BookSummary) -> String? {

@@ -327,22 +327,6 @@ struct UpNextTests {
         #expect(here.list == ["p2", "p1", "s4", "s3"] && here.upNext.problem == nil)
     }
 
-    /// The row under the current book: what the player itself goes on with.
-    @Test func whatFollowsABookIsWhatWillPlay() async {
-        await here.load()
-        await here.play("s2")
-        func follower(_ id: String = "s2") -> String? { here.upNext.next(after: id) { _ in BookSummary(id: "other", title: "Other", author: "", duration: 1) }?.id }
-        #expect(follower() == "s3" && here.upNext.next(whenSleepIs: .off) == "s3")
-        await here.upNext.add(["p1"])
-        #expect(follower() == "p1" && here.upNext.next(whenSleepIs: .off) == "p1")
-        // For a book the list does not follow: the picks, and never the book itself.
-        #expect(follower("x") == "p1" && follower("p1") == "other")
-        here.upNext.continuesSeries = false
-        #expect(follower() == "p1" && follower("p1") == nil)
-        await here.upNext.remove(["p1"])
-        #expect(follower() == nil && here.upNext.next(whenSleepIs: .off) == nil)
-    }
-
     @Test func whatIsPlayingOrThereAlreadyCannotBeAdded() async {
         await here.load()
         await here.play("s1")

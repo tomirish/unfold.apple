@@ -58,6 +58,7 @@ struct LibraryPages: View {
                 await tools.library.load()
                 await tools.browse.loadLists()
             }
+        case .new: NewPage(tools: tools, navigation: navigation, chosen: chosen).refreshable { await tools.library.load() }
         case .upNext: UpNextPage(tools: tools)
         case .downloads: DownloadsView()
         case .bookmarks: BookmarksPage(browse: tools.browse, player: tools.player, client: tools.client)
@@ -200,8 +201,8 @@ private struct ListBoxes: View {
     /// Nil while nobody knows.
     private func count(of list: BookLayouts.Screen) -> Int? {
         switch list {
-        // Bookmarks would need a request each time one is added in the player.
-        case .books, .bookmarks: nil
+        // Bookmarks would need a request each time one is added in the player, and New is the latest of all there are.
+        case .books, .new, .bookmarks: nil
         case .series: browse.isWorking ? nil : browse.series.count
         case .authors: browse.isWorking ? nil : browse.authors.count
         case .narrators: browse.isWorking ? nil : browse.narrators.count
@@ -281,6 +282,7 @@ extension BookLayouts.Screen {
         case .authors: "Authors"
         case .narrators: "Narrators"
         case .lists: "Lists"
+        case .new: "New"
         case .upNext: PlayerPanel.upNext.title
         case .downloads: "Downloads"
         case .bookmarks: "Bookmarks"
@@ -471,6 +473,25 @@ private struct BooksPage<Head: View>: View {
         }
         .padding(.horizontal)
         .padding(.top, 4)
+    }
+}
+
+/// The books added last, the newest first.
+private struct NewPage: View {
+    let tools: LibraryTools
+    let navigation: Navigation
+    let chosen: LibraryStop?
+
+    var body: some View {
+        let books = tools.browse.newest
+        LibraryWall(page: .new, things: books, layout: navigation.layouts[.new], places: navigation.places) {
+            ListChoices(page: .new, navigation: navigation) {}
+        } row: { book in
+            LibraryRow(book: book, isChosen: chosen == .book(book.id), tools: tools)
+        } cell: { book in
+            CoverCell(book: book, isChosen: chosen == .book(book.id), tools: tools)
+        }
+        .overlay { if books.isEmpty { LibraryEmpty(library: tools.library) } }
     }
 }
 

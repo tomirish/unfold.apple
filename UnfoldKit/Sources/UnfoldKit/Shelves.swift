@@ -188,14 +188,10 @@ extension Shelf {
         }
     }
 
-    public func finished(in places: [String: MediaProgress]) -> Int {
-        entries.count { places[$0.id]?.isFinished == true }
-    }
-
     /// The one that follows a book by the rule of Up Next.
-    func book(after id: String, isAgain: Bool = false, in places: [String: MediaProgress]) -> BookSummary? {
+    func book(after id: String, in places: [String: MediaProgress]) -> BookSummary? {
         let books = entries.map { SeriesBook(book: UpNextBook($0.book), number: $0.place) }
-        let after = SeriesOrder.following(id, in: books, isAgain: isAgain, place: { places[$0] }).first
+        let after = SeriesOrder.following(id, in: books, place: { places[$0] }).first
         return after.flatMap { after in entries.first { $0.id == after.id }?.book }
     }
 

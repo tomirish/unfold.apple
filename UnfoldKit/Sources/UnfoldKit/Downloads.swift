@@ -30,9 +30,10 @@ public struct DownloadedBook: Codable, Sendable, Equatable, Identifiable {
     /// The files it is not complete without, by name: its audio, or the PDFs where there is nothing else.
     var needed: [String] { kind == .pdf ? (extras ?? []).filter(\.isPDF).map(\.fileName) : files.map(\.name) }
 
-    /// How the library shows it when the server can't be reached.
+    /// How the library shows it when the server can't be reached. When it was added there is not known here: the
+    /// download stands in for that.
     public var summary: BookSummary {
-        BookSummary(id: id, title: title, author: author, duration: duration,
+        BookSummary(id: id, title: title, author: author, duration: duration, addedAt: downloadedAt.timeIntervalSince1970 * 1000,
                     seriesName: (series ?? []).map { place in place.number.map { "\(place.name) #\($0)" } ?? place.name }.joined(separator: ", "),
                     narrator: narrator ?? "", isPlayable: kind != .pdf, isPDF: kind == .pdf)
     }
