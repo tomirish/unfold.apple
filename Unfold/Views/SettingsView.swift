@@ -122,14 +122,17 @@ struct SettingsRow<Value: View>: View {
     var isChosen = false
     let open: () -> Void
     @ViewBuilder let value: Value
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         Button(action: open) {
             HStack {
-                Label {
-                    LabeledContent(title) { value.foregroundStyle(.secondary) }
-                } icon: {
-                    Image(systemName: symbol).foregroundStyle(.tint).accessibilityHidden(true)
+                let words = LabeledContent(title) { value.foregroundStyle(.secondary) }
+                // Beside the symbol the largest words would be broken.
+                if type.isAccessibilitySize {
+                    words
+                } else {
+                    Label { words } icon: { Image(systemName: symbol).foregroundStyle(.tint).accessibilityHidden(true) }
                 }
                 Spacer(minLength: 8)
                 Image(systemName: "chevron.forward").font(.footnote.weight(.semibold)).foregroundStyle(.tertiary)

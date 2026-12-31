@@ -11,14 +11,19 @@ struct RangeHeading: View {
     let hasEarlier: Bool
     let hasLater: Bool
     let go: (Int) -> Void
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
+        // Beside the arrows the largest words would be broken.
+        let row = type.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 0)) : AnyLayout(HStackLayout(alignment: .top, spacing: 0))
         VStack(alignment: .leading, spacing: 2) {
-            HStack(alignment: .top, spacing: 0) {
+            row {
                 figures.frame(maxWidth: .infinity, alignment: .leading)
                 if total.range != .all {
-                    arrow("chevron.left", "Earlier", to: back + 1, isOn: hasEarlier)
-                    arrow("chevron.right", "Later", to: back - 1, isOn: hasLater)
+                    HStack(spacing: 0) {
+                        arrow("chevron.left", "Earlier", to: back + 1, isOn: hasEarlier)
+                        arrow("chevron.right", "Later", to: back - 1, isOn: hasLater)
+                    }
                 }
             }
             // Under the arrows, as wide as the page: on two lines it would push the book down.
