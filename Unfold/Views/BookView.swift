@@ -219,6 +219,17 @@ struct HalfLabel: View {
     }
 }
 
+extension View {
+    /// Asked before a download is removed.
+    func removeQuestion(isPresented: Binding<Bool>, isPDF: Bool, remove: @escaping @MainActor () -> Void) -> some View {
+        confirmationDialog("Remove the download?", isPresented: isPresented, titleVisibility: .visible) {
+            Button("Remove Download", role: .destructive, action: remove)
+        } message: {
+            Text("The book stays in your library to \(isPDF ? "read" : "stream") or download again.")
+        }
+    }
+}
+
 /// Download, follow, cancel or remove one book.
 struct DownloadControl: View {
     let book: Book
@@ -238,11 +249,7 @@ struct DownloadControl: View {
                 }
             case .downloaded:
                 Button { confirmRemove = true } label: { HalfLabel(title: "Remove Download", symbol: "trash") }
-                    .confirmationDialog("Remove the download?", isPresented: $confirmRemove) {
-                        Button("Remove Download", role: .destructive) { downloads.delete(book.id) }
-                    } message: {
-                        Text("The book stays in your library to \(book.kind == .pdf ? "read" : "stream") or download again.")
-                    }
+                    .removeQuestion(isPresented: $confirmRemove, isPDF: book.kind == .pdf) { downloads.delete(book.id) }
             case .failed:
                 HStack {
                     Button { Task { await downloads.download(book, client: client) } } label: { HalfLabel(title: "Try Again", symbol: "arrow.clockwise") }
