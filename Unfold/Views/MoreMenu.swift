@@ -49,9 +49,7 @@ struct MoreMenu: View {
             await app.finish?.markFinished()
             closePlayer()
         }
-        .removeQuestion(isPresented: $asksToRemove, isPDF: false) {
-            if let id = player.session?.libraryItemId { app.downloads.delete(id) }
-        }
+        .removeQuestion(of: player.session?.libraryItemId ?? "", isPresented: $asksToRemove, isPDF: false)
         .alert("Couldn't Do That", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK") {}
         } message: {

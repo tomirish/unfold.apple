@@ -257,7 +257,7 @@ private struct BookMenu: ViewModifier {
             FinishButton(bookID: bookID, asksToFinish: $asksToFinish)
         }
         .finishQuestion(isPresented: $asksToFinish) { await app.finish?.markFinished() }
-        .removeQuestion(isPresented: $asksToRemove, isPDF: isPDF) { app.downloads.delete(bookID) }
+        .removeQuestion(of: bookID, isPresented: $asksToRemove, isPDF: isPDF)
     }
 }
 

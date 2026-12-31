@@ -193,6 +193,11 @@ struct UpNextAppTests {
         try await expect(button, of: app, says: ["Remove Download"])
     }
 
+    @Test func theQuestionSaysWhatTheBookInThePlayerNeeds() {
+        #expect(RemoveQuestion.words(isPDF: false, isInPlayer: true).contains("needs a connection to go on"))
+        #expect(RemoveQuestion.words(isPDF: false, isInPlayer: false).contains("stream or download again") && RemoveQuestion.words(isPDF: true, isInPlayer: false).contains("read or"))
+    }
+
     /// The button went away for a thin line while the book came.
     @Test func aDownloadUnderWayKeepsTheButtonsShape() throws {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)

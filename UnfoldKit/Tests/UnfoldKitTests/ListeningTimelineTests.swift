@@ -670,6 +670,42 @@ struct ListeningTimelineTests {
         #expect(phone.player.failure == "Couldn't play this book.")
     }
 
+    /// The player's menu removes the download of the book playing. What the system has open plays on, and where a file is
+    /// missed the play goes on from the server.
+    @Test(arguments: [([72000], 40000), ([10000, 10000, 52000], 9990)] as [([Double], Double)])
+    func aDownloadRemovedWhilePlayingGoesOnFromTheServer(tracks: [Double], place: Double) async throws {
+        server.addBook("here", tracks: tracks)
+        server.set(place, in: "here")
+        try phone.download("here")
+        await phone.player.play("here")
+        #expect(phone.engine.loaded.allSatisfy { $0.isFileURL })
+        await phone.hear(5)
+        try phone.store.delete("here")
+        await phone.hear(10)
+        await phone.player.handle(.failed(tracks.count == 1 ? 0 : 1))
+        #expect(phone.player.isPlaying && phone.player.failure == nil && phone.engine.loaded.allSatisfy { !$0.isFileURL })
+        await phone.hear(20)
+        await phone.player.stop()
+        #expect(server.time(in: "here") == place + 35 && server.listened == 35)
+    }
+
+    /// The same with no signal: it stops and says why, and Play goes on at the place once there is one.
+    @Test func aDownloadRemovedWithNoSignalKeepsThePlace() async throws {
+        server.set(1000, in: "book")
+        try phone.download("book")
+        phone.loadLibrary("book")
+        server.signal = false
+        await phone.player.play("book")
+        await phone.hear(10)
+        try phone.store.delete("book")
+        await phone.player.handle(.failed(0))
+        #expect(!phone.player.isPlaying && phone.player.failure?.contains("No connection") == true && phone.player.elapsed == 1010)
+        server.signal = true
+        await phone.player.play("book")
+        #expect(phone.player.isPlaying && phone.player.elapsed == 1010 && phone.player.failure == nil)
+        await phone.player.stop()
+    }
+
     /// Nothing said why, and it was tried again for nothing.
     @Test func aFileTypeThatCannotPlaySaysSo() async {
         server.addBook("old", tracks: [5000], type: "audio/x-ms-wma")

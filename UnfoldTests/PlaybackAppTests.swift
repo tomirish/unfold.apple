@@ -62,6 +62,22 @@ struct AudioEngineTests {
         engine.pause()
     }
 
+    /// Remove Download in the player's menu: the file playing is heard out, a jump in it too.
+    @Test func aFileDeletedWhileItPlaysIsHeardOut() async throws {
+        let seen = events(), files = [try audioFile(seconds: 8), try audioFile(seconds: 8)]
+        engine.load(files, at: TrackPosition(track: 0, offset: 0))
+        engine.play()
+        #expect(await becomesTrue { (engine.position?.offset ?? 0) > 0.5 })
+        for file in files { try FileManager.default.removeItem(at: file) }
+        try await Task.sleep(for: .seconds(1))
+        engine.seek(to: TrackPosition(track: 0, offset: 5))
+        #expect(await becomesTrue { (engine.position?.offset ?? 0) > 5.5 })
+        #expect(seen().isEmpty)
+        #expect(await becomesTrue { !seen().isEmpty })
+        #expect(seen().first == .trackEnded(0))
+        engine.pause()
+    }
+
     @Test func aFileOfAKindItCannotPlaySaysSo() async throws {
         let url = FileManager.default.temporaryDirectory.appending(path: "\(UUID().uuidString).wma")
         try (Data([0x30, 0x26, 0xB2, 0x75, 0x8E, 0x66, 0xCF, 0x11, 0xA6, 0xD9, 0x00, 0xAA, 0x00, 0x62, 0xCE, 0x6C]) + Data(count: 200_000)).write(to: url)

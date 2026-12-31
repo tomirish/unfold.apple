@@ -232,12 +232,29 @@ struct HalfLabel: View {
 
 extension View {
     /// Asked before a download is removed.
-    func removeQuestion(isPresented: Binding<Bool>, isPDF: Bool, remove: @escaping @MainActor () -> Void) -> some View {
-        confirmationDialog("Remove the download?", isPresented: isPresented, titleVisibility: .visible) {
-            Button("Remove Download", role: .destructive, action: remove)
+    func removeQuestion(of bookID: String, isPresented: Binding<Bool>, isPDF: Bool) -> some View {
+        modifier(RemoveQuestion(bookID: bookID, isPresented: isPresented, isPDF: isPDF))
+    }
+}
+
+/// The book in the player goes on without its files, from the server, so it needs a connection from then on.
+struct RemoveQuestion: ViewModifier {
+    let bookID: String
+    @Binding var isPresented: Bool
+    let isPDF: Bool
+    @Environment(AppModel.self) private var app
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Remove the download?", isPresented: $isPresented, titleVisibility: .visible) {
+            Button("Remove Download", role: .destructive) { app.downloads.delete(bookID) }
         } message: {
-            Text("The book stays in your library to \(isPDF ? "read" : "stream") or download again.")
+            Text(Self.words(isPDF: isPDF, isInPlayer: app.player?.session?.libraryItemId == bookID))
         }
+    }
+
+    static func words(isPDF: Bool, isInPlayer: Bool) -> String {
+        isInPlayer ? "You are listening to this book. Without the download it needs a connection to go on. Your place is kept."
+            : "The book stays in your library to \(isPDF ? "read" : "stream") or download again."
     }
 }
 
@@ -286,7 +303,7 @@ struct DownloadControl: View {
                 DownloadingButton(part: part) { Task { await downloads.cancel(book.id) } }
             case .downloaded:
                 Button { confirmRemove = true } label: { HalfLabel(title: "Remove Download", symbol: "trash") }
-                    .removeQuestion(isPresented: $confirmRemove, isPDF: book.kind == .pdf) { downloads.delete(book.id) }
+                    .removeQuestion(of: book.id, isPresented: $confirmRemove, isPDF: book.kind == .pdf)
             case .failed:
                 HStack {
                     Button { Task { await downloads.download(book, client: client) } } label: { HalfLabel(title: "Try Again", symbol: "arrow.clockwise") }
