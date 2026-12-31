@@ -20,6 +20,7 @@ struct MoreMenu: View {
     @Environment(\.closePlayer) private var closePlayer
     @Environment(\.openSeries) private var openSeries
     @State private var asksToFinish = false
+    @State private var asksToRemove = false
     @State private var problem: String?
     @State private var bookmarkProblem: String?
     /// The button says so for a moment after a bookmark was added.
@@ -34,9 +35,9 @@ struct MoreMenu: View {
             Divider()
             Button(PlayerPanel.history.title, systemImage: PlayerPanel.history.symbol) { toggle(.history) }
             series
-            Button("Book Details", systemImage: PlayerPanel.details.symbol) { toggle(.details) }
+            Button(PlayerPanel.details.title, systemImage: PlayerPanel.details.symbol) { toggle(.details) }
             if let id = player.session?.libraryItemId {
-                download(id)
+                DownloadMenuButton(bookID: id, asksToRemove: $asksToRemove, problem: $problem)
                 Divider()
                 Button("Mark as Finished", systemImage: "checkmark.circle") { asksToFinish = true }
                 Button("Remove from Continue Listening", systemImage: "minus.circle") { Task { await remove(id) } }
@@ -45,6 +46,9 @@ struct MoreMenu: View {
         .finishQuestion(isPresented: $asksToFinish) {
             await app.finish?.markFinished()
             closePlayer()
+        }
+        .removeQuestion(isPresented: $asksToRemove, isPDF: false) {
+            if let id = player.session?.libraryItemId { app.downloads.delete(id) }
         }
         .alert("Couldn't Do That", isPresented: Binding(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
             Button("OK") {}
@@ -82,26 +86,6 @@ struct MoreMenu: View {
                     openSeries(Shelf.id(.series, name))
                 }
             }
-        }
-    }
-
-    /// Only what is short: a download under way and its problems are on the book's page.
-    @ViewBuilder private func download(_ id: String) -> some View {
-        switch app.downloads.state(of: id) {
-        case .none:
-            Button("Download", systemImage: "arrow.down.circle") {
-                Task {
-                    do {
-                        await app.downloads.download(try await client.book(id), client: client)
-                    } catch {
-                        problem = SignInModel.message(for: error)
-                    }
-                }
-            }
-        case .downloaded:
-            Button("Downloaded", systemImage: "arrow.down.circle.fill") {}.disabled(true)
-        default:
-            Button("Downloading", systemImage: "arrow.down.circle.dotted") {}.disabled(true)
         }
     }
 

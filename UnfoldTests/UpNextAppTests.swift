@@ -184,6 +184,15 @@ struct UpNextAppTests {
         app.downloads.reload()
     }
 
+    /// The word in the player's menu was only a state, and could not be pressed.
+    @Test func aMenuOffersWhatCanBeDoneWithTheDownload() async throws {
+        let (app, _, _) = try await open()
+        let button = DownloadMenuButton(bookID: "n3", asksToRemove: .constant(false), problem: .constant(nil))
+        try await expect(button, of: app, says: ["Download"], not: ["Remove"])
+        try keep("n3", in: app)
+        try await expect(button, of: app, says: ["Remove Download"])
+    }
+
     /// The library's row, with what each list has of its own.
     @Test func theListsHaveTheRowOfTheLibrary() async throws {
         let (app, upNext, _) = try await open()

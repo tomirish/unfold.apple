@@ -230,6 +230,35 @@ extension View {
     }
 }
 
+/// Download or Remove Download in the menu of a book, in the player and anywhere else. How far a download is, and its
+/// problems, are on the book's page.
+struct DownloadMenuButton: View {
+    let bookID: String
+    @Binding var asksToRemove: Bool
+    @Binding var problem: String?
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        switch app.downloads.state(of: bookID) {
+        case .none:
+            Button("Download", systemImage: "arrow.down.circle") {
+                Task {
+                    guard let client = app.client else { return }
+                    do {
+                        await app.downloads.download(try await client.book(bookID), client: client)
+                    } catch {
+                        problem = "Couldn't download the book. " + SignInModel.message(for: error)
+                    }
+                }
+            }
+        case .downloaded:
+            Button("Remove Download", systemImage: "trash") { asksToRemove = true }
+        default:
+            Button("Downloading", systemImage: "arrow.down.circle.dotted") {}.disabled(true)
+        }
+    }
+}
+
 /// Download, follow, cancel or remove one book.
 struct DownloadControl: View {
     let book: Book

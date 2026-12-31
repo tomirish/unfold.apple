@@ -255,6 +255,7 @@ private struct BookMenu: ViewModifier {
     let moveUp: (() -> Void)?
     @Environment(AppModel.self) private var app
     @State private var asksToFinish = false
+    @State private var asksToRemove = false
 
     func body(content: Content) -> some View {
         content.contextMenu {
@@ -268,9 +269,11 @@ private struct BookMenu: ViewModifier {
                         .disabled(!isPlayable || !upNext.canAdd(bookID))
                 }
             }
+            DownloadMenuButton(bookID: bookID, asksToRemove: $asksToRemove, problem: Bindable(app).problem)
             FinishButton(bookID: bookID, asksToFinish: $asksToFinish)
         }
         .finishQuestion(isPresented: $asksToFinish) { await app.finish?.markFinished() }
+        .removeQuestion(isPresented: $asksToRemove, isPDF: isPDF) { app.downloads.delete(bookID) }
     }
 }
 

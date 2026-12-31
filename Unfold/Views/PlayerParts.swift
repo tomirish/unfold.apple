@@ -8,7 +8,7 @@ enum PlayerPanel: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .details: "Details"
+        case .details: "Book Details"
         case .chapters: "Chapters"
         case .bookmarks: "Bookmarks"
         case .history: "Playback History"
