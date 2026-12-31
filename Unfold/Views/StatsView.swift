@@ -1,6 +1,12 @@
 import SwiftUI
 import UnfoldKit
 
+/// The book that was tapped, for its days.
+@MainActor @Observable final class PickedBook {
+    var book: DayBook?
+    init(_ book: DayBook? = nil) { self.book = book }
+}
+
 /// The person's listening in a week, a month, a year or all of it: one switch, and the whole page follows. The time
 /// stands as bars on an open book, with the books of a week or a month under it and a few figures or facts. A tap on one of
 /// those books shows the days it was heard, however long ago. All of it is the server's record, from every device.
@@ -18,14 +24,16 @@ struct StatsView: View {
     @State private var back = 0
     /// The day that was tapped, for its books.
     @State private var selected: CalendarDay?
-    /// The book that was tapped, for its days.
-    @State private var book: DayBook?
+    @State private var picked: PickedBook
+    @State private var scroll = ScrollPosition(edge: .top)
+    /// Until a finger moves the page.
+    @State private var goesUp = false
     @State private var recap: ListeningRecap?
     @State private var place = HalfPlace()
     @Environment(\.dynamicTypeSize) private var type
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    init(client: ABSClient, library: LibraryModel, model: StatsModel, opening: BookOpening = BookOpening(), turn: SoundWaveTurn = SoundWaveTurn(), book: DayBook? = nil,
+    init(client: ABSClient, library: LibraryModel, model: StatsModel, opening: BookOpening = BookOpening(), turn: SoundWaveTurn = SoundWaveTurn(), picked: PickedBook = PickedBook(),
          open: @escaping (String) -> Void) {
         self.client = client
         self.library = library
@@ -33,29 +41,35 @@ struct StatsView: View {
         self.open = open
         _opening = State(initialValue: opening)
         _turn = State(initialValue: turn)
-        _book = State(initialValue: book)
+        _picked = State(initialValue: picked)
     }
 
+    private var book: DayBook? { picked.book }
+
     var body: some View {
-        ScrollViewReader { reader in
-            ScrollView {
-                VStack(spacing: 14) {
-                    if let summary = model.summary, !summary.isEmpty, !summary.isUnreadable {
-                        if let error = model.error { StatsNotice(error: error) { await model.load() } }
-                        pieces(summary, reader: reader)
-                    }
+        ScrollView {
+            VStack(spacing: 14) {
+                if let summary = model.summary, !summary.isEmpty, !summary.isUnreadable {
+                    if let error = model.error { StatsNotice(error: error) { await model.load() } }
+                    pieces(summary)
                 }
-                // As wide as the page offers, and never as wide as what is in it: the book has the width measured
-                // here, and a page that got narrower would stay as wide as its old book.
-                .frame(minWidth: 0, maxWidth: .infinity)
-                .onGeometryChange(for: CGRect.self) { CGRect(x: $0.frame(in: .global).minX, y: 0, width: $0.size.width, height: 0) } action: { place = HalfPlace($0) }
-                .padding(.horizontal)
-                .padding(.bottom, 24)
-                .frame(maxWidth: 1000)
-                // Full width with nothing in it too: the messages over it are as wide as it is.
-                .frame(maxWidth: .infinity)
             }
+            // As wide as the page offers, and never as wide as what is in it: the book has the width measured
+            // here, and a page that got narrower would stay as wide as its old book.
+            .frame(minWidth: 0, maxWidth: .infinity)
+            .onGeometryChange(for: CGRect.self) { CGRect(x: $0.frame(in: .global).minX, y: 0, width: $0.size.width, height: 0) } action: { place = HalfPlace($0) }
+            .padding(.horizontal)
+            .padding(.bottom, 24)
+            .frame(maxWidth: 1000)
+            // Full width with nothing in it too: the messages over it are as wide as it is.
+            .frame(maxWidth: .infinity)
         }
+        .scrollPosition($scroll)
+        // Far down the page its days would be out of sight.
+        .onChange(of: book?.id) { goUp() }
+        // A Duo's bar went away on the way down. It comes back over the top the page has just gone to, which is higher then.
+        .onScrollGeometryChange(for: CGFloat.self) { $0.contentInsets.top } action: { _, _ in if goesUp { goUp() } }
+        .onScrollPhaseChange { _, phase in if phase == .interacting { goesUp = false } }
         .background(Color.page)
         .overlay {
             if let summary = model.summary {
@@ -86,26 +100,23 @@ struct StatsView: View {
             guard let book else { return }
             await load(book)
         }
-        // The server told anew: what it knew of single books is gone.
-        .onChange(of: ObjectIdentifier(model.dayBooks)) { if book != nil { pick(nil) } }
+        // The server told anew: the days of the book are asked for again.
+        .onChange(of: ObjectIdentifier(model.dayBooks)) { if book != nil { turn.play(waits: true) } }
         .follows(library, model, in: $recap)
     }
 
-    @ViewBuilder private func pieces(_ summary: ListeningSummary, reader: ScrollViewProxy) -> some View {
+    @ViewBuilder private func pieces(_ summary: ListeningSummary) -> some View {
         let isLarge = type.isAccessibilitySize, isWide = place.width >= 628 && !isLarge
         if let range = summary.total(of: model.range, back: back) {
-            Group {
-                if isWide {
-                    HStack(alignment: .top, spacing: 0) {
-                        heading(summary, range).frame(width: place.crease, alignment: .leading)
-                        rangeSwitch.padding(.leading, 18)
-                    }
-                } else {
-                    rangeSwitch
-                    heading(summary, range)
+            if isWide {
+                HStack(alignment: .top, spacing: 0) {
+                    heading(summary, range).frame(width: place.crease, alignment: .leading)
+                    rangeSwitch.padding(.leading, 18)
                 }
+            } else {
+                rangeSwitch
+                heading(summary, range)
             }
-            .id(Self.top)
             chart(summary, range)
             if range.range == .year || range.range == .all {
                 let isEver = range.range == .all
@@ -114,7 +125,7 @@ struct StatsView: View {
                 }
             } else if isWide {
                 HStack(alignment: .top, spacing: 24) {
-                    VStack(spacing: 14) { books(range, perRow: 4, reader: reader) }.frame(width: place.crease - 12)
+                    VStack(spacing: 14) { books(range, perRow: 4) }.frame(width: place.crease - 12)
                     VStack(spacing: 14) {
                         dayDetail(summary, range)
                         Figures(rows: range.figures(summary), isInARow: true)
@@ -122,7 +133,7 @@ struct StatsView: View {
                 }
             } else {
                 if !isLarge { dayDetail(summary, range) }
-                books(range, perRow: isLarge ? 2 : 4, reader: reader)
+                books(range, perRow: isLarge ? 2 : 4)
                 Figures(rows: range.figures(summary), isInARow: !isLarge)
             }
         } else {
@@ -130,8 +141,6 @@ struct StatsView: View {
                     isInARow: false)
         }
     }
-
-    private static let top = "top"
 
     private var rangeSwitch: some View {
         Picker("Range", selection: Binding { model.range } set: { pick($0) }) {
@@ -207,7 +216,7 @@ struct StatsView: View {
 
     private func show(_ range: StatsRange, with day: CalendarDay, in summary: ListeningSummary) {
         change {
-            book = nil
+            picked.book = nil
             back = summary.back(to: day, in: range)
             model.pick(range)
         }
@@ -264,7 +273,7 @@ struct StatsView: View {
         let source: ObjectIdentifier
     }
 
-    @ViewBuilder private func books(_ range: RangeTotal, perRow: Int, reader: ScrollViewProxy) -> some View {
+    @ViewBuilder private func books(_ range: RangeTotal, perRow: Int) -> some View {
         if range.seconds > 0 {
             SectionTitle("Books")
             if let books = model.dayBooks.books(from: range.first, to: range.last) {
@@ -273,8 +282,6 @@ struct StatsView: View {
                     ForEach(books) { heard in
                         HeardCover(book: heard, isSelected: heard.id == book?.id, library: library, client: client) {
                             pick(heard.id == book?.id ? nil : heard)
-                            // Far down the page its days would be out of sight.
-                            withAnimation(reduceMotion ? nil : .smooth) { reader.scrollTo(Self.top) }
                         }
                     }
                 }
@@ -286,7 +293,12 @@ struct StatsView: View {
         }
     }
 
-    private func pick(_ book: DayBook?) { change { self.book = book } }
+    private func goUp() {
+        goesUp = true
+        withAnimation(reduceMotion ? nil : .smooth) { scroll.scrollTo(edge: .top) }
+    }
+
+    private func pick(_ book: DayBook?) { change { picked.book = book } }
 
     private func load(_ book: DayBook) async {
         let source = model.dayBooks

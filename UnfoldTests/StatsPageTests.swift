@@ -80,7 +80,7 @@ struct StatsPageTests {
 
     private let defaults = UserDefaults(suiteName: "unfold-stats-page-\(UUID().uuidString)")!
 
-    private func open(_ server: ListeningServer, width: CGFloat, height: CGFloat = 3800, range: StatsRange = .year, book tapped: DayBook? = nil) async throws -> PageWindow {
+    private func open(_ server: ListeningServer, width: CGFloat, height: CGFloat = 3800, range: StatsRange = .year, picked: PickedBook = PickedBook()) async throws -> PageWindow {
         let folder = FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)")
         let app = AppModel(store: InMemorySecretStore(person()), transport: server, downloadStore: DownloadStore(root: folder)) { SilentEngine() }
         CoverStore.shared.empty()
@@ -89,14 +89,14 @@ struct StatsPageTests {
         let client = try #require(app.client), library = try #require(app.library)
         let model = StatsModel(api: client, defaults: defaults)
         model.pick(range)
-        if tapped != nil { await model.load() }
+        if picked.book != nil { await model.load() }
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = PageWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: width, height: height)
         window.overrideUserInterfaceStyle = .light
         let opening = BookOpening(now: book.now, wait: book.wait), turn = SoundWaveTurn(now: wave.now, wait: wave.wait)
         (window.opening, window.turn) = (opening, turn)
-        let host = UIHostingController(rootView: StatsView(client: client, library: library, model: model, opening: opening, turn: turn, book: tapped) { _ in }.environment(app))
+        let host = UIHostingController(rootView: NavigationStack { StatsView(client: client, library: library, model: model, opening: opening, turn: turn, picked: picked) { _ in } }.environment(app))
         host.traitOverrides.preferredContentSizeCategory = .large
         window.rootViewController = host
         window.isHidden = false
@@ -312,7 +312,7 @@ struct StatsPageTests {
         book.skip()
         let server = ListeningServer(days: 3, books: 0)
         server.hold(true)
-        let window = try await open(server, width: 390, height: 900, range: .month, book: tapped)
+        let window = try await open(server, width: 390, height: 900, range: .month, picked: PickedBook(tapped))
         defer { window.isHidden = true }
         try await expect(window, says: ["Book 0", "Asking your server for its days", "Books", "Average a Day"], not: ["Your first month"])
         server.hold(false)
@@ -321,11 +321,52 @@ struct StatsPageTests {
         try await expect(window, says: ["This Week", "Books"], not: ["Book 0"])
     }
 
+    /// The bar lies over the top of the page, and nothing of the page may stay under it. On a Duo it goes away on the way
+    /// down and comes back a moment after the tap: here the window's edge does the same.
+    @Test(arguments: [0.0, 300]) func aTappedBookLeavesThePageAtItsTop(down: Double) async throws {
+        book.skip()
+        wave.skip()
+        let screen = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first).screen.bounds, picked = PickedBook()
+        let window = try await open(ListeningServer(days: 40, books: 0), width: screen.width, height: 360, range: .month, picked: picked)
+        defer { window.isHidden = true }
+        try await expect(window, says: ["Listening Stats", "All Time"])
+        func page(_ view: UIView) -> UIScrollView? { view as? UIScrollView ?? view.subviews.lazy.compactMap(page).first }
+        let host = try #require(window.rootViewController)
+        host.additionalSafeAreaInsets.top = 58
+        window.layoutIfNeeded()
+        let scroll = try #require(page(window)), top = -scroll.adjustedContentInset.top
+        #expect(try await becomes { scroll.contentSize.height > 500 })
+        for one in [tapped, nil] {
+            if down > 0 { host.additionalSafeAreaInsets.top = 0 }
+            scroll.contentOffset.y = top + down
+            try await Task.sleep(for: .milliseconds(300))
+            withAnimation(.smooth(duration: 0.45)) { picked.book = one }
+            try await Task.sleep(for: .milliseconds(100))
+            host.additionalSafeAreaInsets.top = 58
+            try await Task.sleep(for: .seconds(1.5))
+            #expect(abs(scroll.contentOffset.y - top) < 1, "\(scroll.contentOffset.y) in place of \(top)")
+            try await expect(window, says: ["Listening Stats", "All Time"] + (one == nil ? [] : ["Book 0"]), not: one == nil ? ["Book 0"] : [])
+        }
+    }
+
+    @Test func aRefreshKeepsTheTappedBook() async throws {
+        book.skip()
+        let server = ListeningServer(days: 3, books: 0), window = try await open(server, width: 390, height: 900, range: .month, picked: PickedBook(tapped))
+        defer { window.isHidden = true }
+        try await expect(window, says: ["Book 0", "1 h 15 min on 3 days"])
+        func refresher(_ view: UIView) -> UIRefreshControl? { (view as? UIScrollView)?.refreshControl ?? view.subviews.lazy.compactMap(refresher).first }
+        let asked = server.statsAsked
+        try #require(refresher(window)).sendActions(for: .valueChanged)
+        #expect(try await wait { server.statsAsked == asked + 1 })
+        try await Task.sleep(for: .seconds(1))
+        try await expect(window, says: ["Book 0", "1 h 15 min on 3 days"], not: ["Asking your server"])
+    }
+
     @Test func withNoSignalABookSaysSo() async throws {
         book.skip()
         let server = ListeningServer(days: 3, books: 0)
         server.lose(true)
-        let window = try await open(server, width: 390, height: 900, range: .week, book: tapped)
+        let window = try await open(server, width: 390, height: 900, range: .week, picked: PickedBook(tapped))
         defer { window.isHidden = true }
         try await expect(window, says: ["Book 0", "Can't reach the server", "Try Again", "Books"])
     }
