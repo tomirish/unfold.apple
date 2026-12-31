@@ -39,7 +39,7 @@ struct CustomizeLists: View {
                     }
                     .onMove { navigation.lists.move(from: $0, to: $1) }
                 } footer: {
-                    Text("What is off has no box on your library's page and is not in the line on top. All your books are always there.")
+                    Text("Lists you turn off are hidden. All your books are always there.")
                 }
                 Section {
                     Button("Reset Lists") { withAnimation { navigation.lists = ListLayout() } }
