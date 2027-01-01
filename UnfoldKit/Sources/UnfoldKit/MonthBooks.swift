@@ -151,11 +151,11 @@ public actor MonthBooks {
         } catch ABSError.server(404) {
             // It is gone from the server, and its sessions are still among all the others. Those of the month it was tapped
             // in have been read, and may be further back than is looked here.
-            return try await days(of: item, heard: heard, known: kept.values.flatMap(\.sessions)) { try await self.page($0) }
+            return try await days(of: item, heard: heard, known: { self.kept.values.flatMap(\.sessions) }) { try await self.page($0) }
         }
     }
 
-    private func days(of item: String, heard: Double?, known: [ListenedSession] = [], pages: (Int) async throws -> SessionPage) async throws -> BookDays {
+    private func days(of item: String, heard: Double?, known: () -> [ListenedSession] = { [] }, pages: (Int) async throws -> SessionPage) async throws -> BookDays {
         var seen: Set<String> = [], counted: Set<String> = [], days: [CalendarDay: Double] = [:], found = 0.0
         func count(_ sessions: [ListenedSession]) {
             for session in sessions where session.itemID == item && session.seconds > 0 {
@@ -165,10 +165,11 @@ public actor MonthBooks {
             }
         }
         func isAllFound() -> Bool { heard.map { found >= $0 - 1 } ?? false }
-        count(known)
-        if !known.isEmpty, isAllFound() { return BookDays(days: days, isWhole: true) }
         for number in 0..<Self.mostRead {
             try Task.checkCancellation()
+            // Each time: after a refresh the month is on its way too, and may not be kept until the end.
+            count(known())
+            if !days.isEmpty, isAllFound() { return BookDays(days: days, isWhole: true) }
             let page = try await pages(number)
             let new = page.sessions.filter { seen.insert($0.id).inserted }
             count(new)

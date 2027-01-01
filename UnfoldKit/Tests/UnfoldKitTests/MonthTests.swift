@@ -188,6 +188,14 @@ struct MonthBooksTests {
         #expect(try await source.days(of: "b2", heard: 130) == BookDays(days: all, isWhole: true))
         #expect(shelf.asked.count == asked, "it is all there already")
         #expect(try await source.days(of: "b2", heard: 500) == BookDays(days: all, isWhole: false))
+        // A refresh asks for both at once, and the month comes while the book is looked for.
+        let anew = MonthBooks(api: shelf, size: 3)
+        shelf.hold(5)
+        async let found = anew.days(of: "b2", heard: 500)
+        while shelf.asked.last != 5 { try await Task.sleep(for: .milliseconds(1)) }
+        _ = try await anew.books(of: CalendarMonth(year: 2026, month: 1))
+        shelf.hold(5, false)
+        #expect(try await found.days == all)
     }
 
     @Test func readsTheSessionsOfOneBook() async throws {
