@@ -178,14 +178,15 @@ struct OnePageTests {
 
     /// The box has their number, and the page each of them once, with what they have in common with any other list.
     @Test func ebooksAreTheBooksWithSomethingToRead() async throws {
-        let shown = try await Self.show(PageServer(begun: [], ebooks: ["ebook": ["s2", "w17"], "supplementary": ["b1", "s2"]]))
+        let shown = try await Self.show(PageServer(begun: [], ebooks: ["ebook": ["s2"] + (30...39).map { "w\($0)" }, "supplementary": ["b1", "s2"]]))
         defer { shown.window.isHidden = true }
-        #expect(try await becomes { shown.app.browse?.ebooks?.map(\.id) == ["b1", "s2", "w17"] })
-        try await expect(shown.window, says: ["Ebooks", "3"])
+        #expect(try await becomes { shown.app.browse?.ebooks?.map(\.id) == ["b1", "s2"] + (30...39).map { "w\($0)" } })
+        // Of two digits: the reader passes over one alone at times.
+        try await expect(shown.window, says: ["Ebooks", "12"])
         for layout in BookLayout.allCases {
             shown.navigation.layouts[.ebooks] = layout
             shown.navigation.go(to: .ebooks)
-            try await expect(shown.window, says: ["Authors", "Ebooks", "Three Parts", "Salt Harbor 2", "Winter Book 17"], not: ["Northern", "Winter Book 18", "All Books"])
+            try await expect(shown.window, says: ["Authors", "Ebooks", "Three Parts", "Salt Harbor 2", "Winter Book 30"], not: ["Northern", "Winter Book 10", "All Books"])
             shown.navigation.go(to: .books)
         }
     }
