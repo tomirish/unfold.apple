@@ -240,7 +240,7 @@ Until 2026-12-31 it was called Unfold, and the code still uses that name.
   unfolded Duo layouts at regular width.
 - A Controls menu with keys: Space plays or pauses, Command-Left and Command-Right skip back and
   forward, and adding Shift moves by chapter.
-- CI runs the app tests on an iPad simulator as well as an iPhone.
+- The app tests run on an iPad simulator as well as an iPhone (`DEVICE=iPad`, below).
 
 ## Mac
 
@@ -283,6 +283,10 @@ scripts/build_mac.sh                  # builds the Mac app
 scripts/build_tv.sh                   # builds the Apple TV app
 xcodegen generate && open Unfold.xcodeproj
 ```
+
+GitHub runs no tests by itself: `test.yml` runs the package's and the app's tests, on an iPhone and an iPad simulator, and
+builds the Mac and Apple TV apps, only when it is started by hand. What every push and pull request gets there is a
+search for secrets. The tests that count run on the Mac, before each upload.
 
 `scripts/testflight.sh` tests, then builds the app for iPhone and iPad, Mac and Apple TV from the same commit
 with the same build number, and uploads all three to TestFlight. Nothing is uploaded until all three are
