@@ -240,7 +240,7 @@ struct SeriesAppTests {
     }
 
     private func turn(_ shown: Shown, _ size: UIUserInterfaceSizeClass) async throws {
-        shown.window.traitOverrides.horizontalSizeClass = size
+        size == .regular ? shown.window.open() : shown.window.closed()
         try await Task.sleep(for: .seconds(1))
     }
 
@@ -266,10 +266,11 @@ struct SeriesAppTests {
         #expect(buttons(shown) == [[], ["Show List", "Back"]])
         // Folded there are no halves, and opened again the list is still away.
         try await turn(shown, .compact)
-        #expect(halves(shown).count == 1 && halves(shown)[0].minX >= 0 && shown.navigation.libraryPath == [north])
+        #expect(try await becomes { halves(shown).count == 1 })
+        #expect(halves(shown)[0].minX >= 0 && shown.navigation.libraryPath == [north])
         #expect(buttons(shown) == [[]])
         try await turn(shown, .regular)
-        #expect(halves(shown) == away)
+        #expect(try await becomes { halves(shown) == away })
         // A book on top of the series, and with nothing chosen the player: away all the same, and there is a way back.
         shown.navigation.libraryPath = [north, .book("n2")]
         try await Task.sleep(for: .seconds(1))
