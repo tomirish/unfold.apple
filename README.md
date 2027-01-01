@@ -153,7 +153,8 @@ Until 2026-12-31 it was called Unfold, and the code still uses that name.
 - The sign on top of the page says when your server hasn't got everything you heard: Syncing, Offline, Waiting or
   Not Synced. A tap tries again, and shows why, the books and the last sync. What waits is sent by itself, every three minutes
   while AudioLibrary is open.
-- A tapped book is pushed on a narrow screen, and opens beside the page on a wide one, lying or upright.
+- A tapped book is pushed where there is room for one page, as on an unfolded phone held upright, and opens beside the page on one held wide
+  and on an iPad, lying or upright.
 - On a wide screen the list of the Library, beside the player and every page opened from it, and the rows of Settings
   can be put away with Hide List. The page beside them takes the whole width, and Show List brings them back where they were. Kept
   until it is changed, once for the Library and once for Settings. With the Library's list away, Back from a

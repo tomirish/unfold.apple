@@ -8,7 +8,7 @@ enum ProfileStop: Hashable {
 }
 
 /// Who is signed in and their books: the photo, three numbers, the way to Listening Stats, and the books they listened to
-/// last. On an open Duo and an iPad the books are at the right. Nothing is set here but the photo.
+/// last. On an iPad, and an open Duo held sideways, the books are at the right. Nothing is set here but the photo.
 struct ProfileView: View {
     let client: ABSClient
     let library: LibraryModel
@@ -20,7 +20,7 @@ struct ProfileView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
 
-    private var isWide: Bool { place.width >= 628 && !type.isAccessibilitySize }
+    private var isWide: Bool { place.hasRoomForTwo && !type.isAccessibilitySize }
 
     var body: some View {
         ScrollView {

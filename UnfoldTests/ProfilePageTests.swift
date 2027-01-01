@@ -136,6 +136,17 @@ struct ProfilePageTests {
         #expect(top - title < 480, "\(top - title)")
     }
 
+    /// Beside the person on an open Duo's side, and below when it is upright.
+    @Test(arguments: [919.0, 637]) func theBooksAreBesideThePersonOnlyWithRoom(width: Double) async throws {
+        let window = try show(try await start(.halfAYear()), width: width + 32, height: 900)
+        defer { window.isHidden = true }
+        try await expect(window, says: ["Recent Books", "Listening Stats"])
+        let lines = try Screen.lines(of: window)
+        let books = try #require(lines.first { $0.text.contains("Recent Books") }).place, stats = try #require(lines.first { $0.text.contains("Listening Stats") }).place
+        // Counted from the window's foot.
+        #expect((books.minX > stats.maxX) == (width > 700) && (books.maxY < stats.minY) == (width < 700), "\(books) \(stats)")
+    }
+
     /// The strip of a series' page: another cover open, another title under it.
     @Test func theTitleIsOfTheOpenBook() async throws {
         let strip = StripPlace(), window = try show(try await start(.halfAYear()), strip: strip)

@@ -106,7 +106,7 @@ struct StatsView: View {
     }
 
     @ViewBuilder private func pieces(_ summary: ListeningSummary) -> some View {
-        let isLarge = type.isAccessibilitySize, isWide = place.width >= 628 && !isLarge
+        let isLarge = type.isAccessibilitySize, isWide = place.hasRoomForTwo && !isLarge
         if let range = summary.total(of: model.range, back: back) {
             if isWide {
                 HStack(alignment: .top, spacing: 0) {
@@ -177,7 +177,7 @@ struct StatsView: View {
     private func shown(_ summary: ListeningSummary) -> RangeTotal? {
         let range = summary.total(of: model.range, back: back)
         guard let book, !isWaiting else { return range }
-        return summary.total(of: model.dayBooks.days(ofBook: book.id) ?? BookDays(days: [:], isWhole: false), most: place.width >= 628 ? 16 : 10)
+        return summary.total(of: model.dayBooks.days(ofBook: book.id) ?? BookDays(days: [:], isWhole: false), most: place.hasRoomForTwo ? 16 : 10)
     }
 
     private var isWaiting: Bool { book.map { model.dayBooks.days(ofBook: $0.id) == nil && model.dayBooks.error(ofBook: $0.id) == nil } ?? false }

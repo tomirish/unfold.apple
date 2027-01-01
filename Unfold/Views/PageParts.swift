@@ -11,6 +11,10 @@ struct HalfPlace: Equatable {
 
     init() {}
 
+    /// Room for two halves beside each other. An open Duo held upright has the room of one page, an iPad held so of both.
+    static func hasRoomForTwo(_ width: CGFloat) -> Bool { width >= 700 }
+    var hasRoomForTwo: Bool { Self.hasRoomForTwo(width) }
+
     /// From the page's own place in the window. In hundredths of a point: a page laid out for this width comes
     /// out wider by the last digit of a sum, and measured to that digit it would be laid out anew for ever.
     @MainActor init(_ frame: CGRect) {

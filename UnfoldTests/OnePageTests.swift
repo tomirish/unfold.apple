@@ -112,6 +112,22 @@ struct OnePageTests {
         #expect(dots(shown) == nil)
     }
 
+    /// An open Duo upright has the page of a closed one, and turned on its side the player beside the list.
+    @Test func anOpenDuoHasTwoHalvesOnlyOnItsSide() async throws {
+        let shown = try await Self.show(PageServer(begun: ["n1"]))
+        defer { shown.window.isHidden = true }
+        let host = try #require(shown.window.rootViewController)
+        host.traitOverrides.horizontalSizeClass = .regular
+        host.traitOverrides.verticalSizeClass = .regular
+        // Near the Duo's sizes and none of them: UIKit gives a window as large as the screen the size of its scene.
+        for size in [CGSize(width: 660, height: 940), CGSize(width: 940, height: 660), CGSize(width: 660, height: 940)] {
+            shown.window.frame.size = size
+            try #require(shown.window.frame.size == size)
+            let isUpright = size.width < size.height
+            try await expect(shown.window, says: isUpright ? ["Resume", "Series"] : ["Chapters", "AirPlay", "Series"], not: isUpright ? ["AirPlay"] : ["Resume"], "\(size)")
+        }
+    }
+
     @Test func resumePlaysAndOpensNothing() async throws {
         let shown = try await Self.show(PageServer(begun: ["b1", "n1"]))
         defer { shown.window.isHidden = true }

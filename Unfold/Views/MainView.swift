@@ -16,11 +16,15 @@ struct MainView: View {
     @Namespace private var playerZoom
     @Environment(\.horizontalSizeClass) private var width
 
-    private var isWide: Bool { width == .regular }
+    /// For the list and the book beside each other.
+    @State private var hasRoomForTwo = false
+
+    private var isWide: Bool { width == .regular && hasRoomForTwo }
 
     var body: some View {
         let _ = Redraws.count("MainView")
         tabs
+            .onGeometryChange(for: Bool.self) { HalfPlace.hasRoomForTwo($0.size.width) } action: { hasRoomForTwo = $0 }
             .fullScreenCover(item: $navigation.nowPlaying, onDismiss: { navigation.playerClosed(isWide: isWide) }) { _ in
                 NowPlayingView(player: player, client: client)
                     .modifier(file(over: .player))
