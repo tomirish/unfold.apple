@@ -9,6 +9,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     /// What each tab holds now.
     private var shown: [ObjectIdentifier: Shown] = [:]
     private var isFollowing = false
+    private var wasOffline = false
     /// The places kept on the phone, for a library that could not load.
     private var placesHere: [String: MediaProgress] = [:]
     var app = AppModel.shared
@@ -17,6 +18,11 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     /// Opens a list over the tabs. Now Playing on top of the deepest, a series' books, is the fourth of the five
     /// templates CarPlay lets an audio app stack.
     lazy var open: (CPListTemplate) -> Void = { [weak self] in self?.interface?.pushTemplate($0, animated: true, completion: nil) }
+    /// Back to the tabs from a list. The player stays where it is.
+    lazy var closeLists: () -> Void = { [weak self] in
+        guard let interface = self?.interface, interface.topTemplate is CPListTemplate else { return }
+        interface.popToRootTemplate(animated: true, completion: nil)
+    }
     let continueTab = CPListTemplate(title: "Continue", sections: [])
     let newTab = CPListTemplate(title: "New", sections: [])
     let libraryTab = CPListTemplate(title: "Library", sections: [])
@@ -94,6 +100,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
             return
         }
         let isOffline = library.isOffline, facts = facts(library), most = CPListTemplate.maximumItemCount
+        // A list opened before has all the books, and most of them don't play now. The tabs have those that do.
+        if isOffline, !wasOffline { closeLists() }
+        wasOffline = isOffline
         let empty = !isOffline ? ["No Books", "Nothing here yet."]
             : [library.error == .offline ? "No Connection" : "Can't Load Books", "Only downloaded books play now."]
         fill(continueTab, .rows(CarListing.continuing(current(library, upNext, facts), upNext: upNext.books, facts, limit: most)), empty: empty)
@@ -206,7 +215,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private func openShelves(_ title: String, _ shelves: [Shelf]) {
         open(title, [CarSection(header: nil, rows: shelves.prefix(CPListTemplate.maximumItemCount).map {
             CarRow(id: $0.id, title: $0.name, detail: bookCount($0.count), cover: $0.covers.first?.id)
-        })]) { [weak self] id in shelves.first { $0.id == id }.map { self?.openBooks($0.name, $0.entries.map(\.book)) } }
+        })]) { [weak self] id in shelves.first { $0.id == id }.map { self?.openBooks(of: $0) } }
+    }
+
+    private func openBooks(of shelf: Shelf) {
+        guard let library = app.library else { return }
+        open(shelf.name, CarListing.books(of: shelf, facts(library), limit: CPListTemplate.maximumItemCount))
     }
 
     private func openBooks(_ title: String, _ books: [BookSummary]) {
@@ -236,7 +250,7 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
 
     private func item(_ row: CarRow, _ tap: @escaping (String) async -> Void) -> CPListItem {
         let kept = row.cover.flatMap { CoverStore.shared.kept(for: $0, pixels: 180) }
-        let item = CPListItem(text: row.title, detailText: row.detail, image: kept ?? UIImage(systemName: "book.closed"))
+        let item = CPListItem(text: row.title, detailText: row.detail, image: kept.map(Self.square) ?? UIImage(systemName: "book.closed"))
         item.accessoryType = .none
         item.isPlaying = app.player?.session?.libraryItemId == row.id
         item.handler = { _, done in
@@ -248,10 +262,21 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         if kept == nil, let cover = row.cover, let client = app.client {
             let saved = app.downloadStore
             Task {
-                if let image = await CoverStore.shared.image(for: cover, pixels: 180, client: client, saved: saved) { item.setImage(image) }
+                if let image = await CoverStore.shared.image(for: cover, pixels: 180, client: client, saved: saved) { item.setImage(Self.square(image)) }
             }
         }
         return item
+    }
+
+    /// A tall cover would make its row stand out of line with the others.
+    private static func square(_ cover: UIImage) -> UIImage {
+        let side = min(cover.size.width, cover.size.height)
+        guard max(cover.size.width, cover.size.height) - side > 1 else { return cover }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = cover.scale
+        return UIGraphicsImageRenderer(size: CGSize(width: side, height: side), format: format).image { _ in
+            cover.draw(at: CGPoint(x: (side - cover.size.width) / 2, y: (side - cover.size.height) / 2))
+        }
     }
 
     private func play(_ bookID: String) async {
@@ -262,7 +287,9 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         } else if let failure = player.failure {
             let alert = CPAlertTemplate(titleVariants: [failure], actions: [
                 CPAlertAction(title: "OK", style: .cancel) { [weak self] _ in
-                    self?.interface?.dismissTemplate(animated: true, completion: nil)
+                    self?.interface?.dismissTemplate(animated: true) { _, _ in
+                        Task { @MainActor in await self?.app.serverMayBeGone() }
+                    }
                 },
             ])
             interface?.presentTemplate(alert, animated: true, completion: nil)

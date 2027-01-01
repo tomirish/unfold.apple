@@ -47,12 +47,13 @@ public struct CarFacts {
 
     public func isInProgress(_ id: String) -> Bool { progress[id]?.isBegun ?? false }
 
+    func isHeard(_ id: String) -> Bool { isInProgress(id) || progress[id]?.isFinished == true }
+
     func left(_ id: String, _ duration: Double) -> String { DurationText.left(duration: duration, progress: progress[id], speed: speed(id)) }
 
     /// How much is left of a book that was begun, and who wrote one that wasn't.
     func row(_ book: BookSummary) -> CarRow {
-        let isHeard = isInProgress(book.id) || progress[book.id]?.isFinished == true
-        return CarRow(id: book.id, title: book.title, detail: isHeard ? left(book.id, book.duration) : book.author)
+        CarRow(id: book.id, title: book.title, detail: isHeard(book.id) ? left(book.id, book.duration) : book.author)
     }
 }
 
@@ -85,6 +86,19 @@ public enum CarListing {
     /// Books in the order they come in. What has no sound is not for the car.
     public static func books(_ books: [BookSummary], _ facts: CarFacts, limit: Int) -> [CarSection] {
         let rows = books.lazy.filter(\.isPlayable).prefix(limit).map(facts.row)
+        return rows.isEmpty ? [] : [CarSection(header: nil, rows: Array(rows))]
+    }
+
+    /// The books of a series, an author or a narrator. Their own name is at the top of the list, so a book of a series says which one
+    /// it is, and one by an author which series it is in: two long titles can be cut to the same words.
+    public static func books(of shelf: Shelf, _ facts: CarFacts, limit: Int) -> [CarSection] {
+        let rows = shelf.entries.lazy.filter(\.book.isPlayable).prefix(limit).map { entry in
+            let row = facts.row(entry.book)
+            guard shelf.kind != .narrator, let number = entry.number.map({ "Book \($0)" }) else { return row }
+            let isHeard = facts.isHeard(entry.id)
+            let place = shelf.kind == .series || isHeard ? number : [entry.series, number].compactMap(\.self).joined(separator: " · ")
+            return CarRow(id: row.id, title: row.title, detail: isHeard ? "\(place) · \(row.detail)" : place)
+        }
         return rows.isEmpty ? [] : [CarSection(header: nil, rows: Array(rows))]
     }
 

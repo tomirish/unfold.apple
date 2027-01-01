@@ -44,6 +44,21 @@ struct CarListingTests {
         #expect(CarListing.books([], facts(), limit: 10).isEmpty)
     }
 
+    /// Two long titles of a series can be cut to the same words in the car, so the number tells them apart.
+    @Test func aBookOfASeriesSaysWhichOneItIs() {
+        func shelf(_ kind: UnfoldKit.Shelf.Kind) -> UnfoldKit.Shelf {
+            let entries = [UnfoldKit.Shelf.Entry(book: books[1], series: "Earthsea", number: "1"), UnfoldKit.Shelf.Entry(book: books[2], series: "Earthsea", number: "2"),
+                           UnfoldKit.Shelf.Entry(book: books[3], series: nil, number: nil)]
+            return UnfoldKit.Shelf(kind: kind, name: "Any", groups: [UnfoldKit.Shelf.Group(series: nil, entries: entries)], photoID: nil)
+        }
+        func details(_ kind: UnfoldKit.Shelf.Kind) -> [String] {
+            CarListing.books(of: shelf(kind), facts(["2": place(75000 - 600)]), limit: 10).flatMap(\.rows).map(\.detail)
+        }
+        #expect(details(.series) == ["Book 1", "Book 2 · \(hard("5 min left"))", "George Orwell"])
+        #expect(details(.author) == ["Earthsea · Book 1", "Book 2 · \(hard("5 min left"))", "George Orwell"])
+        #expect(details(.narrator) == ["Ursula K. Le Guin", hard("5 min left"), "George Orwell"])
+    }
+
     /// What has no sound is not for the car, in no list.
     @Test func whatCannotPlayIsNotInTheCar() {
         let silent = [BookSummary(id: "p", title: "Paper", author: "", duration: 0, isPlayable: false)]

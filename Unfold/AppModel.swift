@@ -98,8 +98,14 @@ final class AppModel {
         }
         Task { [weak self] in
             // The first is how things are now.
-            for await path in NWPathMonitor().dropFirst() where path.status == .satisfied {
-                await self?.serverMayBeBack()
+            for await path in NWPathMonitor().dropFirst() {
+                if path.status == .satisfied {
+                    await self?.serverMayBeBack()
+                } else {
+                    // A short gap, such as from Wi-Fi to cellular, is no loss.
+                    try? await Task.sleep(for: .seconds(3))
+                    await self?.serverMayBeGone()
+                }
             }
         }
         #if os(iOS)
@@ -177,6 +183,9 @@ final class AppModel {
             Task { @MainActor in self?.followDownloads() }
         }
     }
+
+    /// Asks the server, and with no answer only what is on the device is there to play. Without this it would be found out at the next load.
+    func serverMayBeGone() async { await library?.load() }
 
     /// The connection is back, or listening got through again.
     private func serverMayBeBack() async {

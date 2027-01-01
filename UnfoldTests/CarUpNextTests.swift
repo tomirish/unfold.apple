@@ -114,6 +114,7 @@ struct CarUpNextTests {
         #expect(opened.last?.title == "Series" && rows(opened.last).map(\.text) == ["North"] && rows(opened.last).first?.detailText == "4 books")
         await tap(try #require(rows(opened.last).first))
         #expect(opened.last?.title == "North" && rows(opened.last).map(\.text) == ["Book n1", "Book n2", "Book n3", "Book n4"])
+        #expect(rows(opened.last).last?.detailText == "Book 4")
         await tap(rows(opened.last)[2])
         #expect(app.player?.session?.libraryItemId == "n3" && opened.count == 3)
         await app.player?.stop()
@@ -142,6 +143,27 @@ struct CarUpNextTests {
         await tap(items[1])
         #expect(app.player?.session?.libraryItemId == "n3" && app.player?.isPlaying == true)
         await app.player?.stop()
+    }
+
+    /// The signal goes with the car's lists on the screen: an open one closes, and the tabs have what plays, until it is back.
+    @Test func aLostConnectionLeavesWhatIsDownloaded() async throws {
+        let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)"))
+        await seriesApp(server, store).start()
+        let file = DownloadedBook.File(track: AudioTrack(index: 1, duration: 36_000), name: "track-1.mp3")
+        try store.save(DownloadedBook(id: "n3", title: "Book n3", author: "Ben Example", duration: 36_000, chapters: [], files: [file], downloadedAt: Date()))
+        try Data([0]).write(to: store.fileURL(for: "n3", name: file.name))
+        let app = seriesApp(server, store), car = await car(app)
+        var closed = 0
+        car.closeLists = { closed += 1 }
+        #expect(await wait { tiles(car) != nil } && closed == 0)
+        server.loseSignal()
+        await app.serverMayBeGone()
+        #expect(await wait { rows(car.libraryTab).map(\.text) == ["Book n3"] && rows(car.newTab).map(\.text) == ["Book n3"] })
+        await app.serverMayBeGone()
+        #expect(closed == 1)
+        server.loseSignal(false)
+        await app.serverMayBeBack()
+        #expect(await wait { tiles(car) != nil } && closed == 1)
     }
 
     /// Opened by the car with no signal and no window on the phone: a downloaded book outside any series that was begun.
