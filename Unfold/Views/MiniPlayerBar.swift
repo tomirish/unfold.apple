@@ -24,6 +24,7 @@ struct MiniPlayerBar: View {
                     .buttonStyle(.plain)
                     .accessibilityLabel(isLoaded ? "Open Now Playing" : "Show Book")
                     .accessibilityValue("\(book.title), \(detail)")
+                    .accessibilityShowsLargeContentViewer { Text("\(book.title)\n\(detail)") }
             } else {
                 about.accessibilityElement(children: .combine)
             }
@@ -31,11 +32,13 @@ struct MiniPlayerBar: View {
                 if isLoaded {
                     SkipButton(player: player, isForward: false)
                         .frame(width: 40, height: 44)
+                        .accessibilityShowsLargeContentViewer()
                 }
                 Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.fill" : "play.fill") {
                     if isLoaded { Task { await player.toggle() } } else { start() }
                 }
                 .frame(width: 40, height: 44)
+                .accessibilityShowsLargeContentViewer()
             }
             .labelStyle(.iconOnly)
             .font(.title3)
@@ -43,7 +46,7 @@ struct MiniPlayerBar: View {
         .padding(.leading, 12)
         .padding(.trailing, 8)
         .disabled(isOpening)
-        // The bar has one height: larger text would be cut off.
+        // The bar has one height: larger text would be cut off. At the largest sizes a long press shows it in the middle of the screen.
         .dynamicTypeSize(...DynamicTypeSize.xLarge)
     }
 
