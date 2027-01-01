@@ -32,6 +32,10 @@ targets:
         CFBundleName: AudioLibrary
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        # Only for the link that fills in a server's address (SignInLink).
+        CFBundleURLTypes:
+          - CFBundleURLName: net.tomirish.unfold.signin
+            CFBundleURLSchemes: [audiolibrary]
         UILaunchScreen: {}
         UIBackgroundModes: [audio]
         UIApplicationSceneManifest:

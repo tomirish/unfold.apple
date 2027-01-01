@@ -387,6 +387,28 @@ struct SignInModelTests {
         #expect(SignInModel.message(for: ABSError.serverTooOld("2.19.4")) == "This server runs Audiobookshelf 2.19.4. AudioLibrary needs 2.26.0 or later.")
     }
 
+    @Test func aLinkFillsInOnlyAnAddressNobodyTyped() {
+        let model = SignInModel(transport: FakeTransport.routes([:]))
+        model.username = "demo"
+        model.prefill("books.example.com")
+        #expect(model.address == "books.example.com" && model.username == "demo" && model.password.isEmpty)
+        model.prefill("other.example.com")
+        #expect(model.address == "other.example.com")
+        model.address = "mine.example.com"
+        model.prefill("books.example.com")
+        #expect(model.address == "mine.example.com")
+    }
+
+    @Test func aFilledInAddressIsCheckedOnlyOnceChanged() async {
+        let model = SignInModel(transport: FakeTransport.routes(["/status": (200, "status")]))
+        model.prefill("books.example.com")
+        await model.checkServer()
+        #expect(model.serverCheck == .none)
+        model.address = "books.example.com/abs"
+        await model.checkServer()
+        #expect(model.serverCheck != .none)
+    }
+
     @Test func aCancelledSignInOrCheckShowsNothing() async {
         let model = SignInModel(transport: FakeTransport { _ in throw URLError(.cancelled) })
         model.address = "books.example.com"

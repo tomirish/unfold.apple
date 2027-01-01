@@ -277,6 +277,12 @@ final class AppModel {
             ?? upNext?.books.first { $0.id == bookID }?.title
     }
 
+    /// A link with a server's address was opened. It changes nothing for anyone signed in.
+    func prefillSignIn(_ address: String) {
+        guard client == nil, !isStarting else { return }
+        signIn.prefill(address)
+    }
+
     private func signInWasRefused() {
         guard let credentials, !signInNeeded, !isSigningOut else { return }
         signIn.fill(from: credentials)

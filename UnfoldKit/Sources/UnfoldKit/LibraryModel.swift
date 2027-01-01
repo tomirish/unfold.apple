@@ -370,6 +370,8 @@ public final class SignInModel {
     public private(set) var state = State.editing
     public private(set) var serverCheck = ServerCheck.none
 
+    /// The address a link filled in. The server hears nothing of it before the person taps Sign In or changes it.
+    private var prefilled: String?
     private let transport: any HTTPTransport
 
     public init(transport: any HTTPTransport) {
@@ -385,7 +387,7 @@ public final class SignInModel {
     /// result for an address they have since changed is dropped.
     public func checkServer() async {
         let typed = address
-        guard !typed.trimmingCharacters(in: .whitespaces).isEmpty else {
+        guard !typed.trimmingCharacters(in: .whitespaces).isEmpty, typed != prefilled else {
             serverCheck = .none
             return
         }
@@ -429,10 +431,18 @@ public final class SignInModel {
 
     public func forgetPassword() { password = "" }
 
+    /// Puts the address of a link in the field, unless the person has typed one.
+    public func prefill(_ server: String) {
+        guard state != .working, address.trimmingCharacters(in: .whitespaces).isEmpty || address == prefilled else { return }
+        prefilled = server
+        address = server
+        state = .editing
+        serverCheck = .none
+    }
+
     /// The address and username of an account the server wants signed in again.
     public func fill(from known: Credentials) {
-        let typed = known.server.url.absoluteString.dropFirst("https://".count)
-        address = String(typed.hasSuffix("/") ? typed.dropLast() : typed)
+        address = known.server.typed
         username = known.username
     }
 

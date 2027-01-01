@@ -65,4 +65,30 @@ struct SignInScrollTests {
                     "fields \(order): at \(list.contentOffset.y), may be \(top) to \(last)")
         }
     }
+
+    /// On the whole app's page, signed out: the address is there to read, and the server has heard nothing.
+    @Test func aLinkFillsInTheAddressAndNothingElse() async throws {
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let server = SmallServer(), app = AppModel(store: InMemorySecretStore(), transport: server)
+        await app.start()
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: RootView().environment(app))
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await expect(window, says: ["AudioLibrary", "Sign In"], not: ["linked.example.com"])
+        app.prefillSignIn("linked.example.com")
+        try await expect(window, says: ["linked.example.com", "Username"])
+        // Longer than the page waits before it checks an address someone types.
+        try await Task.sleep(for: .seconds(1.5))
+        #expect(app.signIn.username.isEmpty && app.signIn.password.isEmpty && server.requests.isEmpty)
+    }
+
+    @Test func aLinkChangesNothingForSomeoneSignedIn() async throws {
+        let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)"))
+        let app = AppModel(store: InMemorySecretStore(person()), transport: SmallServer(), downloadStore: store) { SilentEngine() }
+        await app.start()
+        let player = try #require(app.player)
+        app.prefillSignIn("linked.example.com")
+        #expect(app.player === player && app.credentials == person() && app.signIn.address.isEmpty && !app.isAskingToSignIn)
+    }
 }

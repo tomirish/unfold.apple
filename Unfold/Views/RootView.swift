@@ -22,7 +22,11 @@ struct RootView: View {
         .onOpenURL { url in
             Task {
                 await app.start()
-                if app.player != nil { tappedBook = WidgetLink.bookID(in: url) }
+                if let address = SignInLink.address(in: url) {
+                    app.prefillSignIn(address)
+                } else if app.player != nil {
+                    tappedBook = WidgetLink.bookID(in: url)
+                }
             }
         }
         .accent(app.appearance.picked)
