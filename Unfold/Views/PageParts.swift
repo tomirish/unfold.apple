@@ -52,6 +52,7 @@ private struct RecapFollower: ViewModifier {
     let model: StatsModel
     @Binding var recap: ListeningRecap?
     @Environment(AppModel.self) private var app
+    @State private var followed: Source?
 
     private struct Source: Equatable {
         let loadedAt: Date?
@@ -59,10 +60,21 @@ private struct RecapFollower: ViewModifier {
         let rounds: Int?
     }
 
+    private var source: Source { Source(loadedAt: model.loadedAt, turns: library.turns, rounds: app.browse?.rounds) }
+
     func body(content: Content) -> some View {
-        content.onChange(of: Source(loadedAt: model.loadedAt, turns: library.turns, rounds: app.browse?.rounds), initial: true) {
-            recap = model.recap(library: library, browse: app.browse, store: app.downloadStore)
-        }
+        content
+            .onAppear(perform: follow)
+            // Not onChange or a task's id: SwiftUI leaves out a change that comes while the same frame is still being
+            // worked out, and when that was the last one the page kept what it had.
+            .task {
+                for await now in Observations({ source }) where now != followed { follow() }
+            }
+    }
+
+    private func follow() {
+        followed = source
+        recap = model.recap(library: library, browse: app.browse, store: app.downloadStore)
     }
 }
 

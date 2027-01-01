@@ -125,6 +125,30 @@ struct ProfilePageTests {
                          not: ["December", "Earlier", "Longest", "Biggest", "36 h", "marked", "Only Looked"])
     }
 
+    @MainActor private final class Kept { var recap: ListeningRecap? }
+
+    /// SwiftUI leaves out a change that comes while the same frame is still being worked out. Profile then said it was
+    /// loading for good.
+    @Test func whatComesInTheSameFrameIsNotLost() async throws {
+        let app = try await start(.halfAYear()), library = try #require(app.library), kept = Kept()
+        let model = StatsModel(api: try #require(app.client), timeZone: .gmt, now: { CalendarDay(key: "2026-12-31")!.date })
+        await model.load()
+        let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
+        defer { window.isHidden = true }
+        window.rootViewController = UIHostingController(rootView: Color.clear
+            .follows(library, model, in: Binding { kept.recap } set: { kept.recap = $0 }).environment(app))
+        window.makeKeyAndVisible()
+        #expect(try await becomes { kept.recap != nil })
+        for round in 0..<40 {
+            let end = round.isMultiple(of: 2)
+            for isFinished in [end, !end, end, !end, end] {
+                library.note(MediaProgress(libraryItemId: "b0", currentTime: 9 * 3600, duration: 12 * 3600, isFinished: isFinished))
+                try await Task.sleep(for: .milliseconds(5))
+            }
+            try #require(try await becomes { kept.recap?.finished.contains { $0.id == "b0" } == end })
+        }
+    }
+
     /// On a closed Duo the title under the strip lay behind the small player, with the text a little larger than usual.
     @Test func theTitleUnderTheStripIsHighEnough() async throws {
         let window = try show(try await start(.halfAYear()), width: 382, type: .extraExtraLarge)
