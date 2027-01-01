@@ -172,16 +172,21 @@ private final class KeptWidth { var width: CGFloat = 220 }
 private struct MacSidebar: View {
     @Bindable var navigation: Navigation
     @Environment(AppModel.self) private var app
+    @Environment(\.accent) private var accent
 
     var body: some View {
         List(selection: $navigation.sidebarRow) {
-            Section("Library") {
-                row(.books, "All Books")
-                ForEach(ListLayout.sidebar, id: \.self) { row($0, $0.title) }
+            // By itself a sidebar takes the app's own color, whatever was picked.
+            Group {
+                Section("Library") {
+                    row(.books, "All Books")
+                    ForEach(ListLayout.sidebar, id: \.self) { row($0, $0.title) }
+                }
+                Section("You") {
+                    Label("Profile", systemImage: "person.crop.circle").tag(SidebarPage.profile)
+                }
             }
-            Section("You") {
-                Label("Profile", systemImage: "person.crop.circle").tag(SidebarPage.profile)
-            }
+            .listItemTint(.fixed(accent))
         }
     }
 
