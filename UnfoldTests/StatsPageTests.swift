@@ -269,6 +269,16 @@ struct StatsPageTests {
         #expect(titles(.year, [0, 1], summary) == ["2027", "2026"])
     }
 
+    /// The same way in every range and at every width.
+    @Test func timesOverTheBarsAreWrittenOneWay() throws {
+        let summary = try summary(["2026-12-24": 5400, "2026-12-23": 3000, "2026-11-24": 45000], now: "2026-12-24")
+        func times(_ range: StatsRange) throws -> [String] {
+            let total = try #require(summary.total(of: range))
+            return total.bars.filter { $0.seconds > 0 }.map { $0.time(total) }
+        }
+        #expect(try times(.week) == [hard("50 m"), hard("1 h 30")] && times(.year) == [hard("12 h"), hard("2 h")] && times(.all) == [hard("14 h")])
+    }
+
     @Test func theGrayLineComparesTheSameDays() throws {
         func line(_ range: StatsRange, _ days: [String: Double], back: Int = 0, now: String = "2026-12-24") throws -> String? {
             let summary = try summary(days, now: now)
@@ -314,11 +324,11 @@ struct StatsPageTests {
         server.hold(true)
         let window = try await open(server, width: 390, height: 900, range: .month, picked: PickedBook(tapped))
         defer { window.isHidden = true }
-        try await expect(window, says: ["Book 0", "Asking your server for its days", "Books", "Average a Day"], not: ["Your first month"])
+        try await expect(window, says: ["Book 0", "Asking your server for its days", "Books"], not: ["Your first month", "Average a Day"])
         server.hold(false)
         try await expect(window, says: ["Book 0", "1 h 15 min on 3 days"], not: ["Asking your server"])
         try await pick(.week, in: window)
-        try await expect(window, says: ["This Week", "Books"], not: ["Book 0"])
+        try await expect(window, says: ["This Week", "Books", "Average a Day"], not: ["Book 0"])
     }
 
     /// The bar lies over the top of the page, and nothing of the page may stay under it. On a Duo it goes away on the way

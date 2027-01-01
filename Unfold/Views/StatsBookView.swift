@@ -105,7 +105,7 @@ struct StatsBookView: View {
                 if isRight { context.translateBy(x: -book.crease, y: 0) }
                 // Without the wave there is nothing to show for times that are not there.
                 if isWaiting, !moves { return }
-                let times = times(of: total, on: book, in: context)
+                let scale = scale(of: total, on: book, in: context)
                 if let before {
                     for index in isRight ? before.book.left..<before.book.count : 0..<before.book.left where before.heights[index] > 0 {
                         guard let bar = SoundWave.leaving(before.heights[index], at: time) else { break }
@@ -115,7 +115,7 @@ struct StatsBookView: View {
                     }
                 }
                 for (index, day) in own {
-                    draw(day, of: total, wave.bar(index, at: time), at: index, on: book, times, in: context)
+                    draw(day, of: total, wave.bar(index, at: time), at: index, on: book, scale, in: context)
                 }
             }
         }
@@ -152,22 +152,12 @@ struct StatsBookView: View {
     /// Changes with what the bars show.
     private var picture: String { "\(total.range?.rawValue ?? "book") \(total.first.key) \(total.last.key) \(isWaiting)" }
 
-    /// The times over the bars, all of them the same size and the same way, or none.
-    private struct Times {
-        var isTight = false
-        var scale = 1.0
-    }
-
-    private func times(of total: RangeTotal, on book: StatsBook, in context: GraphicsContext) -> Times? {
+    /// How large the times over the bars are, all of them the same. Nil where they don't fit.
+    private func scale(of total: RangeTotal, on book: StatsBook, in context: GraphicsContext) -> Double? {
         guard total.hasTimes, let slot = total.bars.isEmpty ? nil : book.slot(book.count - 1) else { return nil }
         let room = min(slot.upperBound - slot.lowerBound, book.slot(0).upperBound - book.slot(0).lowerBound) - 2
-        func scale(isTight: Bool) -> Double {
-            let widest = total.bars.filter { $0.seconds > 0 }.map { width(of: Text($0.time(total, isTight: isTight)), in: context) }.max() ?? 0
-            return widest > room ? room / widest : 1
-        }
-        if scale(isTight: false) == 1 { return Times() }
-        let tight = scale(isTight: true)
-        return tight < 0.6 ? nil : Times(isTight: true, scale: tight)
+        let widest = total.bars.filter { $0.seconds > 0 }.map { width(of: Text($0.time(total)), in: context) }.max() ?? 0
+        return widest / 2 > room ? nil : widest > room ? room / widest : 1
     }
 
     private func width(of words: Text, in context: GraphicsContext) -> Double {
@@ -175,7 +165,7 @@ struct StatsBookView: View {
     }
 
     /// A bar with its words. One without listening is one of the wave until it is as low as it gets.
-    private func draw(_ day: RangeTotal.Bar, of total: RangeTotal, _ bar: SoundWave.Bar, at index: Int, on book: StatsBook, _ times: Times?, in context: GraphicsContext) {
+    private func draw(_ day: RangeTotal.Bar, of total: RangeTotal, _ bar: SoundWave.Bar, at index: Int, on book: StatsBook, _ scale: Double?, in context: GraphicsContext) {
         let slot = book.slot(index), middle = (slot.lowerBound + slot.upperBound) / 2
         var context = context
         let lit = touched ?? selected
@@ -205,8 +195,8 @@ struct StatsBookView: View {
         var settled = context
         settled.opacity *= 1 - bar.wave * 4
         func y(over height: Double) -> Double { book.base - height * (book.base - book.top) - name / 2 }
-        if let times {
-            write(Text(day.time(total, isTight: times.isTight)).foregroundStyle(.secondary), scale: times.scale, at: y(over: bar.top), settled)
+        if let scale {
+            write(Text(day.time(total)).foregroundStyle(.secondary), scale: scale, at: y(over: bar.top), settled)
         } else if day.first == selected, touched == nil {
             // Too thin for all of them, so only the picked one has its time, over the bars beside it too.
             let words = Text(day.time(total)).fontWeight(.semibold), half = width(of: words, in: context) / 2 + 2, heights = total.heights

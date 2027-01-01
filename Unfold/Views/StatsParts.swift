@@ -192,7 +192,7 @@ struct BarList: View {
     private func row(_ bar: RangeTotal.Bar, most: Double) -> some View {
         VStack(alignment: .leading, spacing: 4) {
             Text(bar.isNow && total.range == .week ? "Today" : bar.name(total))
-            Text(DurationText.short(bar.seconds)).font(.subheadline).foregroundStyle(.secondary)
+            Text(bar.time(total)).font(.subheadline).foregroundStyle(.secondary)
             GeometryReader { geometry in
                 Capsule().fill(.tint).frame(width: geometry.size.width * bar.seconds / most)
             }
@@ -283,6 +283,7 @@ struct FactGrid: View {
 private struct FactCard: View {
     let fact: Fact
     let client: ABSClient
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -296,7 +297,7 @@ private struct FactCard: View {
             }
             // The name has the whole width: beside the cover a long word would be broken in two.
             VStack(alignment: .leading, spacing: 2) {
-                Text(fact.name).font(.headline).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                Text(fact.name).font(.headline).lineLimit(type.isAccessibilitySize ? 3 : 2).fixedSize(horizontal: false, vertical: true)
                 Text(fact.detail).font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -423,10 +424,9 @@ extension RangeTotal.Bar {
         return [1, 8, left, left + 1, 24, last].filter { day in now.map { abs($0 - day) > 2 } ?? true }
     }
 
-    /// Over the bar.
-    func time(_ total: RangeTotal, isTight: Bool = false) -> String {
-        let time = total.piece != .day && seconds >= 3600 ? "\(Int(seconds / 3600)) h" : DurationText.brief(seconds)
-        return isTight ? time.filter { !$0.isWhitespace } : time
+    /// Over the bar: "1 h 30", and of a week, a month or a year its whole hours, "12 h".
+    func time(_ total: RangeTotal) -> String {
+        total.piece != .day && seconds >= 3600 ? "\(Int(seconds / 3600))\u{a0}h" : DurationText.brief(seconds)
     }
 
     /// The day with its date, the month with its year.

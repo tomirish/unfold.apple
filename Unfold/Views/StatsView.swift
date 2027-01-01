@@ -124,17 +124,20 @@ struct StatsView: View {
                     FactGrid(facts: Fact.all(facts, today: summary.today, isEver: isEver), perRow: isLarge ? 1 : isWide ? 4 : 2, client: client)
                 }
             } else if isWide {
+                // The figures are the range's, and go with it when a book is tapped.
                 HStack(alignment: .top, spacing: 24) {
                     VStack(spacing: 14) { books(range, perRow: 4) }.frame(width: place.crease - 12)
                     VStack(spacing: 14) {
                         dayDetail(summary, range)
-                        Figures(rows: range.figures(summary), isInARow: true)
+                        if book == nil { Figures(rows: range.figures(summary), isInARow: true) }
                     }
+                    // Empty too: the books stay where they are.
+                    .frame(maxWidth: .infinity)
                 }
             } else {
                 if !isLarge { dayDetail(summary, range) }
                 books(range, perRow: isLarge ? 2 : 4)
-                Figures(rows: range.figures(summary), isInARow: !isLarge)
+                if book == nil { Figures(rows: range.figures(summary), isInARow: !isLarge) }
             }
         } else {
             Figures(rows: [summary.todaySeconds.map { Tile(length: $0, name: "Today") }, summary.total.map { Tile(length: $0, name: "All Time") }].compactMap(\.self),
