@@ -19,6 +19,8 @@ public struct BookFile: Codable, Sendable, Hashable, Identifiable {
     public let size: Int64
 
     public var isPDF: Bool { format == .pdf }
+    /// Whether it opens in the app. The rest is for another one.
+    public var opensHere: Bool { format == .pdf || format == .epub }
 
     /// "PDF · 4 MB".
     public var detail: String { size > 0 ? "\(format.title) · \(size.formatted(.byteCount(style: .file)))" : format.title }
@@ -194,24 +196,49 @@ public final class OpenedFile {
 /// The page each PDF was left at. Kept on this device alone: the server has one reading place for a book, on the
 /// same record as the place of the listening.
 public struct PDFPlaces: Sendable {
-    private let url: URL
+    private let places: KeptPlaces<Int>
 
-    public init(store: DownloadStore) { url = store.root.appending(path: "pages.json", directoryHint: .notDirectory) }
+    public init(store: DownloadStore) { places = KeptPlaces("pages", store: store) }
 
     /// Counted from 0, as PDFKit does.
-    public func page(of file: BookFile, in bookID: String) -> Int { all()[Self.key(file, bookID)] ?? 0 }
+    public func page(of file: BookFile, in bookID: String) -> Int { places[file, bookID] ?? 0 }
 
-    public func left(_ file: BookFile, in bookID: String, at page: Int) {
+    public func left(_ file: BookFile, in bookID: String, at page: Int) { places.keep(page, of: file, in: bookID) }
+
+    /// For signing out.
+    public func forgetAll() { places.forgetAll() }
+}
+
+/// The place each ebook was left at, kept as those of the PDFs are.
+public struct EbookPlaces: Sendable {
+    private let places: KeptPlaces<EbookPlace>
+
+    public init(store: DownloadStore) { places = KeptPlaces("ebook-places", store: store) }
+
+    public func place(of file: BookFile, in bookID: String) -> EbookPlace? { places[file, bookID] }
+
+    public func left(_ file: BookFile, in bookID: String, at place: EbookPlace) { places.keep(place, of: file, in: bookID) }
+
+    public func forgetAll() { places.forgetAll() }
+}
+
+private struct KeptPlaces<Place: Codable & Sendable>: Sendable {
+    private let url: URL
+
+    init(_ name: String, store: DownloadStore) { url = store.root.appending(path: "\(name).json", directoryHint: .notDirectory) }
+
+    subscript(_ file: BookFile, _ bookID: String) -> Place? { all()[Self.key(file, bookID)] }
+
+    func keep(_ place: Place, of file: BookFile, in bookID: String) {
         var places = all()
-        places[Self.key(file, bookID)] = page
+        places[Self.key(file, bookID)] = place
         try? JSONEncoder().encode(places).write(to: url, options: .atomic)
     }
 
-    /// For signing out.
-    public func forgetAll() { try? FileManager.default.removeItem(at: url) }
+    func forgetAll() { try? FileManager.default.removeItem(at: url) }
 
-    private func all() -> [String: Int] {
-        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([String: Int].self, from: $0) } ?? [:]
+    private func all() -> [String: Place] {
+        (try? Data(contentsOf: url)).flatMap { try? JSONDecoder().decode([String: Place].self, from: $0) } ?? [:]
     }
 
     private static func key(_ file: BookFile, _ bookID: String) -> String { "\(bookID)|\(file.id)" }
