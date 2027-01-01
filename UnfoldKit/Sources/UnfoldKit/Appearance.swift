@@ -105,7 +105,13 @@ public enum AppColor: String, CaseIterable, Sendable {
         }
     }
 
-    public var name: String { self == .own ? "Your Own" : rawValue.capitalized }
+    public var name: String {
+        switch self {
+        case .unfold: "Original"
+        case .own: "Your Own"
+        default: rawValue.capitalized
+        }
+    }
 
     /// The colors the icon comes in. Unfold's is the orange one.
     public static let icons = allCases.filter { $0 != .orange && $0 != .own }

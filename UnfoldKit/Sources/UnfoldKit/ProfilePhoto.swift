@@ -42,7 +42,7 @@ public final class ProfilePhoto {
         let small = await Task.detached { data.flatMap(Small.init(photo:)) }.value
         guard mine == asked else { return }
         guard let small else {
-            problem = "Unfold can't read that photo. Try another one."
+            problem = "AudioLibrary can't read that photo. Try another one."
             return
         }
         let file = file

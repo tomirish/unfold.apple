@@ -19,7 +19,7 @@ public enum ABSError: Error, Equatable, Sendable {
         switch self {
         case .notAudiobookshelf: "That isn't an Audiobookshelf server."
         case .serverTooOld(let version):
-            "This server runs Audiobookshelf \(version). Unfold needs \(ServerStatus.minimumVersion) or later."
+            "This server runs Audiobookshelf \(version). AudioLibrary needs \(ServerStatus.minimumVersion) or later."
         case .noPasswordSignIn: "This server doesn't allow signing in with a password."
         case .wrongPassword: "Wrong username or password."
         case .tooManyTries: "Too many tries. Wait a few minutes."

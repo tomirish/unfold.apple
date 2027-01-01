@@ -39,7 +39,7 @@ struct SignInView: View {
                                         .frame(width: 88, height: 88)
                                         .clipShape(RoundedRectangle(cornerRadius: 20))
                                         .accessibilityHidden(true)
-                                    Text("Unfold").font(.largeTitle.bold())
+                                    Text(AppName.name).font(.largeTitle.bold())
                                 }
                                 Text(isAgain ? ABSError.signedOut.message : "Sign in to your Audiobookshelf account")
                                     .foregroundStyle(.secondary)

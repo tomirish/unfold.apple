@@ -33,7 +33,7 @@ struct AppColorTests {
     }
 
     @Test func thereAreSevenAndTheListenersOwn() {
-        #expect(AppColor.allCases.map(\.name) == ["Unfold", "Orange", "Blue", "Green", "Yellow", "Pink", "Purple", "Your Own"])
+        #expect(AppColor.allCases.map(\.name) == ["Original", "Orange", "Blue", "Green", "Yellow", "Pink", "Purple", "Your Own"])
         #expect(AppColor.allCases.filter { $0.shades == nil } == [.own])
     }
 

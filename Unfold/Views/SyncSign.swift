@@ -293,7 +293,7 @@ struct SyncSections: View {
             } header: {
                 Text("Not Taken by Your Server")
             } footer: {
-                Text("They may have been deleted there, or this account can't open them now. The listening is safe on this device, and Unfold tries again once a day.")
+                Text("They may have been deleted there, or this account can't open them now. The listening is safe on this device, and \(AppName.name) tries again once a day.")
             }
         }
         if canTry {

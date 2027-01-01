@@ -353,7 +353,7 @@ private struct NoBook: View {
     private var hint: String {
         switch content {
         case .signedOut: "Tap to sign in"
-        case nil: "Tap to open Unfold"
+        case nil: "Tap to open AudioLibrary"
         default: "Tap to pick a book"
         }
     }

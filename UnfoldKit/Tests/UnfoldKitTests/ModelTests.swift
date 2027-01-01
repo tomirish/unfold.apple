@@ -360,7 +360,7 @@ struct SignInModelTests {
         #expect(model.serverCheck == .ready("2.39.0"))
         model.address = "http://books.example.com"
         await model.checkServer()
-        #expect(model.serverCheck == .problem("Unfold needs an https address."))
+        #expect(model.serverCheck == .problem("AudioLibrary needs an https address."))
     }
 
     @Test func saysWhenTheServerIsntAudiobookshelfOrCantBeReached() async {
@@ -383,8 +383,8 @@ struct SignInModelTests {
         #expect(model.state == .failed("Wrong username or password."))
         model.address = "http://books.example.com"
         _ = await model.signIn()
-        #expect(model.state == .failed("Unfold needs an https address."))
-        #expect(SignInModel.message(for: ABSError.serverTooOld("2.19.4")) == "This server runs Audiobookshelf 2.19.4. Unfold needs 2.26.0 or later.")
+        #expect(model.state == .failed("AudioLibrary needs an https address."))
+        #expect(SignInModel.message(for: ABSError.serverTooOld("2.19.4")) == "This server runs Audiobookshelf 2.19.4. AudioLibrary needs 2.26.0 or later.")
     }
 
     @Test func aCancelledSignInOrCheckShowsNothing() async {

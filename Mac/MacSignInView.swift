@@ -15,7 +15,7 @@ struct MacSignInView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 22))
                 .accessibilityHidden(true)
             VStack(spacing: 4) {
-                Text("Unfold").font(.largeTitle.bold())
+                Text("AudioLibrary").font(.largeTitle.bold())
                 Text(isAgain ? ABSError.signedOut.message : "Sign in to your Audiobookshelf account").foregroundStyle(.secondary)
             }
             Form {
@@ -51,7 +51,7 @@ struct MacSignInView: View {
             .keyboardShortcut(.defaultAction)
             .disabled(!model.canSignIn)
             if isAgain { Button("Not Now") { dismiss() }.keyboardShortcut(.cancelAction) }
-            Text("Unfold is an independent app for Audiobookshelf. It is not made by the Audiobookshelf project.")
+            Text("AudioLibrary is an independent app for Audiobookshelf. It is not made by the Audiobookshelf project.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
         .padding(40)

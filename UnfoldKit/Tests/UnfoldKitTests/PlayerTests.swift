@@ -571,7 +571,7 @@ struct PlayRequestTests {
         #expect(sent.path == "/api/items/item1/play" && sent.httpMethod == "POST")
         #expect(sent.bodyJSON["forceDirectPlay"] as? Bool == true)
         #expect((sent.bodyJSON["supportedMimeTypes"] as? [String])?.contains("audio/mpeg") == true)
-        #expect((sent.bodyJSON["deviceInfo"] as? [String: Any])?["clientName"] as? String == "Unfold")
+        #expect((sent.bodyJSON["deviceInfo"] as? [String: Any])?["clientName"] as? String == "AudioLibrary")
         #expect(session.audioTracks.map(\.index) == [1, 2, 3])
         #expect(abs(session.duration - 180.114286) < 0.001)
     }

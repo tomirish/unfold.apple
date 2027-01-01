@@ -311,7 +311,7 @@ public struct DeviceInfo: Codable, Sendable, Equatable {
 
     public init(deviceId: String, clientVersion: String, model: String) {
         self.deviceId = deviceId
-        self.clientName = "Unfold"
+        self.clientName = "AudioLibrary"
         self.clientVersion = clientVersion
         self.manufacturer = "Apple"
         self.model = model

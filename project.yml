@@ -28,7 +28,8 @@ targets:
     info:
       path: Unfold/Info.plist
       properties:
-        CFBundleDisplayName: Unfold
+        CFBundleDisplayName: AudioLibrary
+        CFBundleName: AudioLibrary
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
@@ -41,7 +42,7 @@ targets:
                 UISceneClassName: CPTemplateApplicationScene
                 UISceneDelegateClassName: $(PRODUCT_MODULE_NAME).CarPlaySceneDelegate
         ITSAppUsesNonExemptEncryption: false
-        NSLocalNetworkUsageDescription: Unfold connects to your Audiobookshelf server when it is on your home network.
+        NSLocalNetworkUsageDescription: AudioLibrary connects to your Audiobookshelf server when it is on your home network.
         NSMotionUsageDescription: Shake the device for five more minutes when the sleep timer is about to stop your book.
         UISupportedInterfaceOrientations:
           - UIInterfaceOrientationPortrait
@@ -75,7 +76,8 @@ targets:
     info:
       path: UnfoldWidgets/Info.plist
       properties:
-        CFBundleDisplayName: Unfold
+        CFBundleDisplayName: AudioLibrary
+        CFBundleName: AudioLibrary
         CFBundleShortVersionString: $(MARKETING_VERSION)
         CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         NSExtension:
@@ -133,13 +135,15 @@ targets:
     info:
       path: Mac/Info.plist
       properties:
-        CFBundleDisplayName: Unfold
+        CFBundleDisplayName: AudioLibrary
+        CFBundleName: AudioLibrary
         LSApplicationCategoryType: public.app-category.books
         ITSAppUsesNonExemptEncryption: false
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: net.tomirish.unfold
-        PRODUCT_NAME: Unfold
+        PRODUCT_NAME: AudioLibrary
+        PRODUCT_MODULE_NAME: Unfold
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         CODE_SIGN_STYLE: Automatic
@@ -167,7 +171,8 @@ targets:
     info:
       path: TV/Info.plist
       properties:
-        CFBundleDisplayName: Unfold
+        CFBundleDisplayName: AudioLibrary
+        CFBundleName: AudioLibrary
         UILaunchScreen: {}
         UIBackgroundModes: [audio]
         ITSAppUsesNonExemptEncryption: false

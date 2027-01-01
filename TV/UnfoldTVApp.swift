@@ -51,7 +51,7 @@ struct TVSignInView: View {
                 Image("Logo").resizable().frame(width: 220, height: 220)
                     .clipShape(RoundedRectangle(cornerRadius: 48))
                     .accessibilityHidden(true)
-                Text("Unfold").font(.title.bold())
+                Text("AudioLibrary").font(.title.bold())
                 Text(isAgain ? ABSError.signedOut.message : "Sign in to your Audiobookshelf account").foregroundStyle(.secondary)
             }
             VStack(alignment: .leading, spacing: 24) {
@@ -69,7 +69,7 @@ struct TVSignInView: View {
                     if model.state == .working { ProgressView() } else { Text("Sign In") }
                 }
                 .disabled(!model.canSignIn)
-                Text("Unfold is an independent app for Audiobookshelf. It is not made by the Audiobookshelf project.")
+                Text("AudioLibrary is an independent app for Audiobookshelf. It is not made by the Audiobookshelf project.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             .frame(width: 900)

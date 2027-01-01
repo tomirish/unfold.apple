@@ -65,7 +65,7 @@ extension AddressError {
         switch self {
         case .empty: "Enter your server's address."
         case .invalid: "That isn't a web address."
-        case .notHTTPS: "Unfold needs an https address."
+        case .notHTTPS: "AudioLibrary needs an https address."
         }
     }
 }

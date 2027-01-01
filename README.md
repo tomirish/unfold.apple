@@ -1,11 +1,12 @@
-# Unfold for Audiobookshelf
+# AudioLibrary for Audiobookshelf
 
 A native Apple player for [Audiobookshelf](https://www.audiobookshelf.org/), the self-hosted
 audiobook server: iPhone first (with CarPlay, which also brings it to Apple HomeView), then Mac
 and Apple TV. Sign in to your own Audiobookshelf server and listen, with your place kept on the
 server so every other app picks up where you stopped.
 
-Unfold is an independent app for Audiobookshelf. It is not made by the Audiobookshelf project.
+AudioLibrary is an independent app for Audiobookshelf. It is not made by the Audiobookshelf project.
+In the code, and in the rest of these pages, it is still called Unfold.
 
 ## Slice 1: your library and your place
 
