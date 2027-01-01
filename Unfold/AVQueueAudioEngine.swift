@@ -7,7 +7,7 @@ import UnfoldKit
 final class AVQueueAudioEngine: AudioEngine {
     var onEvent: ((AudioEngineEvent) -> Void)?
 
-    private let player = AVQueuePlayer()
+    private var player = AVQueuePlayer()
     private var urls: [URL] = []
     private var items: [AVPlayerItem] = []
     private var firstTrack = 0
@@ -35,6 +35,14 @@ final class AVQueueAudioEngine: AudioEngine {
     private var seeks = 0
 
     init() {
+        setUp()
+        #if os(iOS) || os(tvOS)
+        observeSession(AVAudioSession.sharedInstance())
+        #endif
+    }
+
+    /// Makes the player and the session what Unfold needs.
+    private func setUp() {
         #if DEBUG && targetEnvironment(simulator)
         // A simulator plays through the speakers of the Mac it is on, so tests are silent. The audio still
         // plays and its time runs. Launched with `-sound YES` it is heard.
@@ -44,9 +52,7 @@ final class AVQueueAudioEngine: AudioEngine {
             Task { @MainActor in self?.checkForStop() }
         }
         #if os(iOS) || os(tvOS)
-        let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
-        observeSession(session)
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .spokenAudio, policy: .longFormAudio)
         #endif
     }
 
@@ -302,6 +308,9 @@ final class AVQueueAudioEngine: AudioEngine {
                 if reason == .oldDeviceUnavailable { self?.outputWentAway() }
             }
         }
+        center.addObserver(forName: AVAudioSession.mediaServicesWereResetNotification, object: session, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.audioWasReset() }
+        }
     }
 
     /// The player may have been seen stopping before the notification that says why.
@@ -316,6 +325,18 @@ final class AVQueueAudioEngine: AudioEngine {
         guard isInterrupted else { return }
         isInterrupted = false
         if mayResume { onEvent?(.mayResume) }
+    }
+
+    /// The system's audio broke down and started anew: the player and all it had are dead. Nothing plays again until
+    /// the listener asks for it.
+    private func audioWasReset() {
+        ramp?.cancel()
+        pause()
+        player = AVQueuePlayer()
+        setUp()
+        urls = []
+        enqueue(from: TrackPosition(track: 0, offset: 0))
+        onEvent?(.reset)
     }
 
     /// Headphones pulled out: the book must not carry on through the speaker, nor start by itself.

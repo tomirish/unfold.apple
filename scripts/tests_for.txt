@@ -105,7 +105,9 @@ Mac/ : - | -
 Rough/ : - | -
 TV/ : - | -
 
-# The scripts. How the tests are started concerns all of them.
+# The scripts. How the tests are picked and started concerns all of them.
+scripts/pick_tests.py : all | all
+scripts/tests_for.txt : all | all
 scripts/run_tests.sh : all | all
 scripts/test_app.sh : all | -
 scripts/test_app_split.py : all | -
@@ -119,6 +121,7 @@ UnfoldKit/Sources/UnfoldKit/Appearance.swift : all | -
 UnfoldKit/Sources/UnfoldKit/BookFiles.swift : BookFileApp BookPage EbookApp | -
 UnfoldKit/Sources/UnfoldKit/BookTimeline.swift : all | @slow
 UnfoldKit/Sources/UnfoldKit/BookTitle.swift : all | -
+UnfoldKit/Sources/UnfoldKit/BoundedNumber.swift : all | @slow
 UnfoldKit/Sources/UnfoldKit/CoverShelf.swift : all | -
 UnfoldKit/Sources/UnfoldKit/DayBooks.swift : StatsPage | -
 UnfoldKit/Sources/UnfoldKit/Downloads.swift : all | @slow

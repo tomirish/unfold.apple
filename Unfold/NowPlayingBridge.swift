@@ -7,17 +7,21 @@ import UnfoldKit
 final class NowPlayingBridge {
     private let player: Player
     private let client: ABSClient
-    private var artwork: MPMediaItemArtwork?
+    private let store: DownloadStore
+    private(set) var artwork: MPMediaItemArtwork?
     private var artworkFor: String?
+    /// The book whose cover is on its way.
+    private var artworkComing: String?
     /// What the system was told last.
     private var card: NowPlayingCard?
     private var applied: Applied?
     let feed: NowPlayingFeed
 
-    init(player: Player, client: ABSClient) {
+    init(player: Player, client: ABSClient, store: DownloadStore) {
         feed = NowPlayingFeed(player: player)
         self.player = player
         self.client = client
+        self.store = store
         let center = MPRemoteCommandCenter.shared()
         center.changePlaybackRateCommand.supportedPlaybackRates = BookSpeeds.choices.map { NSNumber(value: $0) }
         on(center.playCommand) { await $0.resume() }
@@ -56,6 +60,7 @@ final class NowPlayingBridge {
     func clear() {
         artwork = nil
         artworkFor = nil
+        artworkComing = nil
         card = nil
         for command in Self.commands { command.removeTarget(nil) }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
@@ -78,8 +83,15 @@ final class NowPlayingBridge {
             card = nil
             MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
         case .card(let new):
+            let starts = new.isMoving && card?.isMoving != true
             card = new
-            if artworkFor != new.bookID { loadArtwork(for: new.bookID) }
+            if artworkFor != new.bookID {
+                artworkFor = new.bookID
+                artwork = nil
+                loadMissingArtwork()
+            } else if starts {
+                loadMissingArtwork()
+            }
             write()
         }
     }
@@ -120,13 +132,16 @@ final class NowPlayingBridge {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
-    private func loadArtwork(for id: String) {
-        artworkFor = id
-        artwork = nil
-        let client = self.client
-        Task { [weak self] in
-            guard let data = try? await client.cover(of: id, width: 600), let image = PlatformImage(data: data) else { return }
+    /// The book's cover as the app's pages have it: kept, from its download, or else from the server. One that did not
+    /// come is asked for again at the next Play and when the connection is back.
+    func loadMissingArtwork() {
+        guard let id = artworkFor, artwork == nil, artworkComing != id else { return }
+        artworkComing = id
+        Task { [weak self, client, store] in
+            let image = await CoverStore.shared.image(for: id, pixels: 600, client: client, saved: store)
             guard let self, self.artworkFor == id else { return }
+            self.artworkComing = nil
+            guard let image else { return }
             self.artwork = Self.artwork(image)
             // The place has moved on since the last card, which is what the time below is for.
             self.write()

@@ -26,15 +26,33 @@ struct BuildScriptTests {
 
     /// A new file with no row would have a release run every test, and a new test file would run in no release.
     @Test func everyFileIsInTheTableOfTests() throws {
-        let picker = URL(filePath: #filePath).appending(path: "../../../../scripts/pick_tests.py").standardizedFileURL
-        let check = Process(), answer = Pipe()
-        check.executableURL = URL(filePath: "/usr/bin/env")
-        check.arguments = ["python3", picker.path(percentEncoded: false), "check"]
-        (check.standardOutput, check.standardError) = (answer, answer)
-        try check.run()
+        let (status, words) = try Self.python(["scripts/pick_tests.py", "check"])
+        #expect(status == 0, "scripts/tests_for.txt: \(words)")
+    }
+
+    /// What both sides' tests are made of needs those of both, and how they are picked concerns all of them.
+    @Test(arguments: [("UnfoldKit/Tests/UnfoldKitTests/MadeUpEbook.swift", "EbookApp | all"), ("UnfoldKit/Tests/UnfoldKitTests/Support.swift", "- | all"),
+                      ("scripts/tests_for.txt", "all | all"), ("scripts/pick_tests.py", "all | all")])
+    func aChangeNeedsTheTestsThatUseIt(path: String, needed: String) throws {
+        let ask = """
+            import sys; sys.path.insert(0, "scripts"); import pick_tests
+            sides = pick_tests.needed_by(sys.argv[1], pick_tests.read_table()[0])
+            print(" | ".join("all" if side is None else " ".join(sorted(side)) or "-" for side in sides))
+            """
+        #expect(try Self.python(["-B", "-c", ask, path]).words == needed + "\n")
+    }
+
+    /// Runs it in the repo's folder, with what it said.
+    private static func python(_ arguments: [String]) throws -> (status: Int32, words: String) {
+        let run = Process(), answer = Pipe()
+        run.executableURL = URL(filePath: "/usr/bin/env")
+        run.arguments = ["python3"] + arguments
+        run.currentDirectoryURL = URL(filePath: #filePath).appending(path: "../../../..").standardizedFileURL
+        (run.standardOutput, run.standardError) = (answer, answer)
+        try run.run()
         let words = String(decoding: answer.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
-        check.waitUntilExit()
-        #expect(check.terminationStatus == 0, "scripts/tests_for.txt: \(words)")
+        run.waitUntilExit()
+        return (run.terminationStatus, words)
     }
 
     @Test func aBareCallIsFound() throws {

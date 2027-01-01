@@ -174,6 +174,7 @@ final class AppModel {
 
     /// The connection is back, or listening got through again.
     private func serverMayBeBack() async {
+        bridge?.loadMissingArtwork()
         await sendOfflineListening()
         if library?.error != nil { await library?.load() }
         if let client { await downloads.resume(with: client, includingFailed: false) }
@@ -353,7 +354,7 @@ final class AppModel {
         let photo = ProfilePhoto(account: saved.account, store: downloadStore)
         self.photo = photo
         followDownloads()
-        self.bridge = NowPlayingBridge(player: player, client: client)
+        self.bridge = NowPlayingBridge(player: player, client: client, store: downloadStore)
         startTicker()
         let transport = self.transport
         Task {

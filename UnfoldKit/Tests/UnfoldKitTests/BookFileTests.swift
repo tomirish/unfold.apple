@@ -358,7 +358,7 @@ struct OpenedFileTests {
         if case .ready = file.state {} else { Issue.record("\(file.state)") }
     }
 
-    @Test(arguments: [(400, "doesn't have this file"), (404, "doesn't have this file"), (500, "(500)")])
+    @Test(arguments: [(400, "doesn't have this file"), (404, "doesn't have this file"), (500, "The server had a problem.")])
     func aRefusalSaysWhyAndTryAgainWorks(status: Int, words: String) async {
         let calls = Counter()
         let file = opened(FakeTransport { _ in HTTPResponse(status: calls.next() == 1 ? status : 200, body: pdf) })

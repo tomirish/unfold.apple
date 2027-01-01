@@ -69,6 +69,8 @@ struct BookOpeningTests {
     private final class Clock {
         var now = Date(timeIntervalSince1970: 1000)
         var waits: [TimeInterval] = []
+        /// The screen it plays on goes away.
+        var leaves = false
     }
 
     private func opening(_ clock: Clock) -> BookOpening {
@@ -103,15 +105,15 @@ struct BookOpeningTests {
 
     @Test func oneThatLeftTheScreenGoesOnWhereItWouldBe() async {
         let clock = Clock()
-        var leaves = true
+        clock.leaves = true
         let opening = BookOpening(now: { clock.now }, wait: { left in
             clock.now += min(left, 0.5)
-            if leaves { throw CancellationError() }
+            if clock.leaves { throw CancellationError() }
             clock.waits.append(left)
         })
         await opening.run(moves: true)
         #expect(!opening.isOpen && opening.share(at: clock.now) == BookOpening.share(after: 0.5))
-        leaves = false
+        clock.leaves = false
         await opening.run(moves: true)
         #expect(opening.isOpen && abs(clock.waits[0] - (BookOpening.length - 0.5)) < 1e-6)
     }

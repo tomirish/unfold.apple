@@ -94,6 +94,8 @@ struct SoundWaveTurnTests {
     private final class Clock {
         var now = Date(timeIntervalSince1970: 1000)
         var waits: [TimeInterval] = []
+        /// The screen it plays on goes away.
+        var leaves = false
     }
 
     private func turn(_ clock: Clock) -> SoundWaveTurn {
@@ -126,15 +128,15 @@ struct SoundWaveTurnTests {
 
     @Test func oneThatLeftTheScreenGoesOnWhereItWouldBe() async {
         let clock = Clock()
-        var leaves = true
+        clock.leaves = true
         let turn = SoundWaveTurn(now: { clock.now }, wait: { left in
             clock.now += min(left, 0.5)
-            if leaves { throw CancellationError() }
+            if clock.leaves { throw CancellationError() }
             clock.waits.append(left)
         })
         await turn.run(moves: true)
         #expect(!turn.isStill && turn.time(at: clock.now) == 0.5)
-        leaves = false
+        clock.leaves = false
         await turn.run(moves: true)
         #expect(turn.isStill && abs(clock.waits[0] - (Self.length - 0.5)) < 1e-6)
     }
