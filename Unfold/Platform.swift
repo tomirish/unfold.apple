@@ -18,6 +18,12 @@ typealias PlatformImage = NSImage
 extension Image {
     init(platform image: PlatformImage) { self.init(nsImage: image) }
 }
+
+extension NSColor {
+    /// The Mac's own for what these are on the iPhone.
+    static let systemBackground = windowBackgroundColor
+    static let secondarySystemBackground = controlBackgroundColor
+}
 #endif
 
 extension EnvironmentValues {
@@ -52,6 +58,15 @@ extension View {
     @ViewBuilder func inPageColumn() -> some View {
         #if os(iOS)
         modifier(PageColumn())
+        #else
+        self
+        #endif
+    }
+
+    /// What the window is called on the Mac. Elsewhere the page says it itself.
+    @ViewBuilder func windowTitle(_ title: String) -> some View {
+        #if os(macOS)
+        navigationTitle(title)
         #else
         self
         #endif

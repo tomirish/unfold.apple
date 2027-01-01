@@ -246,10 +246,17 @@ Until 2026-12-31 it was called Unfold, and the code still uses that name.
 
 ## Mac
 
-- A native Mac app on the same code: a sidebar (Continue Listening, All Books, Downloads,
-  Profile, and Users for admins), a grid of covers with search, filter and sort, the book
-  page, and a player bar along the bottom with chapters, speed, the sleep timer and Details,
-  Chapters, Bookmarks, Playback History and Up Next in popovers. The Controls menu has the same keys as the iPad.
+- A native Mac app on the same code, with the iPad's own pages in a window of the Mac's: in the sidebar Continue
+  Listening, All Books and every list (Series, Authors, Narrators, Lists, Up Next, Downloads, Bookmarks, New, Ebooks)
+  with how many there are, then Profile, and Users for admins. The order and the hidden lists of an iPhone stay on
+  that iPhone: here all of them show, in this order.
+- All Books starts as covers, with who wrote each and what is left of it. Point at a cover to play it; a right click
+  has what holding it has on the iPhone. What is opened from a page lies on top of it, with Back.
+- In the toolbar: list or covers, Filter and Sort, Refresh, and a search over books, series, authors and narrators.
+  With more than one library on the server its name there is the way to the others.
+- A player bar along the bottom with chapters, speed, the sleep timer and Details, Chapters, Bookmarks, Playback
+  History and Up Next in popovers. The Controls menu has the same keys as the iPad. Sign Out is at the foot of the
+  sidebar and asks first.
 - Comes through TestFlight with the iPhone and iPad app, as the same version.
 - Sandboxed, with outgoing network only. Downloads and offline listening work as on the phone.
 

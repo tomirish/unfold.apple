@@ -13,15 +13,22 @@ public final class BookLayouts {
     public enum Screen: String, CaseIterable, Sendable {
         case books, series, authors, narrators, ebooks, lists, new, upNext, downloads, bookmarks
 
-        /// Covers where a picture stands for many books, a list where there is something to read.
-        var usual: BookLayout {
+        /// Covers where a picture stands for many books, a list where there is something to read. A Mac's window has room
+        /// for the covers of every book.
+        func usual(onMac: Bool) -> BookLayout {
             switch self {
             case .series, .authors, .narrators: .grid
-            case .books, .ebooks, .lists, .new, .upNext, .downloads, .bookmarks: .list
+            case .books: onMac ? .grid : .list
+            case .ebooks, .lists, .new, .upNext, .downloads, .bookmarks: .list
             }
         }
     }
 
+    #if os(macOS)
+    private static let isMac = true
+    #else
+    private static let isMac = false
+    #endif
     private var chosen: [Screen: BookLayout]
     private let defaults: UserDefaults
 
@@ -33,7 +40,7 @@ public final class BookLayouts {
     }
 
     public subscript(screen: Screen) -> BookLayout {
-        get { chosen[screen] ?? screen.usual }
+        get { chosen[screen] ?? screen.usual(onMac: Self.isMac) }
         set {
             chosen[screen] = newValue
             defaults.set(newValue.rawValue, forKey: Self.key(screen))

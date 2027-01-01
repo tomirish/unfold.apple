@@ -7,6 +7,38 @@ enum ProfileStop: Hashable {
     case book(String), stats, finishedBooks
 }
 
+/// Profile, and what is opened from it.
+struct ProfileTab: View {
+    let library: LibraryModel
+    let player: Player
+    let client: ABSClient
+    @Bindable var navigation: Navigation
+    let openPlayer: () -> Void
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        NavigationStack(path: $navigation.profilePath) {
+            if let stats = app.stats {
+                ProfileView(client: client, library: library, model: stats, strip: navigation.recentStrip) { stop in
+                    switch stop {
+                    case .book(let id): navigation.profilePath.append(.book(id))
+                    case .stats: navigation.profilePath.append(.stats)
+                    case .finishedBooks: navigation.profilePath.append(.finishedBooks)
+                    }
+                }
+                .windowTitle("Profile")
+                .navigationDestination(for: LibraryStop.self) { stop in
+                    if let browse = app.browse {
+                        LibraryStopPage(stop: stop, tools: LibraryTools(library: library, browse: browse, player: player, client: client) {
+                            navigation.profilePath.append($0)
+                        }, path: $navigation.profilePath, openPlayer: openPlayer)
+                    }
+                }
+            }
+        }
+    }
+}
+
 /// Who is signed in and their books: the photo, three numbers, the way to Listening Stats, and the books they listened to
 /// last. On an iPad, and an open Duo held sideways, the books are at the right. Nothing is set here but the photo.
 struct ProfileView: View {

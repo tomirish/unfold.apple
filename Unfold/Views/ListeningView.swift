@@ -296,55 +296,6 @@ private struct DiscoverRow: View {
     }
 }
 
-/// A title that opens everything there is of what stands under it.
-struct MoreTitle: View {
-    let title: String
-    let open: () -> Void
-
-    init(_ title: String, open: @escaping () -> Void) {
-        self.title = title
-        self.open = open
-    }
-
-    var body: some View {
-        Button(action: open) {
-            HStack(spacing: 6) {
-                Text(title).font(.title2.bold()).multilineTextAlignment(.leading)
-                Image(systemName: "chevron.forward").font(.headline).foregroundStyle(.secondary).accessibilityHidden(true)
-            }
-            .contentShape(.rect)
-        }
-        .buttonStyle(.plain)
-        .accessibilityHint("Shows the whole list")
-        .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// All of Discover, as a list.
-struct DiscoverPage: View {
-    let tools: LibraryTools
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        let books = app.discover?.books ?? []
-        ScrollView {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(books) { book in
-                    LibraryRow(book: book, tools: tools)
-                    Divider()
-                }
-            }
-            .padding(.horizontal)
-            .padding(.bottom)
-            .frame(maxWidth: 700)
-            .frame(maxWidth: .infinity)
-        }
-        .overlay { if books.isEmpty { ContentUnavailableView("No Books Here Now", systemImage: "binoculars") } }
-        .navigationTitle("Discover")
-        .inlineTitle()
-    }
-}
-
 /// The right half of a wide Library while nothing is opened there: the player, with the book heard last when none is
 /// loaded. Before any was begun, books to begin.
 struct PlayerHalf: View {

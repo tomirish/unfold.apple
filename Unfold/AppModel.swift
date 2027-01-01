@@ -277,7 +277,7 @@ final class AppModel {
         return MarkedBook(id: id, title: next?.title ?? "", author: next?.author ?? "", duration: next?.duration ?? 0)
     }
 
-    private func title(of bookID: String) -> String? {
+    func title(of bookID: String) -> String? {
         library?.books.first { $0.id == bookID }?.title ?? downloads.downloaded.first { $0.id == bookID }?.title
             ?? upNext?.books.first { $0.id == bookID }?.title
     }

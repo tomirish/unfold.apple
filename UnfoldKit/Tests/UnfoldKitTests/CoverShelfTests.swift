@@ -135,6 +135,11 @@ struct CoverShelfTests {
 
 @MainActor
 struct BookLayoutTests {
+    @Test func everyBookStartsAsACoverOnTheMacAlone() {
+        #expect(BookLayouts.Screen.books.usual(onMac: true) == .grid && BookLayouts.Screen.books.usual(onMac: false) == .list)
+        for screen in BookLayouts.Screen.allCases where screen != .books { #expect(screen.usual(onMac: true) == screen.usual(onMac: false)) }
+    }
+
     @Test func eachScreenRemembersItsOwn() {
         let defaults = MemoryDefaults()
         let layouts = BookLayouts(defaults: defaults)

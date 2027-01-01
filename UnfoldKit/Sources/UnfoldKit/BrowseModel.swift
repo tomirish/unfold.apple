@@ -233,7 +233,8 @@ public final class BrowseModel {
     /// Nil until they were loaded.
     public var bookmarks: [BookmarkGroup]? { marks.map { BookmarkGroup.groups(of: $0, in: books) } }
 
-    private var books: [BookSummary] { showsDownloadsOnly ? downloaded : library.books }
+    /// The books of the library, or those on the device that stand in for them.
+    public var books: [BookSummary] { showsDownloadsOnly ? downloaded : library.books }
 
     private var sorted: Shelves? { order == .mostBooks ? now?.byCount : now?.byName }
 

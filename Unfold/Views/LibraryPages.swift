@@ -1,6 +1,8 @@
 import SwiftUI
 import UnfoldKit
 
+// The iPhone's and iPad's way to the lists. The Mac has its sidebar and toolbar for it (`MacLibraryView`).
+#if os(iOS)
 /// The whole library on one page: the books, with what is being heard, the search and a box for each list above
 /// them. Scrolled down, search and boxes become one line on top. A list opens on top of it, with that line too
 /// (`LibraryTopPage`). Beside the player only the other books in progress are there.
@@ -70,7 +72,7 @@ struct LibraryTopPage: View {
                 // Not a bar over the page: with one the system hid the line and the top of the page behind its blur.
                 VStack(spacing: 0) {
                     ListLine(navigation: navigation)
-                    list(page)
+                    LibraryListPage(page: page, tools: tools, navigation: navigation, chosen: chosen)
                 }
             }
         }
@@ -82,27 +84,6 @@ struct LibraryTopPage: View {
         .navigationTitle("")
         .inlineTitle()
         .toolbarBackgroundVisibility(isBarAtSide ? .hidden : .automatic, for: .navigationBar)
-    }
-
-    @ViewBuilder private func list(_ page: BookLayouts.Screen) -> some View {
-        switch page {
-        case .books, .series, .authors, .narrators:
-            ShelvesPage(page: page, tools: tools, navigation: navigation, chosen: chosen).refreshable { await tools.library.load() }
-        case .ebooks:
-            EbooksPage(tools: tools, navigation: navigation, chosen: chosen).refreshable {
-                await tools.library.load()
-                await tools.browse.loadEbooks()
-            }
-        case .lists:
-            ListsPage(tools: tools, navigation: navigation, chosen: chosen).refreshable {
-                await tools.library.load()
-                await tools.browse.loadLists()
-            }
-        case .new: NewPage(tools: tools, navigation: navigation, chosen: chosen).refreshable { await tools.library.load() }
-        case .upNext: UpNextPage(tools: tools)
-        case .downloads: DownloadsView(tools: tools)
-        case .bookmarks: BookmarksPage(tools: tools)
-        }
     }
 }
 
@@ -144,11 +125,7 @@ private struct LibraryHead: View {
     @ViewBuilder private var title: some View {
         let name = Text(library.current?.name ?? "Library").font(.largeTitle.bold())
         if library.libraries.count > 1 {
-            Menu {
-                Picker("Library", selection: Binding(get: { library.current?.id }, set: choose)) {
-                    ForEach(library.libraries) { Text($0.name).tag(Optional($0.id)) }
-                }
-            } label: {
+            LibraryMenu(library: library, navigation: navigation) {
                 HStack(spacing: 6) {
                     name.lineLimit(1).minimumScaleFactor(0.5)
                     Image(systemName: "chevron.down").font(.headline).foregroundStyle(.secondary)
@@ -160,12 +137,6 @@ private struct LibraryHead: View {
         } else {
             name.lineLimit(1).minimumScaleFactor(0.5).accessibilityAddTraits(.isHeader)
         }
-    }
-
-    private func choose(_ id: String?) {
-        guard let choice = library.libraries.first(where: { $0.id == id }), choice != library.current else { return }
-        navigation.libraryPath = []
-        Task { await library.choose(choice) }
     }
 }
 
@@ -190,17 +161,7 @@ private struct BooksButtons: View {
         HStack(spacing: 0) {
             LayoutButton(layout: Bindable(navigation.layouts)[.books]).frame(width: 46, height: 44).contentShape(.rect)
             Menu {
-                // No pickers: a menu leaves out the name over those.
-                Section("Show") {
-                    ForEach(ProgressFilter.allCases, id: \.self) { choice in
-                        Toggle(choice.title, isOn: Binding { library.filter == choice } set: { _ in library.filter = choice })
-                    }
-                }
-                Section("Sort By") {
-                    ForEach(BookSort.allCases, id: \.self) { choice in
-                        Toggle(choice.title, isOn: Binding { library.sort == choice } set: { _ in library.sort = choice })
-                    }
-                }
+                FilterChoices(library: library)
             } label: {
                 Label("Filter and Sort", systemImage: "line.3.horizontal.decrease")
                     .foregroundStyle(library.filter == .all ? AnyShapeStyle(.primary) : AnyShapeStyle(.tint))
@@ -233,7 +194,6 @@ private struct SearchBox: View {
 
 /// A box for each list, with how many there are in it. Two columns, and one for the largest text.
 private struct ListBoxes: View {
-    let browse: BrowseModel
     let navigation: Navigation
     @Environment(AppModel.self) private var app
     @Environment(\.dynamicTypeSize) private var type
@@ -245,7 +205,7 @@ private struct ListBoxes: View {
                     HStack(spacing: 6) {
                         Text(list.title).lineLimit(1).minimumScaleFactor(0.7)
                         Spacer(minLength: 0)
-                        if let count = count(of: list) { Text("\(count)").foregroundStyle(.secondary).monospacedDigit() }
+                        if let count = list.count(in: app) { Text("\(count)").foregroundStyle(.secondary).monospacedDigit() }
                         Image(systemName: "chevron.forward").font(.caption2.bold()).foregroundStyle(.tertiary).accessibilityHidden(true)
                     }
                     .font(.subheadline)
@@ -258,21 +218,6 @@ private struct ListBoxes: View {
                 .buttonStyle(.plain)
                 .contextMenu { Button("Hide \(list.title)", systemImage: "eye.slash") { withAnimation { navigation.lists[list] = false } } }
             }
-        }
-    }
-
-    /// Nil while nobody knows.
-    private func count(of list: BookLayouts.Screen) -> Int? {
-        switch list {
-        // Bookmarks would need a request each time one is added in the player, and New is the latest of all there are.
-        case .books, .new, .bookmarks: nil
-        case .series: browse.isWorking ? nil : browse.series.count
-        case .authors: browse.isWorking ? nil : browse.authors.count
-        case .narrators: browse.isWorking ? nil : browse.narrators.count
-        case .ebooks: browse.ebooks?.count
-        case .lists: browse.lists?.count
-        case .upNext: app.upNext?.books.count
-        case .downloads: app.downloads.downloaded.count
         }
     }
 }
@@ -349,6 +294,196 @@ private struct ListLine: View {
     }
 }
 
+/// Every book, or those the menu picks, under everything else there is on the page.
+private struct BooksPage<Head: View>: View {
+    let tools: LibraryTools
+    let navigation: Navigation
+    let isBesidePage: Bool
+    let chosen: LibraryStop?
+    @ViewBuilder let head: Head
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    /// Search and boxes went up out of sight, and are the line on top.
+    @State private var isFlat = false
+
+    private var hasBooks: Bool { !tools.browse.books.isEmpty }
+
+    var body: some View {
+        BooksWall(tools: tools, navigation: navigation, chosen: chosen) {
+            VStack(alignment: .leading, spacing: 12) {
+                head
+                SignInNotice(library: tools.library)
+            }
+            .padding(.horizontal)
+            if !isBesidePage { CurrentBooks(tools: tools, navigation: navigation) }
+            if hasBooks {
+                VStack(spacing: 10) {
+                    SearchBox { navigation.isSearching = true }
+                    ListBoxes(navigation: navigation)
+                }
+                .padding(.horizontal)
+                .onGeometryChange(for: Bool.self) { [height = ListLine.height] in $0.frame(in: .named("books")).maxY < height } action: { isFlat = $0 }
+                if isBesidePage { AlsoStarted(tools: tools) }
+            }
+        } buttons: {
+            BooksButtons(library: tools.library, navigation: navigation)
+        }
+        .coordinateSpace(.named("books"))
+        // Before the line: it scrolls too, and with a refresh of its own its words were gone under a status bar.
+        .refreshable { await tools.library.load() }
+        .overlay(alignment: .top) {
+            if isFlat, hasBooks { ListLine(navigation: navigation).transition(.opacity) }
+        }
+        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isFlat)
+    }
+}
+#endif
+
+/// The way to the server's other libraries.
+struct LibraryMenu<Name: View>: View {
+    let library: LibraryModel
+    let navigation: Navigation
+    @ViewBuilder let name: Name
+
+    var body: some View {
+        Menu {
+            Picker("Library", selection: Binding(get: { library.current?.id }, set: choose)) {
+                ForEach(library.libraries) { Text($0.name).tag(Optional($0.id)) }
+            }
+        } label: {
+            name
+        }
+    }
+
+    private func choose(_ id: String?) {
+        guard let choice = library.libraries.first(where: { $0.id == id }), choice != library.current else { return }
+        navigation.libraryPath = []
+        Task { await library.choose(choice) }
+    }
+}
+
+/// Which books are shown and in what order, for a menu.
+struct FilterChoices: View {
+    let library: LibraryModel
+
+    var body: some View {
+        // No pickers: a menu leaves out the name over those.
+        Section("Show") {
+            ForEach(ProgressFilter.allCases, id: \.self) { choice in
+                Toggle(choice.title, isOn: Binding { library.filter == choice } set: { _ in library.filter = choice })
+            }
+        }
+        Section("Sort By") {
+            ForEach(BookSort.allCases, id: \.self) { choice in
+                Toggle(choice.title, isOn: Binding { library.sort == choice } set: { _ in library.sort = choice })
+            }
+        }
+    }
+}
+
+/// The books with what they are and how many over them.
+struct BooksWall<Above: View, Buttons: View>: View {
+    let tools: LibraryTools
+    let navigation: Navigation
+    let chosen: LibraryStop?
+    @ViewBuilder let above: Above
+    @ViewBuilder let buttons: Buttons
+
+    private var library: LibraryModel { tools.library }
+
+    var body: some View {
+        let _ = Redraws.count("BooksPage")
+        let all = tools.browse.books, shown = library.arranged(all)
+        LibraryWall(page: .books, things: shown, layout: navigation.layouts[.books], places: navigation.places) {
+            VStack(alignment: .leading, spacing: 18) {
+                above
+                if all.isEmpty {
+                    LibraryEmpty(library: library).frame(maxWidth: .infinity).padding(.top, 60)
+                } else {
+                    heading(shown.count)
+                    if shown.isEmpty {
+                        ContentUnavailableView("No \(library.filter.title) Books", systemImage: "line.3.horizontal.decrease.circle")
+                    }
+                }
+            }
+            .padding(.top, 8)
+        } row: { book in
+            LibraryRow(book: book, isChosen: chosen == .book(book.id), tools: tools)
+        } cell: { book in
+            CoverCell(book: book, isChosen: chosen == .book(book.id), tools: tools)
+        }
+        .onChange(of: library.sort) { navigation.places.forget(.books) }
+        .onChange(of: library.filter) { navigation.places.forget(.books) }
+        .onChange(of: library.current?.id) { navigation.places.forget(.books) }
+    }
+
+    /// What the books below are, as the filter has them: a filter must be seen. With the buttons for them, under it where
+    /// they don't fit beside it.
+    private func heading(_ count: Int) -> some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) {
+                title(count)
+                Spacer(minLength: 0)
+                allButtons
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                title(count)
+                allButtons
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal)
+        .padding(.top, 4)
+    }
+
+    private func title(_ count: Int) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            if tools.browse.showsDownloadsOnly {
+                MoreTitle("Downloads") { tools.open(.downloads) }
+            } else {
+                Text(library.filter == .all ? "All Books" : library.filter.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
+            }
+            Text("\(count)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit().accessibilityLabel(bookCount(count))
+        }
+    }
+
+    private var allButtons: some View {
+        HStack(spacing: 12) {
+            if library.filter != .all { Button("Show All") { library.filter = .all }.font(.subheadline).buttonStyle(.borderless) }
+            buttons
+        }
+    }
+}
+
+/// The page of one list: on the iPhone under the line with all of them, on the Mac beside the sidebar.
+struct LibraryListPage: View {
+    let page: BookLayouts.Screen
+    let tools: LibraryTools
+    let navigation: Navigation
+    /// What is open beside the page.
+    let chosen: LibraryStop?
+
+    var body: some View {
+        switch page {
+        case .books, .series, .authors, .narrators:
+            ShelvesPage(page: page, tools: tools, navigation: navigation, chosen: chosen).refreshable { await tools.library.load() }
+        case .ebooks:
+            EbooksPage(tools: tools, navigation: navigation, chosen: chosen).refreshable {
+                await tools.library.load()
+                await tools.browse.loadEbooks()
+            }
+        case .lists:
+            ListsPage(tools: tools, navigation: navigation, chosen: chosen).refreshable {
+                await tools.library.load()
+                await tools.browse.loadLists()
+            }
+        case .new: NewPage(tools: tools, navigation: navigation, chosen: chosen).refreshable { await tools.library.load() }
+        case .upNext: UpNextPage(tools: tools)
+        case .downloads: DownloadsView(tools: tools)
+        case .bookmarks: BookmarksPage(tools: tools)
+        }
+    }
+}
+
 extension BookLayouts.Screen {
     var title: String {
         switch self {
@@ -362,6 +497,38 @@ extension BookLayouts.Screen {
         case .upNext: PlayerPanel.upNext.title
         case .downloads: "Downloads"
         case .bookmarks: "Bookmarks"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .books: "book.closed"
+        case .series: "books.vertical"
+        case .authors: "person"
+        case .narrators: "waveform"
+        case .ebooks: "book"
+        case .lists: "list.bullet.rectangle"
+        case .new: "sparkles"
+        case .upNext: PlayerPanel.upNext.symbol
+        case .downloads: "arrow.down.circle"
+        case .bookmarks: "bookmark"
+        }
+    }
+
+    /// How many there are in it. Nil while nobody knows.
+    @MainActor func count(in app: AppModel) -> Int? {
+        guard let browse = app.browse, let library = app.library else { return nil }
+        return switch self {
+        // Bookmarks would need a request each time one is added in the player, and New is the latest of all there are.
+        case .new, .bookmarks: nil
+        case .books: library.books.isEmpty ? nil : library.books.count
+        case .series: browse.isWorking ? nil : browse.series.count
+        case .authors: browse.isWorking ? nil : browse.authors.count
+        case .narrators: browse.isWorking ? nil : browse.narrators.count
+        case .ebooks: browse.ebooks?.count
+        case .lists: browse.lists?.count
+        case .upNext: app.upNext?.books.count
+        case .downloads: app.downloads.downloaded.count
         }
     }
 }
@@ -415,7 +582,13 @@ struct LibraryWall<Thing: Identifiable, Top: View, Row: View, Cell: View>: View 
     @ViewBuilder let top: () -> Top
     @ViewBuilder let row: (Thing) -> Row
     @ViewBuilder let cell: (Thing) -> Cell
+    #if os(macOS)
+    @ScaledMetric(relativeTo: .footnote) private var scaled: CGFloat = 130
+    private let gap: CGFloat = 22, rowGap: CGFloat = 24
+    #else
     @ScaledMetric(relativeTo: .footnote) private var scaled: CGFloat = 104
+    private let gap: CGFloat = 14, rowGap: CGFloat = 16
+    #endif
     @Environment(\.dynamicTypeSize) private var type
     /// Very large text gets one column on a phone: in two its words are cut.
     private var cover: CGFloat { type.isAccessibilitySize ? 240 : min(scaled, 160) }
@@ -437,7 +610,7 @@ struct LibraryWall<Thing: Identifiable, Top: View, Row: View, Cell: View>: View 
                         }
                         .scrollTargetLayout()
                     case .grid:
-                        LazyVGrid(columns: [GridItem(.adaptive(minimum: cover), spacing: 14, alignment: .top)], spacing: 16) {
+                        LazyVGrid(columns: [GridItem(.adaptive(minimum: cover), spacing: gap, alignment: .top)], spacing: rowGap) {
                             ForEach(things) { cell($0) }
                         }
                         .scrollTargetLayout()
@@ -451,7 +624,7 @@ struct LibraryWall<Thing: Identifiable, Top: View, Row: View, Cell: View>: View 
     }
 }
 
-/// Above a list: how to sort it, and list or covers.
+/// Above a list: how to sort it, and list or covers, which the Mac has in its toolbar.
 private struct ListChoices<Chips: View>: View {
     let page: BookLayouts.Screen
     let navigation: Navigation
@@ -461,109 +634,13 @@ private struct ListChoices<Chips: View>: View {
         HStack(spacing: 8) {
             chips
             Spacer(minLength: 0)
+            #if os(iOS)
             LayoutButton(layout: Bindable(navigation.layouts)[page])
                 .labelStyle(.iconOnly).font(.title3).buttonStyle(.plain).frame(width: 44, height: 44).contentShape(.rect)
+            #endif
         }
         .padding(.horizontal)
         .padding(.top, 8)
-    }
-}
-
-/// Every book, or those the menu picks, under everything else there is on the page.
-private struct BooksPage<Head: View>: View {
-    let tools: LibraryTools
-    let navigation: Navigation
-    let isBesidePage: Bool
-    let chosen: LibraryStop?
-    @ViewBuilder let head: Head
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    /// Search and boxes went up out of sight, and are the line on top.
-    @State private var isFlat = false
-
-    private var library: LibraryModel { tools.library }
-
-    var body: some View {
-        let _ = Redraws.count("BooksPage")
-        // When the library can't load, the books on the device stand in for it.
-        let all = tools.browse.showsDownloadsOnly ? tools.browse.downloaded : library.books
-        let shown = library.arranged(all)
-        LibraryWall(page: .books, things: shown, layout: navigation.layouts[.books], places: navigation.places) {
-            VStack(alignment: .leading, spacing: 18) {
-                VStack(alignment: .leading, spacing: 12) {
-                    head
-                    SignInNotice(library: library)
-                }
-                .padding(.horizontal)
-                if !isBesidePage { CurrentBooks(tools: tools, navigation: navigation) }
-                if all.isEmpty {
-                    LibraryEmpty(library: library).frame(maxWidth: .infinity).padding(.top, 60)
-                } else {
-                    VStack(spacing: 10) {
-                        SearchBox { navigation.isSearching = true }
-                        ListBoxes(browse: tools.browse, navigation: navigation)
-                    }
-                    .padding(.horizontal)
-                    .onGeometryChange(for: Bool.self) { [height = ListLine.height] in $0.frame(in: .named("books")).maxY < height } action: { isFlat = $0 }
-                    if isBesidePage { AlsoStarted(tools: tools) }
-                    heading(shown.count)
-                    if shown.isEmpty {
-                        ContentUnavailableView("No \(library.filter.title) Books", systemImage: "line.3.horizontal.decrease.circle")
-                    }
-                }
-            }
-            .padding(.top, 8)
-        } row: { book in
-            LibraryRow(book: book, isChosen: chosen == .book(book.id), tools: tools)
-        } cell: { book in
-            CoverCell(book: book, isChosen: chosen == .book(book.id), tools: tools)
-        }
-        .coordinateSpace(.named("books"))
-        // Before the line: it scrolls too, and with a refresh of its own its words were gone under a status bar.
-        .refreshable { await library.load() }
-        .overlay(alignment: .top) {
-            if isFlat, !all.isEmpty { ListLine(navigation: navigation).transition(.opacity) }
-        }
-        .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: isFlat)
-        .onChange(of: library.sort) { navigation.places.forget(.books) }
-        .onChange(of: library.filter) { navigation.places.forget(.books) }
-        .onChange(of: library.current?.id) { navigation.places.forget(.books) }
-    }
-
-    /// What the books below are, as the filter has them: a filter must be seen. With the buttons for them, under it where
-    /// they don't fit beside it.
-    private func heading(_ count: Int) -> some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 12) {
-                title(count)
-                Spacer(minLength: 0)
-                buttons
-            }
-            VStack(alignment: .leading, spacing: 8) {
-                title(count)
-                buttons
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
-        }
-        .padding(.horizontal)
-        .padding(.top, 4)
-    }
-
-    private func title(_ count: Int) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 8) {
-            if tools.browse.showsDownloadsOnly {
-                MoreTitle("Downloads") { tools.open(.downloads) }
-            } else {
-                Text(library.filter == .all ? "All Books" : library.filter.title).font(.title2.bold()).accessibilityAddTraits(.isHeader)
-            }
-            Text("\(count)").font(.subheadline).foregroundStyle(.secondary).monospacedDigit().accessibilityLabel(bookCount(count))
-        }
-    }
-
-    private var buttons: some View {
-        HStack(spacing: 12) {
-            if library.filter != .all { Button("Show All") { library.filter = .all }.font(.subheadline).buttonStyle(.borderless) }
-            BooksButtons(library: library, navigation: navigation)
-        }
     }
 }
 
@@ -692,6 +769,13 @@ private struct ShelfCell<Picture: View>: View {
     @ViewBuilder let picture: (CGFloat) -> Picture
     let open: () -> Void
     @Environment(\.dynamicTypeSize) private var type
+    #if os(macOS)
+    private static var nameFont: Font { .headline }
+    private static var detailFont: Font { .subheadline }
+    #else
+    private static var nameFont: Font { .footnote.weight(.medium) }
+    private static var detailFont: Font { .caption }
+    #endif
 
     var body: some View {
         Button(action: open) {
@@ -701,8 +785,8 @@ private struct ShelfCell<Picture: View>: View {
                         if isChosen { RoundedRectangle(cornerRadius: isRound ? 500 : 12).stroke(.tint, lineWidth: 3) }
                     }
                 VStack(alignment: isRound ? .center : .leading, spacing: 1) {
-                    Text(name).font(.footnote.weight(.medium)).lineLimit(type.isAccessibilitySize ? 5 : 2)
-                    Text(detail).font(.caption).foregroundStyle(.secondary)
+                    Text(name).font(Self.nameFont).lineLimit(type.isAccessibilitySize ? 5 : 2)
+                    Text(detail).font(Self.detailFont).foregroundStyle(.secondary)
                 }
                 .multilineTextAlignment(isRound ? .center : .leading)
             }
@@ -765,4 +849,37 @@ extension BookList {
     var detail: String { "\(kind == .playlist ? "Your list" : "Collection") · \(bookCount(books.count))" }
     /// The first three books that have one.
     var covers: [BookSummary] { Array(books.lazy.filter(\.hasCover).prefix(3)) }
+}
+
+/// What a screen of books shows while there are none: loading, what went wrong, or an empty library.
+struct LibraryEmpty: View {
+    @Environment(AppModel.self) private var app
+    let library: LibraryModel
+
+    var body: some View {
+        if !library.books.isEmpty || library.standsIn(for: app.downloads.downloaded) {
+            EmptyView()
+        } else if library.isLoading {
+            ProgressView("Loading your library")
+        } else if let error = library.error {
+            ContentUnavailableView {
+                Label("Can't Load Books", systemImage: "wifi.exclamationmark")
+            } description: {
+                Text(error.message)
+            } actions: {
+                Group {
+                    if app.signInNeeded {
+                        Button("Sign In") { app.isAskingToSignIn = true }
+                    } else {
+                        Button("Try Again") { Task { await library.load() } }
+                    }
+                }
+                .onAccent()
+                .buttonStyle(.borderedProminent)
+            }
+        } else {
+            ContentUnavailableView("No Books Yet", systemImage: "books.vertical",
+                                   description: Text("Books added to this library on your server show up here."))
+        }
+    }
 }

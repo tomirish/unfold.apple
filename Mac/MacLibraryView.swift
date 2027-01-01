@@ -1,27 +1,26 @@
 import SwiftUI
 import UnfoldKit
 
-/// What the sidebar picks.
-enum MacSection: Hashable {
-    case continueListening, all, downloaded, profile, users
-}
-
-/// The Mac window: a sidebar, a grid of covers, the book page, and the player bar along the bottom.
+/// The Mac window: a sidebar with every list, the page of one with what is opened from it, and the player bar along the
+/// bottom. The pages are the iPad's; only what is around them is the Mac's.
 struct MacLibraryView: View {
     @Environment(AppModel.self) private var app
-    @Bindable var library: LibraryModel
+    let library: LibraryModel
+    @Bindable var browse: BrowseModel
     let player: Player
     let client: ABSClient
-    @State private var section: MacSection? = .all
-    @State private var path: [String] = []
-    @State private var profilePath: [ProfileStop] = []
-    @State private var recentStrip = StripPlace()
+    @State private var navigation = Navigation()
     @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         // Below the whole split view: a page opened in one of its columns takes that column over.
         VStack(spacing: 0) {
-            columns
+            NavigationSplitView {
+                MacSidebar(navigation: navigation)
+            } detail: {
+                content
+            }
+            .searchable(text: $browse.query, placement: .toolbar, prompt: SearchView.prompt)
             PlayerNotice()
             if player.session != nil {
                 Divider()
@@ -31,95 +30,104 @@ struct MacLibraryView: View {
                 MacPlayerBar(player: player, client: client)
             }
         }
+        .environment(navigation)
         .environment(\.openFile) { openWindow(value: $0) }
-        .onChange(of: section) { path = [] }
+        .onChange(of: browse.query) { navigation.typed(browse.query) }
+        .onChange(of: navigation.isSearching) { if !navigation.isSearching { browse.query = "" } }
         .task {
             await library.load()
             await app.sendOfflineListening()
         }
-    }
-
-    private var columns: some View {
-        NavigationSplitView {
-            List(selection: $section) {
-                Section("Library") {
-                    Label("Continue Listening", systemImage: "play.circle").tag(MacSection.continueListening)
-                    Label("All Books", systemImage: "books.vertical").tag(MacSection.all)
-                    Label("Downloads", systemImage: "arrow.down.circle").tag(MacSection.downloaded)
-                }
-                Section("You") {
-                    Label("Profile", systemImage: "person.crop.circle").tag(MacSection.profile)
-                    if app.credentials?.isAdmin == true {
-                        Label("Users", systemImage: "person.2").tag(MacSection.users)
-                    }
-                }
-            }
-            .navigationSplitViewColumnWidth(min: 190, ideal: 220)
-            .safeAreaInset(edge: .bottom) { account }
-        } detail: {
-            content
-        }
+        // For the numbers in the sidebar.
+        .task(id: library.current?.id) { if browse.lists == nil { await browse.loadLists() } }
+        .task(id: library.books) { if !browse.areEbooksUpToDate { await browse.loadEbooks() } }
     }
 
     @ViewBuilder private var content: some View {
-        switch section ?? .all {
-        case .profile:
-            if let stats = app.stats {
-                NavigationStack(path: $profilePath) {
-                    ProfileView(client: client, library: library, model: stats, strip: recentStrip) { profilePath.append($0) }
-                        .navigationTitle("Profile")
-                        .navigationDestination(for: ProfileStop.self) { stop in
-                            switch stop {
-                            case .book(let id): BookView(bookID: id, player: player, client: client) {}.navigationTitle(bookTitle(id))
-                            case .stats: StatsView(client: client, library: library, model: stats) { profilePath.append(.book($0)) }
-                            case .finishedBooks: FinishedBooksPage(client: client, library: library, model: stats) { profilePath.append(.book($0)) }
+        if navigation.isSearching {
+            stack { SearchView(browse: browse, tools: tools).navigationTitle("Search") }
+        } else {
+            switch navigation.sidebarPage {
+            case .started:
+                stack {
+                    BookRows(books: library.continueListening, tools: tools)
+                        .overlay {
+                            if library.continueListening.isEmpty {
+                                ContentUnavailableView("No Books Started", systemImage: "play.circle", description: Text("A book you listen to shows up here."))
                             }
+                        }
+                        .navigationTitle("Continue Listening")
+                        .toolbar { refresh(.books) }
+                }
+            case .list(.books):
+                stack {
+                    BooksWall(tools: tools, navigation: navigation, chosen: nil) {} buttons: {}
+                        .navigationTitle(library.current?.name ?? "Library")
+                        .toolbar(removing: library.libraries.count > 1 ? .title : nil)
+                        .toolbar { booksToolbar }
+                }
+            case .list(let page):
+                stack {
+                    LibraryListPage(page: page, tools: tools, navigation: navigation, chosen: nil)
+                        .navigationTitle(page.title)
+                        .toolbar {
+                            if ![.upNext, .downloads, .bookmarks].contains(page) { LayoutButton(layout: Bindable(navigation.layouts)[page]) }
+                            refresh(page)
                         }
                 }
-            }
-        case .users:
-            NavigationStack { UsersView(model: UsersModel(api: client, myID: app.credentials?.userID ?? "")) }
-        case .continueListening, .all, .downloaded:
-            NavigationStack(path: $path) {
-                MacBookGrid(books: books, library: library, client: client) { path.append($0) }
-                    .safeAreaInset(edge: .top, spacing: 0) { notice }
-                    .navigationTitle(title)
-                    .navigationDestination(for: String.self) { id in
-                        BookView(bookID: id, player: player, client: client) {}
-                            .navigationTitle(bookTitle(id))
-                    }
-                    .searchable(text: $library.search)
-                    .toolbar {
-                        Menu("Filter and Sort", systemImage: "line.3.horizontal.decrease.circle") {
-                            Picker("Show", selection: $library.filter) {
-                                ForEach(ProgressFilter.allCases, id: \.self) { Text($0.title).tag($0) }
-                            }
-                            Picker("Sort By", selection: $library.sort) {
-                                ForEach(BookSort.allCases, id: \.self) { Text($0.title).tag($0) }
-                            }
-                        }
-                        Button("Refresh", systemImage: "arrow.clockwise") { Task { await library.load() } }
-                            .keyboardShortcut("r")
-                    }
+            case .profile: ProfileTab(library: library, player: player, client: client, navigation: navigation) {}
+            case .users: NavigationStack { UsersView(model: UsersModel(api: client, myID: app.credentials?.userID ?? "")) }
             }
         }
     }
 
-    private var title: String {
-        switch section ?? .all {
-        case .continueListening: "Continue Listening"
-        case .downloaded: "Downloads"
-        default: library.current?.name ?? "Library"
+    /// A page of the library, and what is opened on top of it.
+    private func stack(@ViewBuilder page: () -> some View) -> some View {
+        NavigationStack(path: $navigation.libraryPath) {
+            page()
+                .safeAreaInset(edge: .top, spacing: 0) { notice }
+                .navigationDestination(for: LibraryStop.self) { LibraryStopPage(stop: $0, tools: tools, path: $navigation.libraryPath) {} }
+        }
+        .id(navigation.sidebarRow)
+    }
+
+    private var tools: LibraryTools {
+        LibraryTools(library: library, browse: browse, player: player, client: client) { navigation.libraryPath.append($0) }
+    }
+
+    @ToolbarContentBuilder private var booksToolbar: some ToolbarContent {
+        if library.libraries.count > 1 {
+            ToolbarItem(placement: .navigation) {
+                LibraryMenu(library: library, navigation: navigation) { Text(library.current?.name ?? "Library").font(.headline) }
+            }
+            // Without a title nothing else keeps the buttons at the end.
+            ToolbarSpacer(.flexible)
+        }
+        ToolbarItemGroup {
+            LayoutButton(layout: Bindable(navigation.layouts)[.books])
+            Menu("Filter and Sort", systemImage: "line.3.horizontal.decrease") { FilterChoices(library: library) }
+            refresh(.books)
         }
     }
 
-    private func bookTitle(_ id: String) -> String {
-        library.books.first { $0.id == id }?.title ?? app.downloads.downloaded.first { $0.id == id }?.title ?? title
+    private func refresh(_ page: BookLayouts.Screen) -> some View {
+        Button("Refresh", systemImage: "arrow.clockwise") {
+            Task {
+                await library.load()
+                switch page {
+                case .lists: await browse.loadLists()
+                case .ebooks: await browse.loadEbooks()
+                case .bookmarks: await browse.loadBookmarks()
+                default: break
+                }
+            }
+        }
+        .keyboardShortcut("r")
     }
 
     /// Why the books below are not the whole story, in the words the phone uses.
     @ViewBuilder private var notice: some View {
-        if !library.books.isEmpty || !app.downloads.downloaded.isEmpty {
+        if !browse.books.isEmpty {
             if app.signInNeeded {
                 MacNotice(message: ABSError.signedOut.message, symbol: "person.crop.circle.badge.exclamationmark",
                           action: "Sign In") { app.isAskingToSignIn = true }
@@ -130,15 +138,35 @@ struct MacLibraryView: View {
             }
         }
     }
+}
 
-    private var books: [BookSummary] {
-        switch section ?? .all {
-        case .continueListening: library.continueListening
-        case .downloaded:
-            library.books.isEmpty ? app.downloads.downloaded.map(\.summary)
-                                  : library.shown.filter { library.downloadedIDs.contains($0.id) }
-        default: library.couldNotLoad && !app.downloads.downloaded.isEmpty ? app.downloads.downloaded.map(\.summary) : library.shown
+/// Every list with how many there are in it, then who is signed in.
+private struct MacSidebar: View {
+    @Bindable var navigation: Navigation
+    @Environment(AppModel.self) private var app
+    @State private var asksToSignOut = false
+
+    var body: some View {
+        List(selection: $navigation.sidebarRow) {
+            Section("Library") {
+                // Until what is being heard stands above the books.
+                Label("Continue Listening", systemImage: "play.circle").tag(SidebarPage.started)
+                row(.books, "All Books")
+                ForEach(ListLayout.sidebar, id: \.self) { row($0, $0.title) }
+            }
+            Section("You") {
+                Label("Profile", systemImage: "person.crop.circle").tag(SidebarPage.profile)
+                if app.credentials?.isAdmin == true {
+                    Label("Users", systemImage: "person.2").tag(SidebarPage.users)
+                }
+            }
         }
+        .navigationSplitViewColumnWidth(min: 190, ideal: 220)
+        .safeAreaBar(edge: .bottom) { account }
+    }
+
+    private func row(_ list: BookLayouts.Screen, _ title: String) -> some View {
+        Label(title, systemImage: list.symbol).badge(list.count(in: app).map { Text("\($0)") }).tag(SidebarPage.list(list))
     }
 
     private var account: some View {
@@ -149,8 +177,9 @@ struct MacLibraryView: View {
             if app.signInNeeded {
                 Button("Sign In") { app.isAskingToSignIn = true }.buttonStyle(.borderless)
             }
-            Button("Sign Out") { Task { await app.signOut() } }
+            Button("Sign Out") { asksToSignOut = true }
                 .buttonStyle(.borderless)
+                .signOutQuestion(isPresented: $asksToSignOut)
         }
         .font(.callout)
         .padding(12)
@@ -176,47 +205,6 @@ struct MacNotice: View {
             Divider()
         }
         .background(.bar)
-    }
-}
-
-/// Covers in a grid, each with its title and what is left.
-struct MacBookGrid: View {
-    let books: [BookSummary]
-    let library: LibraryModel
-    let client: ABSClient
-    let open: (String) -> Void
-
-    var body: some View {
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 160), spacing: 22, alignment: .top)], spacing: 26) {
-                ForEach(books) { book in
-                    Button { open(book.id) } label: {
-                        VStack(alignment: .leading, spacing: 6) {
-                            CoverView(bookID: book.id, client: client, size: 160)
-                                .shadow(radius: 6, y: 3)
-                            Text(book.title).font(.headline).lineLimit(2)
-                            Text(library.leftText(for: book)).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                        .frame(width: 160, alignment: .leading)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("\(book.title), \(book.author)")
-                }
-            }
-            .padding(24)
-        }
-        .overlay {
-            if books.isEmpty {
-                if library.isLoading {
-                    ProgressView()
-                } else if let error = library.error, library.books.isEmpty {
-                    ContentUnavailableView("Can't Load Books", systemImage: "wifi.exclamationmark", description: Text(error.message))
-                } else {
-                    ContentUnavailableView("No Books Yet", systemImage: "books.vertical")
-                }
-            }
-        }
     }
 }
 

@@ -6,6 +6,38 @@ enum MainTab: Hashable {
     case library, profile, settings
 }
 
+/// The pages behind the rows of Settings, in their order.
+enum SettingsPage: Hashable {
+    case playback, sleep, downloads, appearance, server, about
+
+    var title: String {
+        switch self {
+        case .playback: "Playback"
+        case .sleep: "Sleep Timer"
+        case .downloads: "Downloads"
+        case .appearance: "Appearance"
+        case .server: "Server"
+        case .about: "About"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .playback: "play.circle"
+        case .sleep: "moon.zzz"
+        case .downloads: "arrow.down.circle"
+        case .appearance: "paintpalette"
+        case .server: "server.rack"
+        case .about: "info.circle"
+        }
+    }
+}
+
+/// What the Mac's sidebar has a row for: the books in progress, all of them or a list, Profile, and the server's accounts.
+enum SidebarPage: Hashable {
+    case started, list(BookLayouts.Screen), profile, users
+}
+
 /// Where the person is: the tab, and what is open in each. One per signed-in window. The views are
 /// laid out again when the phone folds or turns, and this stays.
 @MainActor
@@ -27,6 +59,19 @@ final class Navigation {
     /// A list, or the search, on top of the Library's main page. Going from one list to the next stays one step from there.
     enum LibraryTop: Hashable { case search, list(BookLayouts.Screen) }
     var libraryTop: LibraryTop? { isSearching ? .search : libraryPage == .books ? nil : .list(libraryPage) }
+    /// The page beside the Mac's sidebar. The search lies over it.
+    private(set) var sidebarPage = SidebarPage.list(.books)
+    /// The row that is marked in the sidebar: none during the search, which any row ends, the one it began from too.
+    var sidebarRow: SidebarPage? {
+        get { isSearching ? nil : sidebarPage }
+        set {
+            guard let newValue else { return }
+            isSearching = false
+            libraryPath = []
+            profilePath = []
+            sidebarPage = newValue
+        }
+    }
     /// Which lists the Library shows, and in which order.
     var lists: ListLayout {
         didSet {
@@ -80,6 +125,13 @@ final class Navigation {
     func go(to page: BookLayouts.Screen) {
         isSearching = false
         libraryPage = page
+    }
+
+    /// Something was typed in the Mac's search field, which is always there: what it finds goes over all that was opened
+    /// in the Library. With nothing in the field the page is back.
+    func typed(_ query: String) {
+        isSearching = !query.trimmingCharacters(in: .whitespaces).isEmpty
+        if isSearching { libraryPath = [] }
     }
 
     /// A tab was tapped. The one that is open goes back to its main page: the system sees to that, but not in the half of

@@ -45,6 +45,11 @@ struct ListLayoutTests {
         #expect(ListLayout(from: defaults) == layout)
     }
 
+    /// Nothing can be turned on or off there, so none may be missing.
+    @Test func theMacsSidebarHasEveryList() {
+        #expect(ListLayout.sidebar.count == ListLayout().rows.count && Set(ListLayout.sidebar) == Set(ListLayout().rows))
+    }
+
     @Test func listsMoveAsAListMovesThem() {
         var layout = ListLayout()
         var list = layout.rows

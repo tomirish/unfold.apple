@@ -1,23 +1,6 @@
 import SwiftUI
 import UnfoldKit
 
-extension BookLayouts.Screen {
-    var symbol: String {
-        switch self {
-        case .books: "book.closed"
-        case .series: "books.vertical"
-        case .authors: "person"
-        case .narrators: "waveform"
-        case .ebooks: "book"
-        case .lists: "list.bullet.rectangle"
-        case .new: "sparkles"
-        case .upNext: PlayerPanel.upNext.symbol
-        case .downloads: "arrow.down.circle"
-        case .bookmarks: "bookmark"
-        }
-    }
-}
-
 /// The lists of the Library: on or off, in any order. Every change is on the page at once.
 struct CustomizeLists: View {
     @Bindable var navigation: Navigation

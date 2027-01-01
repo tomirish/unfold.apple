@@ -112,36 +112,3 @@ struct SignInNotice: View {
         }
     }
 }
-
-/// What a screen of books shows while there are none: loading, what went wrong, or an empty library.
-struct LibraryEmpty: View {
-    @Environment(AppModel.self) private var app
-    let library: LibraryModel
-
-    var body: some View {
-        if !library.books.isEmpty || library.standsIn(for: app.downloads.downloaded) {
-            EmptyView()
-        } else if library.isLoading {
-            ProgressView("Loading your library")
-        } else if let error = library.error {
-            ContentUnavailableView {
-                Label("Can't Load Books", systemImage: "wifi.exclamationmark")
-            } description: {
-                Text(error.message)
-            } actions: {
-                Group {
-                    if app.signInNeeded {
-                        Button("Sign In") { app.isAskingToSignIn = true }
-                    } else {
-                        Button("Try Again") { Task { await library.load() } }
-                    }
-                }
-                .buttonStyle(.borderedProminent)
-                .foregroundStyle(Color("OnAccent"))
-            }
-        } else {
-            ContentUnavailableView("No Books Yet", systemImage: "books.vertical",
-                                   description: Text("Books added to this library on your server show up here."))
-        }
-    }
-}

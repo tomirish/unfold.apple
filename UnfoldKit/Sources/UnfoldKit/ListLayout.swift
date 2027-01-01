@@ -8,6 +8,8 @@ public struct ListLayout: Equatable, Sendable {
     /// Every list there is, in the order the page has them at first, and those a new listener has to turn on.
     static let all: [List] = [.series, .authors, .ebooks, .new, .upNext, .downloads, .narrators, .lists, .bookmarks]
     private static let offAtFirst: Set<List> = [.narrators, .lists, .bookmarks]
+    /// The Mac's sidebar has room for every list, in an order of its own.
+    public static let sidebar: [List] = [.series, .authors, .narrators, .lists, .upNext, .downloads, .bookmarks, .new, .ebooks]
     /// What everybody had before New came.
     private static let beforeNew: [List] = [.series, .authors, .narrators, .lists, .upNext, .downloads, .bookmarks]
     /// All of them, those that are off too.

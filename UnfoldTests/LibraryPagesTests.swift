@@ -58,6 +58,60 @@ struct LibraryPlaceTests {
         #expect(navigation.libraryPath.count == 3 && navigation.libraryPage == .books)
     }
 
+    /// The Mac's sidebar. What was opened from a list goes with it.
+    @Test func aRowOfTheSidebarShowsItsPage() {
+        let navigation = Navigation(defaults: defaults)
+        #expect(navigation.sidebarRow == .list(.books))
+        navigation.libraryPath = [.book("b1")]
+        navigation.profilePath = [.stats]
+        navigation.sidebarRow = .list(.series)
+        #expect(navigation.sidebarRow == .list(.series) && navigation.libraryPath.isEmpty && navigation.profilePath.isEmpty)
+        // The Mac lets go of a row with a Command-click: the page stays, and so does its mark.
+        navigation.sidebarRow = nil
+        #expect(navigation.sidebarRow == .list(.series))
+    }
+
+    /// The Mac's field is always there: what is typed lies over any page, and with nothing in it that page is back.
+    @Test func typingOpensTheSearchAndAnEmptyFieldEndsIt() {
+        let navigation = Navigation(defaults: defaults)
+        navigation.sidebarRow = .profile
+        navigation.profilePath = [.stats]
+        navigation.typed("  ")
+        #expect(!navigation.isSearching && navigation.sidebarRow == .profile)
+        navigation.typed("no")
+        #expect(navigation.isSearching && navigation.sidebarRow == nil && navigation.sidebarPage == .profile)
+        // More letters show what they find, over a book opened from the finds.
+        navigation.libraryPath = [.book("b1")]
+        navigation.typed("nor")
+        #expect(navigation.isSearching && navigation.libraryPath.isEmpty)
+        navigation.typed("")
+        #expect(!navigation.isSearching && navigation.sidebarRow == .profile && navigation.profilePath == [.stats])
+    }
+
+    /// The row it came from too, which is not marked meanwhile.
+    @Test func anyRowEndsTheSearch() {
+        let navigation = Navigation(defaults: defaults)
+        navigation.typed("no")
+        navigation.libraryPath = [.book("b1")]
+        navigation.sidebarRow = .list(.books)
+        #expect(!navigation.isSearching && navigation.sidebarRow == .list(.books) && navigation.libraryPath.isEmpty)
+    }
+
+    /// The Mac's sidebar has the books among the lists, with how many there are once they are here.
+    @Test func everyListSaysHowManyItHas() async throws {
+        let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)"))
+        let app = AppModel(store: InMemorySecretStore(person()), transport: OnePageTests.PageServer(begun: []), downloadStore: store) { SilentEngine() }
+        await app.start()
+        let library = try #require(app.library), browse = try #require(app.browse)
+        #expect(BookLayouts.Screen.books.count(in: app) == nil && BookLayouts.Screen.series.count(in: app) == nil)
+        await library.load()
+        await browse.settled()
+        #expect(BookLayouts.Screen.books.count(in: app) == 37 && BookLayouts.Screen.series.count(in: app) == 3)
+        #expect(BookLayouts.Screen.lists.count(in: app) == nil && BookLayouts.Screen.bookmarks.count(in: app) == nil)
+        await browse.loadLists()
+        #expect(BookLayouts.Screen.lists.count(in: app) == 1 && BookLayouts.Screen.downloads.count(in: app) == 0)
+    }
+
     /// The small bar is away only while the card of its own book is on the screen, or on a wide page the player.
     @Test func theBarGivesWayToItsOwnCardAndToThePlayer() {
         let navigation = Navigation(defaults: defaults)

@@ -66,6 +66,25 @@ private struct RecapFollower: ViewModifier {
     }
 }
 
+extension View {
+    /// Asked before signing out.
+    func signOutQuestion(isPresented: Binding<Bool>) -> some View { modifier(SignOutQuestion(isPresented: isPresented)) }
+}
+
+private struct SignOutQuestion: ViewModifier {
+    @Binding var isPresented: Bool
+    @Environment(AppModel.self) private var app
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog("Sign out?", isPresented: $isPresented, titleVisibility: .visible) {
+            Button("Sign Out", role: .destructive) { Task { await app.signOut() } }
+        } message: {
+            Text("Your downloads stay on this device until someone else signs in on it. "
+                + "Listening your server does not have yet stays too, and is sent when you sign in again.")
+        }
+    }
+}
+
 /// A grouped card, as Apple's own summary screens have.
 struct Card<Content: View>: View {
     @ViewBuilder let content: Content
@@ -196,5 +215,17 @@ extension Color {
     #else
     static let page = Color(uiColor: .systemGroupedBackground)
     static let card = Color(uiColor: .secondarySystemGroupedBackground)
+    #endif
+}
+
+/// How often the body of each larger view ran, for the test that a playing book redraws the small
+/// bar and nothing else.
+@MainActor
+enum Redraws {
+    #if DEBUG
+    private(set) static var counts: [String: Int] = [:]
+    static func count(_ view: String) { counts[view, default: 0] += 1 }
+    #else
+    static func count(_ view: String) {}
     #endif
 }

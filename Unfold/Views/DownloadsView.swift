@@ -27,7 +27,7 @@ struct DownloadsView: View {
             if let ahead = app.ahead, !ahead.waiting.isEmpty { waiting(ahead) }
         }
         .listStyle(.plain)
-        .navigationBarTitleDisplayMode(.inline)
+        .inlineTitle()
         .task(id: downloads.downloaded.map(\.id)) { await measure() }
         .confirmationDialog("Remove these downloads?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),
                             titleVisibility: .visible, presenting: leaving) { group in
@@ -60,7 +60,7 @@ struct DownloadsView: View {
                     .accessibilityLabel("\(group.series?.name ?? "Other Books") options")
                 }
             }
-            .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 16))
+            .headingSides()
         }
     }
 
@@ -74,12 +74,12 @@ struct DownloadsView: View {
                     }
             }
         } header: {
-            ListHeading("Waiting").listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 16))
+            ListHeading("Waiting").headingSides()
         } footer: {
             Text(ahead.usesMobileData ? "These come after the ones above, in the order they play."
                                       : "These come after the ones above, in the order they play, over Wi-Fi only.")
                 .panelFooter()
-                .listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16))
+                .headingSides(bottom: 8)
         }
     }
 

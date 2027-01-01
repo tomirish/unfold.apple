@@ -103,12 +103,7 @@ private struct ServerPage: View {
             }
             Section {
                 Button("Sign Out", role: .destructive) { asksToSignOut = true }
-                    .confirmationDialog("Sign out?", isPresented: $asksToSignOut, titleVisibility: .visible) {
-                        Button("Sign Out", role: .destructive) { Task { await app.signOut() } }
-                    } message: {
-                        Text("Your downloads stay on this device until someone else signs in on it. "
-                            + "Listening your server does not have yet stays too, and is sent when you sign in again.")
-                    }
+                    .signOutQuestion(isPresented: $asksToSignOut)
             }
         }
         .onAppear {
@@ -166,49 +161,5 @@ private struct DownloadSettingsPage: View {
             let store = app.downloadStore, books = books
             (used, room) = await Task.detached { (books.reduce(0) { $0 + store.size(of: $1) }, store.room) }.value
         }
-    }
-}
-
-/// Every bookmark by book, the book marked last first. A tap plays from there.
-struct BookmarksPage: View {
-    let tools: LibraryTools
-
-    private var browse: BrowseModel { tools.browse }
-
-    var body: some View {
-        let groups = browse.bookmarks ?? []
-        List {
-            if !groups.isEmpty, let error = browse.bookmarksError {
-                Label(error.message, systemImage: "wifi.exclamationmark").font(.subheadline).frame(minHeight: 44).inLibraryList()
-            }
-            ForEach(groups) { group in
-                Section {
-                    LibraryRow(book: group.book, tools: tools).inLibraryList()
-                    ForEach(group.bookmarks) { mark in
-                        Button { Task { await tools.player.play(mark) } } label: {
-                            TimedRow(seconds: mark.time) { Text(mark.title) }.padding(.vertical, 11).frame(minHeight: 44)
-                        }
-                        .inLibraryList()
-                        .tint(.primary)
-                        .accessibilityHint("Plays from here")
-                    }
-                }
-            }
-        }
-        .listStyle(.plain)
-        .overlay {
-            if groups.isEmpty {
-                if let error = browse.bookmarksError {
-                    CantLoad(title: "Can't Load Bookmarks", error: error) { await browse.loadBookmarks() }
-                } else if browse.bookmarks == nil {
-                    ProgressView()
-                } else {
-                    ContentUnavailableView("No Bookmarks Yet", systemImage: "bookmark",
-                                           description: Text("Add one in the player, and it shows up here."))
-                }
-            }
-        }
-        .task { await browse.loadBookmarks() }
-        .refreshable { await browse.loadBookmarks() }
     }
 }

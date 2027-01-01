@@ -51,8 +51,8 @@ struct MacRootView: View {
     var body: some View {
         @Bindable var app = app
         Group {
-            if let library = app.library, let player = app.player, let client = app.client {
-                MacLibraryView(library: library, player: player, client: client)
+            if let library = app.library, let browse = app.browse, let player = app.player, let client = app.client {
+                MacLibraryView(library: library, browse: browse, player: player, client: client)
             } else if app.isStarting {
                 ProgressView()
             } else {

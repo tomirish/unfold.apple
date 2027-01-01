@@ -8,9 +8,13 @@ struct UpNextPanel: View {
     let upNext: UpNextModel
     let ahead: AheadDownloads
     let client: ABSClient
-    #if os(iOS)
     /// For the rows of the page in the Library. Nil in the player, where there is no page for a book.
     var tools: LibraryTools?
+
+    #if os(macOS)
+    private static let coverMenu = "right-click", moving = "Drag a book to change the order."
+    #else
+    private static let coverMenu = "hold", moving = "Hold a book and drag it to change the order."
     #endif
 
     var body: some View {
@@ -25,10 +29,13 @@ struct UpNextPanel: View {
             if !upNext.fromSeries.isEmpty { series }
             if upNext.books.isEmpty { nothing }
             // It says itself what it does.
-            Section { pageEdges(UpNextSettingsRows(upNext: upNext)) }
+            Section {
+                if tools != nil { UpNextSettingsRows(upNext: upNext).listSides(top: 8, bottom: 8) } else { UpNextSettingsRows(upNext: upNext) }
+            }
             #if os(macOS)
-            // The Mac has no Downloads page to have them.
-            DownloadSettingsSection(title: "Downloads", ahead: ahead)
+            // Until the Mac has a window for its settings.
+            let downloads = DownloadSettingsSection(title: "Downloads", ahead: ahead)
+            if tools != nil { downloads.listSides(top: 8, bottom: 8) } else { downloads }
             #endif
         }
         #if os(iOS)
@@ -48,8 +55,13 @@ struct UpNextPanel: View {
         } header: {
             heading("Your Picks")
         } footer: {
-            if upNext.picked.count > 1 { pageEdges(Text("Hold a book and drag it to change the order.").panelFooter()) }
+            if upNext.picked.count > 1 { orderHint }
         }
+    }
+
+    @ViewBuilder private var orderHint: some View {
+        let hint = Text(Self.moving).panelFooter()
+        if tools != nil { hint.headingSides(bottom: 8) } else { hint }
     }
 
     private var series: some View {
@@ -65,39 +77,23 @@ struct UpNextPanel: View {
     private var nothing: some View {
         Section {
             ContentUnavailableView("Nothing Up Next", systemImage: PlayerPanel.upNext.symbol,
-                                   description: Text("Add a book from its page, or hold its cover. The rest of a series comes by itself."))
+                                   description: Text("Add a book from its page, or \(Self.coverMenu) its cover. The rest of a series comes by itself."))
         }
     }
 
     @ViewBuilder private func row(_ book: UpNextBook) -> some View {
         let first = upNext.picked.first?.id, moveUp = first == book.id || !upNext.picked.contains(book) ? nil : { self.moveUp(book) }
-        #if os(iOS)
         if let tools {
             LibraryRow(book: tools.summary(of: book), isAway: tools.library.isOffline && !tools.library.downloadedIDs.contains(book.id), moveUp: moveUp, tools: tools)
                 .inLibraryList()
         } else {
             UpNextRow(book: book, client: client).bookMenu(book.id, moveUp: moveUp)
         }
-        #else
-        UpNextRow(book: book, client: client).bookMenu(book.id, moveUp: moveUp)
-        #endif
     }
 
     /// On the page all of it begins and ends where the rows do.
-    @ViewBuilder private func pageEdges(_ part: some View) -> some View {
-        #if os(iOS)
-        if tools != nil { part.listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 8, trailing: 16)) } else { part }
-        #else
-        part
-        #endif
-    }
-
     @ViewBuilder private func heading(_ title: String) -> some View {
-        #if os(iOS)
-        if tools != nil { ListHeading(title).listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: 0, trailing: 16)) } else { Text(title) }
-        #else
-        Text(title)
-        #endif
+        if tools != nil { ListHeading(title).headingSides() } else { Text(title) }
     }
 
     private func moveUp(_ book: UpNextBook) {
@@ -192,7 +188,12 @@ struct DownloadSettingsSection: View {
         } header: {
             if let title { Text(title) }
         } footer: {
-            Text("Downloads the book you're in and the next ones after five minutes of listening. 5 GB always stay free.")
+            let about = Text("Downloads the book you're in and the next ones after five minutes of listening. 5 GB always stay free.")
+            #if os(macOS)
+            about.panelFooter()
+            #else
+            about
+            #endif
         }
         Section {
             Toggle("Use Cellular Data", isOn: $ahead.usesMobileData).disabled(ahead.ahead == .off)

@@ -3,24 +3,28 @@ import UnfoldKit
 
 /// One field over the whole library, or what is on this device when it can't load. The answers come in
 /// groups: an author on top with their series and books below, then the narrators.
-/// It stands in the place of the page until it is cancelled.
+/// It stands in the place of the page until it is cancelled, on the Mac until nothing is in the field.
 struct SearchView: View {
     static let prompt = "Books, series, authors, narrators"
     @Bindable var browse: BrowseModel
     let tools: LibraryTools
+    #if os(iOS)
     /// What was opened from it, which lies beside it on a wide screen.
     let stops: [LibraryStop]
     let close: () -> Void
+    @FocusState private var isTyping: Bool
+    #endif
     /// The groups shown in full.
     @State private var opened: Set<String> = []
-    @FocusState private var isTyping: Bool
 
     private var isBlank: Bool { browse.query.trimmingCharacters(in: .whitespaces).isEmpty }
 
     var body: some View {
         let _ = Redraws.count("SearchView")
         VStack(spacing: 0) {
+            #if os(iOS)
             field
+            #endif
             ScrollView {
                 if !isBlank {
                     LazyVStack(alignment: .leading, spacing: 0) {
@@ -45,14 +49,17 @@ struct SearchView: View {
                 }
             }
         }
+        #if os(iOS)
         // Back from a book, what was found is there, and no keyboard over it.
         .onAppear { if isBlank { isTyping = true } }
         // Beside a page the field stays on the screen, and would keep the keyboard over what was opened.
         .onChange(of: stops) { isTyping = false }
+        #endif
         .onChange(of: browse.query) { opened = [] }
     }
 
-    /// Not the system's: that one lives in a bar, and the page has none.
+    #if os(iOS)
+    /// Not the system's: that one lives in a bar, and the page has none. The Mac's is in its toolbar.
     private var field: some View {
         HStack(spacing: 12) {
             HStack(spacing: 8) {
@@ -83,6 +90,7 @@ struct SearchView: View {
         .padding(.horizontal)
         .padding(.vertical, 8)
     }
+    #endif
 
     private func shelves(_ title: String, _ shelves: [Shelf]) -> some View {
         group(title, shelves, first: 4) { shelf in

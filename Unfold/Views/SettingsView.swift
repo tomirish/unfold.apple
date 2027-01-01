@@ -1,33 +1,6 @@
 import SwiftUI
 import UnfoldKit
 
-/// The pages behind the rows of Settings, in their order.
-enum SettingsPage: Hashable {
-    case playback, sleep, downloads, appearance, server, about
-
-    var title: String {
-        switch self {
-        case .playback: "Playback"
-        case .sleep: "Sleep Timer"
-        case .downloads: "Downloads"
-        case .appearance: "Appearance"
-        case .server: "Server"
-        case .about: "About"
-        }
-    }
-
-    var symbol: String {
-        switch self {
-        case .playback: "play.circle"
-        case .sleep: "moon.zzz"
-        case .downloads: "arrow.down.circle"
-        case .appearance: "paintpalette"
-        case .server: "server.rack"
-        case .about: "info.circle"
-        }
-    }
-}
-
 /// A row for each group of settings, one for the server and one about the app. A row opens its page; in a wide window the two are side by side, as in
 /// the Library, with Playback at first, and the rows can be put away.
 struct SettingsView: View {

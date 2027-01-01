@@ -76,11 +76,29 @@ struct LibraryRow: View {
 extension View {
     /// The same row in a list of the system's, which can be swiped and dragged: its edges, and the line under it.
     func inLibraryList() -> some View {
-        listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
+        listSides()
             .listRowBackground(Color(.systemBackground))
             .alignmentGuide(.listRowSeparatorLeading) { _ in 0 }
             .alignmentGuide(.listRowSeparatorTrailing) { $0.width }
             .listSectionSeparator(.hidden, edges: .top)
+    }
+
+    /// A row that begins and ends where those of the other pages do. The Mac's lists put 8 points of their own beside it.
+    func listSides(top: CGFloat = 0, bottom: CGFloat = 0) -> some View {
+        #if os(macOS)
+        listRowInsets(EdgeInsets(top: top, leading: 8, bottom: bottom, trailing: 8))
+        #else
+        listRowInsets(EdgeInsets(top: top, leading: 16, bottom: bottom, trailing: 16))
+        #endif
+    }
+
+    /// The same for what stands over and under the rows, where the Mac takes no insets.
+    func headingSides(bottom: CGFloat = 0) -> some View {
+        #if os(macOS)
+        padding(.horizontal, 8)
+        #else
+        listRowInsets(EdgeInsets(top: 8, leading: 16, bottom: bottom, trailing: 16))
+        #endif
     }
 }
 
@@ -92,6 +110,30 @@ struct ListHeading: View {
 
     var body: some View {
         Text(title).font(.title3.bold()).foregroundStyle(Color.primary).textCase(nil).frame(minHeight: 44).accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// A title that opens everything there is of what stands under it.
+struct MoreTitle: View {
+    let title: String
+    let open: () -> Void
+
+    init(_ title: String, open: @escaping () -> Void) {
+        self.title = title
+        self.open = open
+    }
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 6) {
+                Text(title).font(.title2.bold()).multilineTextAlignment(.leading)
+                Image(systemName: "chevron.forward").font(.headline).foregroundStyle(.secondary).accessibilityHidden(true)
+            }
+            .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .accessibilityHint("Shows the whole list")
+        .accessibilityAddTraits(.isHeader)
     }
 }
 
@@ -153,23 +195,72 @@ struct CoverCell: View {
     var isChosen = false
     let tools: LibraryTools
     @Environment(\.dynamicTypeSize) private var type
+    #if os(macOS)
+    @State private var isPointedAt = false
+    #else
+    private let isPointedAt = false
+    #endif
 
     var body: some View {
         Button { tools.open(.book(book.id)) } label: {
             VStack(alignment: .leading, spacing: 6) {
                 Square { CoverView(bookID: book.id, client: tools.client, size: $0) }
-                    .overlay(alignment: .bottom) { CoverPlace(book: book, library: tools.library) }
+                    .overlay(alignment: .bottom) { if !isPointedAt { CoverPlace(book: book, library: tools.library) } }
                     .overlay { if isChosen { RoundedRectangle(cornerRadius: 12).stroke(.tint, lineWidth: 3) } }
+                #if os(macOS)
+                CoverWords(book: book, library: tools.library)
+                #else
                 Text(book.title).font(.footnote.weight(.medium)).lineLimit(type.isAccessibilitySize ? 4 : 2, reservesSpace: !type.isAccessibilitySize).multilineTextAlignment(.leading)
+                #endif
             }
             .contentShape(.rect)
             .accessibilityElement(children: .combine)
         }
         .buttonStyle(.plain)
+        #if os(macOS)
+        .overlay(alignment: .top) {
+            if isPointedAt { Square { _ in Color.clear }.overlay(alignment: .bottomTrailing) { PlayOnCover(book: book, player: tools.player) } }
+        }
+        .onHover { isPointedAt = $0 && !book.isPDF }
+        #endif
         .accessibilityAddTraits(isChosen ? .isSelected : [])
         .bookMenu(book.id, isPlayable: book.isPlayable, isPDF: book.isPDF)
     }
 }
+
+#if os(macOS)
+/// Under a cover there is room for who wrote it and what is left of it. A view of its own: the places move while a book plays.
+private struct CoverWords: View {
+    let book: BookSummary
+    let library: LibraryModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(book.title).font(.headline)
+            Group {
+                Text(book.author)
+                Text(library.leftText(for: book)).monospacedDigit()
+            }
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
+        }
+        .lineLimit(1)
+    }
+}
+
+/// Play on the cover the pointer is over, in the place of its marks. Without a pointer it is in the menu of the book.
+private struct PlayOnCover: View {
+    let book: BookSummary
+    let player: Player
+
+    var body: some View {
+        PlayBookButton(book: book, player: player)
+            .symbolRenderingMode(.palette)
+            .foregroundStyle(Color("OnAccent"), .tint)
+            .shadow(radius: 3)
+    }
+}
+#endif
 
 /// What stands for a series, an author, a narrator or a list: its covers, or the author's photo.
 struct ShelfPicture: View {

@@ -22,17 +22,18 @@ struct LibraryStopPage: View {
         case .finishedBooks: if let stats = app.stats { FinishedBooksPage(client: tools.client, library: tools.library, model: stats) { tools.open(.book($0)) } }
         case .book(let id):
             BookView(bookID: id, player: tools.player, client: tools.client, openPlayer: openPlayer).id(id)
+                .windowTitle(app.title(of: id) ?? "")
                 .environment(\.openSeries) { Navigation.goToSeries($0, in: &path) }
         case .shelf(let id):
             // As it is now: the library may load again while the page is open.
             if let shelf = tools.browse.shelf(id) {
-                ShelfPage(shelf: shelf, tools: tools)
+                ShelfPage(shelf: shelf, tools: tools).windowTitle(shelf.name)
             } else {
                 Gone(isWorking: tools.browse.isWorking)
             }
         case .list(let id):
             if let list = tools.browse.lists?.first(where: { $0.id == id }) {
-                ListPage(list: list, tools: tools, openPlayer: openPlayer)
+                ListPage(list: list, tools: tools, openPlayer: openPlayer).windowTitle(list.name)
             } else {
                 Gone(isWorking: tools.browse.isWorking)
             }
@@ -49,6 +50,86 @@ struct UpNextPage: View {
         if let upNext = app.upNext, let ahead = app.ahead {
             UpNextPanel(player: tools.player, upNext: upNext, ahead: ahead, client: tools.client, tools: tools).listStyle(.plain)
         }
+    }
+}
+
+/// Books one below the other.
+struct BookRows: View {
+    let books: [BookSummary]
+    let tools: LibraryTools
+
+    var body: some View {
+        ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                ForEach(books) { book in
+                    LibraryRow(book: book, tools: tools)
+                    Divider()
+                }
+            }
+            .padding(.horizontal)
+            .padding(.bottom)
+            .frame(maxWidth: 700)
+            .frame(maxWidth: .infinity)
+        }
+    }
+}
+
+/// All of Discover, as a list.
+struct DiscoverPage: View {
+    let tools: LibraryTools
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        let books = app.discover?.books ?? []
+        BookRows(books: books, tools: tools)
+            .overlay { if books.isEmpty { ContentUnavailableView("No Books Here Now", systemImage: "binoculars") } }
+            .navigationTitle("Discover")
+            .inlineTitle()
+    }
+}
+
+/// Every bookmark by book, the book marked last first. A tap plays from there.
+struct BookmarksPage: View {
+    let tools: LibraryTools
+
+    private var browse: BrowseModel { tools.browse }
+
+    var body: some View {
+        let groups = browse.bookmarks ?? []
+        List {
+            if !groups.isEmpty, let error = browse.bookmarksError {
+                Label(error.message, systemImage: "wifi.exclamationmark").font(.subheadline).frame(minHeight: 44).inLibraryList()
+            }
+            ForEach(groups) { group in
+                Section {
+                    LibraryRow(book: group.book, tools: tools).inLibraryList()
+                    ForEach(group.bookmarks) { mark in
+                        Button { Task { await tools.player.play(mark) } } label: {
+                            TimedRow(seconds: mark.time) { Text(mark.title) }.padding(.vertical, 11).frame(minHeight: 44).contentShape(.rect)
+                        }
+                        .rowButton()
+                        .inLibraryList()
+                        .tint(.primary)
+                        .accessibilityHint("Plays from here")
+                    }
+                }
+            }
+        }
+        .listStyle(.plain)
+        .overlay {
+            if groups.isEmpty {
+                if let error = browse.bookmarksError {
+                    CantLoad(title: "Can't Load Bookmarks", error: error) { await browse.loadBookmarks() }
+                } else if browse.bookmarks == nil {
+                    ProgressView()
+                } else {
+                    ContentUnavailableView("No Bookmarks Yet", systemImage: "bookmark",
+                                           description: Text("Add one in the player, and it shows up here."))
+                }
+            }
+        }
+        .task { await browse.loadBookmarks() }
+        .refreshable { await browse.loadBookmarks() }
     }
 }
 
@@ -269,6 +350,17 @@ private struct SeriesProgress: View {
     }
 }
 
+#if os(macOS)
+/// The pointer held down along a line, or a click on it.
+struct AlongTheLine: View {
+    let moved: (CGFloat) -> Void
+    let ended: (CGFloat) -> Void
+
+    var body: some View {
+        Color.clear.contentShape(.rect).gesture(DragGesture(minimumDistance: 0).onChanged { moved($0.location.x) }.onEnded { ended($0.location.x) })
+    }
+}
+#else
 /// A finger along a line, or a tap on it. Up and down still scroll the page, which a SwiftUI drag would stop.
 struct AlongTheLine: UIViewRepresentable {
     let moved: (CGFloat) -> Void
@@ -326,6 +418,7 @@ struct AlongTheLine: UIViewRepresentable {
         }
     }
 }
+#endif
 
 /// One line that plays the next book of the series, whichever cover lies open in the strip. All of it is the
 /// button. A view of its own: it follows the places.
