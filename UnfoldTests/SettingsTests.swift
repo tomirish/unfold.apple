@@ -260,8 +260,8 @@ struct SettingsTests {
     @Test func everyRowHasItsPage() async throws {
         let app = await start(isAdmin: true)
         let expected: [(SettingsPage, [String])] = [
-            (.server, ["Address", "books.example.com", "Signed In As", "demo", "All on your server", "Last Synced", "Users", "Sign Out"]),
-            (.about, [AppName.name, AppName.version, "Audiobookshelf", "Version 2.39.0", "independent app"]),
+            (.server, ["Address", "books.example.com", "Audiobookshelf", "Version 2.39.0", "Signed In As", "demo", "All on your server", "Last Synced", "Users", "Sign Out"]),
+            (.about, [AppName.name, AppName.version, "independent app"]),
             (.playback, ["Skip Back"]),
             (.sleep, ["Auto Sleep Timer"]),
             (.downloads, ["Download Ahead"]),

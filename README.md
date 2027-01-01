@@ -177,9 +177,9 @@ Until 2026-12-31 it was called Unfold, and the code still uses that name.
 
 - They are the third tab. A row for each page: Playback, Sleep Timer, Downloads and
   Appearance, then Server and About.
-- Server has its address and your name on it, whether your server has everything you heard, Users for admins, and Sign Out.
+- Server has its address, its version and your name on it, whether your server has everything you heard, Users for admins, and Sign Out.
   Its row says it too, and Profile does as soon as something waits or was refused.
-- About has the version of the app and of your server.
+- About has the version of the app.
 - Each page fits a folded Duo without scrolling. What a setting does stands under it.
 - On a wide screen the rows stay on the left, with the open page on the right.
 

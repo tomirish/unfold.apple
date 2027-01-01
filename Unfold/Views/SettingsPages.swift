@@ -84,6 +84,7 @@ private struct ServerPage: View {
         SettingsCards {
             Section {
                 LabeledContent("Address", value: app.credentials?.server.host ?? "")
+                if let version = app.serverVersion { LabeledContent("Audiobookshelf", value: "Version \(version)") }
                 LabeledContent("Signed In As", value: app.credentials?.username ?? "")
             }
             if app.signInNeeded {
@@ -116,16 +117,11 @@ private struct ServerPage: View {
     }
 }
 
-/// Which versions these are, in the words a question about them needs, and whose app this is.
+/// Which version this is, in the words a question about it needs, and whose app this is.
 private struct AboutPage: View {
-    @Environment(AppModel.self) private var app
-
     var body: some View {
         SettingsCards {
-            Section {
-                LabeledContent(AppName.name, value: "Version \(AppName.version)")
-                if let version = app.serverVersion { LabeledContent("Audiobookshelf", value: "Version \(version)") }
-            }
+            Section { LabeledContent(AppName.name, value: "Version \(AppName.version)") }
             Section { Text(AppName.isIndependent) }
         }
     }
