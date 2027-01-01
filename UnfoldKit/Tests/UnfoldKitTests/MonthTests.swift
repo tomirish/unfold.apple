@@ -179,6 +179,17 @@ struct MonthBooksTests {
         #expect(!cut.isWhole && cut.days.count == 2 && shelf.asked.count == MonthBooks.mostRead)
     }
 
+    /// Further back than is looked for a book: the month it was tapped in has been read, and tells its days there.
+    @Test func aBookThatIsGoneAndWasHeardLongAgoHasTheDaysOfItsMonth() async throws {
+        let own = [session("2026-01-08", "b2", seconds: 100), session("2026-01-07", "b2", seconds: 30)]
+        let shelf = SessionShelf(daily(300) + own + daily(30, last: "2026-01-06"), gone: ["b2"]), source = MonthBooks(api: shelf, size: 3)
+        _ = try await source.books(of: CalendarMonth(year: 2026, month: 1))
+        let asked = shelf.asked.count, all = [day("2026-01-08"): 100.0, day("2026-01-07"): 30]
+        #expect(try await source.days(of: "b2", heard: 130) == BookDays(days: all, isWhole: true))
+        #expect(shelf.asked.count == asked, "it is all there already")
+        #expect(try await source.days(of: "b2", heard: 500) == BookDays(days: all, isWhole: false))
+    }
+
     @Test func readsTheSessionsOfOneBook() async throws {
         let net = FakeTransport { _ in HTTPResponse(status: 200, body: Data(#"{"numPages":1,"sessions":[{"id":"s1","libraryItemId":"b1","date":"2026-12-21","timeListening":60}]}"#.utf8)) }
         let client = ABSClient(server: Sample.server, keeper: TokenKeeper(store: InMemorySecretStore(Sample.credentials()), transport: net), transport: net)

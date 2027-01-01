@@ -149,23 +149,30 @@ public actor MonthBooks {
         do {
             return try await days(of: item, heard: nil) { try await self.api.listeningSessions(of: item, page: $0, size: self.size) }
         } catch ABSError.server(404) {
-            // It is gone from the server, and its sessions are still among all the others.
-            return try await days(of: item, heard: heard) { try await self.page($0) }
+            // It is gone from the server, and its sessions are still among all the others. Those of the month it was tapped
+            // in have been read, and may be further back than is looked here.
+            return try await days(of: item, heard: heard, known: kept.values.flatMap(\.sessions)) { try await self.page($0) }
         }
     }
 
-    private func days(of item: String, heard: Double?, pages: (Int) async throws -> SessionPage) async throws -> BookDays {
-        var seen: Set<String> = [], days: [CalendarDay: Double] = [:], found = 0.0
+    private func days(of item: String, heard: Double?, known: [ListenedSession] = [], pages: (Int) async throws -> SessionPage) async throws -> BookDays {
+        var seen: Set<String> = [], counted: Set<String> = [], days: [CalendarDay: Double] = [:], found = 0.0
+        func count(_ sessions: [ListenedSession]) {
+            for session in sessions where session.itemID == item && session.seconds > 0 {
+                guard let day = session.day, counted.insert(session.id).inserted else { continue }
+                days[day, default: 0] += session.seconds
+                found += session.seconds
+            }
+        }
+        func isAllFound() -> Bool { heard.map { found >= $0 - 1 } ?? false }
+        count(known)
+        if !known.isEmpty, isAllFound() { return BookDays(days: days, isWhole: true) }
         for number in 0..<Self.mostRead {
             try Task.checkCancellation()
             let page = try await pages(number)
             let new = page.sessions.filter { seen.insert($0.id).inserted }
-            for session in new where session.itemID == item && session.seconds > 0 {
-                guard let day = session.day else { continue }
-                days[day, default: 0] += session.seconds
-                found += session.seconds
-            }
-            if new.isEmpty || number + 1 >= page.pages ?? .max || heard.map({ found >= $0 - 1 }) == true { return BookDays(days: days, isWhole: true) }
+            count(new)
+            if new.isEmpty || number + 1 >= page.pages ?? .max || isAllFound() { return BookDays(days: days, isWhole: true) }
         }
         return BookDays(days: days, isWhole: false)
     }
