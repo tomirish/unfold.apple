@@ -146,9 +146,11 @@ final class BackgroundDownloader: NSObject, FileFetcher, URLSessionDownloadDeleg
         return String(header.dropFirst("Bearer ".count))
     }
 
+    /// The id is the server's and may have anything in it. The name is the app's own, and has no such line.
     static func parse(_ description: String?) -> (bookID: String, fileName: String)? {
-        guard let parts = description?.split(separator: "|", maxSplits: 1), parts.count == 2 else { return nil }
-        return (String(parts[0]), String(parts[1]))
+        guard let description, let line = description.lastIndex(of: "|") else { return nil }
+        let bookID = String(description[..<line]), fileName = String(description[description.index(after: line)...])
+        return bookID.isEmpty || fileName.isEmpty ? nil : (bookID, fileName)
     }
 
     /// A background session follows every redirect without asking, so where a file came from is

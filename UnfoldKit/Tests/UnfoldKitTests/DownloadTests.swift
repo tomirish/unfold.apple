@@ -17,6 +17,24 @@ func expandedBook() async throws -> Book {
     return try await client(net).book("x")
 }
 
+struct DownloadPlaceTests {
+    /// Whatever it is called, a file lies right in the folder of its book, and the folder right in the store.
+    @Test(arguments: ["../other/manifest.json", "../../escaped.mp3", "..", ".", "", "/etc/hosts", "a/../../b.mp3", "..\u{2F}x", "%2E%2E%2Fx"])
+    func aFileStaysInTheFolderOfItsBook(name: String) {
+        let store = tempStore(), root = store.root.standardizedFileURL.pathComponents
+        for id in ["b1", name] {
+            let place = store.fileURL(for: id, name: name).standardizedFileURL.pathComponents
+            #expect(place.count == root.count + 2 && Array(place.prefix(root.count)) == root, "\(place)")
+        }
+    }
+
+    /// The names the app gives, in downloads that are there already.
+    @Test(arguments: ["track-1.mp3", "track-12.m4b", "extra-77.pdf", "extra-a_b-c.epub", "cover.jpg"])
+    func itsOwnNamesStay(name: String) {
+        #expect(tempStore().fileURL(for: "li_8f-3", name: name).path().hasSuffix("/li_8f-3/\(name)"))
+    }
+}
+
 /// Writes a finished download straight into a store, as if every file had arrived.
 func putDownloaded(_ book: Book, in store: DownloadStore) throws {
     let files = book.tracks.map { DownloadedBook.File(track: $0, name: "track-\($0.index).\($0.fileExtension)") }

@@ -65,6 +65,13 @@ struct BackgroundDownloaderTests {
         #expect(BackgroundDownloader.parse("nothing") == nil)
         #expect(BackgroundDownloader.parse(nil) == nil)
     }
+
+    /// An id is the server's, and may have a line of its own in it. What came after it was the name of the file.
+    @Test func anIdWithALineInItNamesNoFile() {
+        let parsed = BackgroundDownloader.parse("b1|../../other/manifest.json|track-2.mp3")
+        #expect(parsed?.bookID == "b1|../../other/manifest.json" && parsed?.fileName == "track-2.mp3")
+        #expect(BackgroundDownloader.parse("|track-2.mp3") == nil && BackgroundDownloader.parse("b1|") == nil)
+    }
 }
 
 struct DeviceSupportTests {

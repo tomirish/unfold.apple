@@ -64,8 +64,9 @@ public struct DownloadStore: Sendable {
         root.appending(path: Self.safe(bookID), directoryHint: .isDirectory)
     }
 
+    /// Always right in the book's folder, whatever the name is.
     public func fileURL(for bookID: String, name: String) -> URL {
-        folder(for: bookID).appending(path: name, directoryHint: .notDirectory)
+        folder(for: bookID).appending(path: Self.safe(name, isFile: true), directoryHint: .notDirectory)
     }
 
     /// The cover saved with a download, so the library looks the same with no connection.
@@ -152,9 +153,10 @@ public struct DownloadStore: Sendable {
         if FileManager.default.fileExists(atPath: folder.path(percentEncoded: false)) { try FileManager.default.removeItem(at: folder) }
     }
 
-    /// Ids come from the server; keep them to one plain path segment.
-    static func safe(_ id: String) -> String {
-        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+    /// Ids come from the server; keep them to one plain path segment. A file's name has its dots, but for one at its
+    /// beginning.
+    static func safe(_ id: String, isFile: Bool = false) -> String {
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: isFile && !id.hasPrefix(".") ? "-_." : "-_"))
         let cleaned = String(id.unicodeScalars.map { allowed.contains($0) ? Character($0) : "_" })
         return cleaned.isEmpty ? "_" : cleaned
     }
