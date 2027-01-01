@@ -159,6 +159,7 @@ struct TabsTests {
         shown.window.open()
         await shown.player.play("b1")
         try await Task.sleep(for: .seconds(2))
+        try await redrawsAreStill()
         let before = Redraws.counts
         for second in 1...30 {
             shown.engine.reach(5000 + Double(second))
