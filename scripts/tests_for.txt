@@ -119,6 +119,7 @@ UnfoldKit/Sources/UnfoldKit/Appearance.swift : all | -
 UnfoldKit/Sources/UnfoldKit/BookFiles.swift : BookFileApp BookPage EbookApp | -
 UnfoldKit/Sources/UnfoldKit/BookTimeline.swift : all | @slow
 UnfoldKit/Sources/UnfoldKit/BookTitle.swift : all | -
+UnfoldKit/Sources/UnfoldKit/BoundedNumber.swift : all | @slow
 UnfoldKit/Sources/UnfoldKit/CoverShelf.swift : all | -
 UnfoldKit/Sources/UnfoldKit/DayBooks.swift : StatsPage | -
 UnfoldKit/Sources/UnfoldKit/Downloads.swift : all | @slow
