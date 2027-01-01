@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 @testable import Unfold
 @testable import UnfoldKit
@@ -71,5 +72,16 @@ struct BookPageTests {
         let page = BookPage()
         await page.load("b1", from: client(PageServer(.offline)), library: nil)
         #expect(page.book == nil && page.failure == .offline)
+    }
+    /// On a closed Duo "Remove Download" had two lines in its half. The buttons are as high as with the shortest word.
+    @Test func theWordsOfAButtonKeepToOneLine() {
+        func height(_ title: String, width: CGFloat) -> CGFloat {
+            let buttons = BookButtons {
+                Button {} label: { HalfLabel(title: title, symbol: "trash") }.buttonStyle(.bordered)
+                Button {} label: { HalfLabel(title: "Add to Up Next", symbol: "text.badge.plus") }.buttonStyle(.bordered)
+            }.dynamicTypeSize(.large)
+            return UIHostingController(rootView: buttons).sizeThatFits(in: CGSize(width: width, height: 1000)).height
+        }
+        for width in [350.0, 370, 402] { #expect(height("Remove Download", width: width) == height("Trash", width: width), "\(width)") }
     }
 }

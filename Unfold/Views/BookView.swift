@@ -220,13 +220,15 @@ private struct BookButtonsNote: View {
     }
 }
 
-/// A button's words over all of its half, 44 points high with the border.
+/// A button's words over all of its half, 44 points high with the border. They keep to one line, and a longer one takes
+/// some of the other half.
 struct HalfLabel: View {
     let title: String
     let symbol: String
+    @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        Label(title, systemImage: symbol).frame(maxWidth: .infinity, minHeight: 30)
+        Label(title, systemImage: symbol).fixedSize(horizontal: !type.isAccessibilitySize, vertical: false).frame(maxWidth: .infinity, minHeight: 30)
     }
 }
 
