@@ -90,6 +90,31 @@ struct SleepPanel: View {
     }
 }
 
+#if os(macOS)
+/// The same for the menu bar. Without the times left: they would change while it is open.
+struct SleepChoices: View {
+    let player: Player
+    @AppStorage(SleepSettings.ownMinutesKey) private var ownMinutes = 20
+
+    var body: some View {
+        if player.sleep != .off {
+            Button("Add 5 Minutes") { player.addSleepTime() }
+            Button("Turn Off") { player.setSleep(.off) }
+            Divider()
+        }
+        ForEach(SleepRules.minutes, id: \.self) { minutes in
+            Button("\(minutes) Minutes") { player.sleep(inMinutes: minutes) }
+        }
+        Button("Your Own: \(DurationText.length(Double(ownMinutes * 60)))") { player.sleep(inMinutes: ownMinutes) }
+        Section("End of a Chapter") {
+            ForEach(player.chapterEnds()) { end in
+                Button(SleepPanel.name(of: end)) { player.sleep(atEndOf: end.count) }
+            }
+        }
+    }
+}
+#endif
+
 /// The large button that opens it: with the time left while the timer runs, in the symbol's place where the
 /// words are off.
 struct SleepButton: View {

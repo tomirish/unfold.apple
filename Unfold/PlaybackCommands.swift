@@ -27,9 +27,19 @@ final class Typing {
 }
 #endif
 
-/// The Controls menu on iPad and Mac, with the keys a keyboard player expects.
+#if os(macOS)
+extension FocusedValues {
+    /// Adds a bookmark where the book is. From the More menu of the window in front, which says how it went.
+    @Entry var addBookmark: (() -> Void)?
+}
+#endif
+
+/// The Controls menu on iPad and Mac, with the keys a keyboard player expects. The Mac's has the sleep timer and the speed too.
 struct PlaybackCommands: Commands {
     let player: Player?
+    #if os(macOS)
+    @FocusedValue(\.addBookmark) private var addBookmark
+    #endif
 
     private var space: KeyboardShortcut? {
         #if os(iOS)
@@ -52,6 +62,14 @@ struct PlaybackCommands: Commands {
                 .keyboardShortcut(.leftArrow, modifiers: [.command, .shift])
             Button("Next Chapter") { player?.nextChapter() }
                 .keyboardShortcut(.rightArrow, modifiers: [.command, .shift])
+            #if os(macOS)
+            Divider()
+            Button("Add Bookmark") { addBookmark?() }
+                .keyboardShortcut("d")
+                .disabled(addBookmark == nil)
+            Menu("Sleep Timer") { if let player { SleepChoices(player: player) } }.disabled(player?.session == nil)
+            Menu("Speed") { if let player { SpeedChoices(player: player) } }.disabled(player?.session == nil)
+            #endif
         }
     }
 }

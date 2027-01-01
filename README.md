@@ -264,7 +264,9 @@ Until 2026-12-31 it was called Unfold, and the code still uses that name.
 - Settings, Command-comma, in a window of their own: Playback, Sleep Timer, Downloads, Appearance, and Server with its
   version, what still waits to be sent, Users for admins, and Sign Out, which asks first. They are the iPhone's pages,
   without what a Mac has not: shaking, cellular data and the other app icons.
-- The Controls menu has the same keys as the iPad.
+- The Controls menu has the same keys as the iPad, and Add Bookmark (Command-D), the sleep timer and the speed. The Go menu
+  has All Books, Series, Authors, Up Next, Downloads and Profile on Command-1 to 6, and Now Playing on Option-Command-P.
+  Command-F goes to the search.
 - Comes through TestFlight with the iPhone and iPad app, as the same version.
 - Sandboxed, with outgoing network only. Downloads and offline listening work as on the phone.
 

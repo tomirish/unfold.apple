@@ -13,6 +13,9 @@ struct MacLibraryView: View {
     /// The sidebar as it was left, for when the player closes.
     @State private var columns = NavigationSplitViewVisibility.automatic
     @State private var sidebar = KeptWidth()
+    @FocusState private var isSearchFocused: Bool
+    /// Find was chosen in the player, and the search field is still to come.
+    @State private var wantsSearch = false
     @Environment(\.openWindow) private var openWindow
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -29,6 +32,8 @@ struct MacLibraryView: View {
         .environment(navigation)
         .environment(\.openFile) { openWindow(value: $0) }
         .environment(\.openSeries) { navigation.openSeries($0) }
+        .focusedSceneValue(\.navigation, navigation)
+        .focusedSceneValue(\.findInLibrary, find)
         .onChange(of: browse.query) { navigation.typed(browse.query) }
         .onChange(of: navigation.isSearching) { if !navigation.isSearching { browse.query = "" } }
         .task {
@@ -51,6 +56,11 @@ struct MacLibraryView: View {
                 content
             }
             .searchable(text: $browse.query, placement: .toolbar, prompt: SearchView.prompt)
+            .searchFocused($isSearchFocused)
+            .onAppear {
+                isSearchFocused = wantsSearch
+                wantsSearch = false
+            }
             PlayerNotice()
             if player.session != nil {
                 Divider()
@@ -60,6 +70,12 @@ struct MacLibraryView: View {
                 MacPlayerBar(player: player, client: client, open: openPlayer)
             }
         }
+    }
+
+    private func find() {
+        wantsSearch = navigation.nowPlaying != nil
+        navigation.nowPlaying = nil
+        isSearchFocused = !wantsSearch
     }
 
     private func openPlayer() { navigation.openPlayer(isWide: false) }

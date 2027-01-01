@@ -46,6 +46,9 @@ struct MoreMenu: View {
         // White in a bar, and the same outside of one.
         .tint(.primary)
         .plainMenu()
+        #if os(macOS)
+        .focusedSceneValue(\.addBookmark, bookmarks == nil ? nil : { Task { await addBookmark() } })
+        #endif
         .finishQuestion(isPresented: $asksToFinish) {
             await app.finish?.markFinished()
             closePlayer()

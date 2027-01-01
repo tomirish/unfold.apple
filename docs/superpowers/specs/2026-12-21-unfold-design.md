@@ -24,9 +24,8 @@ Status: all built but slice 6 and what is marked as waiting on a yes.
    and waiting on a yes: server backups.
 6. **App Store readiness:** privacy policy and support pages, a review server, the listing. More
    servers and accounts, OpenID sign-in and custom headers for a reverse proxy before publishing.
-7. **Mac:** the iPad's own pages in a frame made for the Mac (window, sidebar, toolbar, player bar), so that a later
-   change reaches both. The lists are done; the full player, a Settings window, the current book above the books, and
-   menus and keys come next.
+7. **Mac:** the iPad's own pages in a frame made for the Mac (window, sidebar, toolbar, player bar, Settings window,
+   menus), so that a later change reaches both.
 8. **Apple TV.**
 
 Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (CarPlay covers it).

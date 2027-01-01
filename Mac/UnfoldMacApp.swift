@@ -19,7 +19,10 @@ struct UnfoldMacApp: App {
         .onChange(of: phase) { _, now in
             if now == .active { Task { await app.cameToFront() } }
         }
-        .commands { PlaybackCommands(player: app.player) }
+        .commands {
+            PlaybackCommands(player: app.player)
+            MacCommands(player: app.player)
+        }
         WindowGroup(for: OpenedBookFile.self) { $file in
             if let file { MacFileWindow(file: file).environment(app).environment(\.downloadStore, app.downloadStore).accent(app.appearance.picked) }
         }
