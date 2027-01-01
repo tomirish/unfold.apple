@@ -157,6 +157,8 @@ struct WidgetBookTests {
     @Test func timeLeftIsAtTheBooksSpeed() {
         #expect(book(speed: 1.5).left == hard("6 h left"))
         #expect(book().left == hard("9 h left"))
+        let unknown = WidgetBook(id: "b1", title: "Made Up", author: "", place: 60, duration: 0, speed: 1, isPlaying: false, written: minutes(0))
+        #expect(unknown.left == "In Progress")
         // One not begun has its length, at any speed.
         #expect(book(place: 0, speed: 1.5).left == hard("10 h") && book(place: 0, speed: 1.5).hoursLeft == "10 h")
         #expect(!book(place: 0).isBegun && book().isBegun)

@@ -53,6 +53,14 @@ struct DurationTextTests {
         #expect(DurationText.left(duration: 45 * 60, progress: nil, speed: 1) == hard("45 min"))
     }
 
+    /// Nobody knows how much of it is left, and it is not over.
+    @Test func aBookWithoutALengthIsNotFinished() {
+        func at(_ place: Double, finished: Bool = false) -> MediaProgress { MediaProgress(libraryItemId: "b", currentTime: place, duration: 0, isFinished: finished) }
+        #expect(DurationText.left(duration: 0, progress: at(60), speed: 1) == "In Progress" && DurationText.left(duration: 0, progress: at(60, finished: true), speed: 1) == "Finished")
+        #expect(DurationText.heardAndLeft(duration: 0, place: 60, speed: 1) == "In Progress")
+        #expect(DurationText.lengthAndLeft(duration: 0, progress: at(60), speed: 1) == "In Progress")
+    }
+
     @Test func theButtonSaysWhatItDoes() {
         func word(_ place: Double, finished: Bool = false) -> String {
             MediaProgress?.some(MediaProgress(libraryItemId: "b", currentTime: place, duration: 100, isFinished: finished)).playWord

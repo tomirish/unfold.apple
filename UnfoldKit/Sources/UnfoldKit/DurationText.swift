@@ -39,8 +39,10 @@ public enum DurationText {
     }
 
     /// The same of a book in a player or a widget, at its place. "0 min left" says nothing: at its very end it is finished.
+    /// Of one without a length nobody knows what is left.
     public static func left(duration: Double, place: Double, speed: Double) -> String {
         guard place > 0 else { return length(duration) }
+        guard duration > 0 else { return "In Progress" }
         return place < duration ? length((duration - place) / speed) + " left" : "Finished"
     }
 
@@ -48,14 +50,14 @@ public enum DurationText {
     /// the percent alone at the very end.
     public static func heardAndLeft(duration: Double, place: Double, speed: Double) -> String {
         let left = left(duration: duration, place: place, speed: speed)
-        guard place > 0 else { return left }
+        guard place > 0, duration > 0 else { return left }
         return place < duration ? "\(Int(place / duration * 100))% · \(left)" : "100%"
     }
 
     /// For a book's own page: "16 h 10 min · 3 h 12 min left", and the length once for a book not begun.
     public static func lengthAndLeft(duration: Double, progress: MediaProgress?, speed: Double) -> String {
         let length = length(duration), left = left(duration: duration, progress: progress, speed: speed)
-        return left == length ? length : "\(length) · \(left)"
+        return left == length || duration <= 0 ? left : "\(length) · \(left)"
     }
 
     /// A clock reading for the scrubber: "12:58:03", or "4:05" under an hour.
