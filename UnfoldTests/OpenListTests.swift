@@ -76,6 +76,19 @@ struct OpenListTests {
         await player.stop()
     }
 
+    /// The Mac's mini player has the chapter above its buttons, and no room for the book.
+    @Test func theSliderAloneHasItsTimesAndNoMore() async throws {
+        let (_, player, _) = try await playing()
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 300, height: 300)
+        window.rootViewController = UIHostingController(rootView: ChapterSlider(player: player, hasLines: false).padding())
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        try await expect(window, says: ["1:23:20", "3:36:40"], not: ["One", "8 h 37 min"])
+        await player.stop()
+    }
+
     private struct TwoPlaces: View {
         let client: ABSClient
         let isSmall: Bool

@@ -261,6 +261,10 @@ Until 2026-12-31 it was called Unfold, and the code still uses that name.
   history.
 - A click on the cover in the bar opens the full player over the whole window: a large cover, and a list beside it,
   the chapters at first. Escape or the arrow at the top closes it.
+- A mini player, from the last button in the bar or Shift-Command-M (Mini Player in the Window menu): the cover, the book and
+  its chapter, back, play and forward, and the chapter's slider, in a small window that stays over those of other apps and
+  opens where it was left. It takes the place of the big window, and its arrows bring that back with the page it showed. Escape,
+  Command-W or the button that shows when you point at it closes it; a click on the app in the Dock opens the big window then.
 - Settings, Command-comma, in a window of their own: Playback, Sleep Timer, Downloads, Appearance, and Server with its
   version, what still waits to be sent, Users for admins, and Sign Out, which asks first. They are the iPhone's pages,
   without what a Mac has not: shaking, cellular data and the other app icons.

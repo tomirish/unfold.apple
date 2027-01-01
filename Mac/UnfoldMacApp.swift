@@ -9,7 +9,7 @@ struct UnfoldMacApp: App {
     @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
-        WindowGroup {
+        WindowGroup(id: MacRootView.id) {
             MacRootView()
                 .environment(app)
                 .environment(\.downloadStore, app.downloadStore)
@@ -23,6 +23,13 @@ struct UnfoldMacApp: App {
             PlaybackCommands(player: app.player)
             MacCommands(player: app.player)
         }
+        Window("Mini Player", id: MacMiniPlayer.id) { MacMiniPlayer().environment(app).environment(\.downloadStore, app.downloadStore).accent(app.appearance.picked) }
+            .windowStyle(.hiddenTitleBar)
+            .windowLevel(.floating)
+            .windowResizability(.contentSize)
+            .defaultPosition(.topTrailing)
+            .defaultLaunchBehavior(.suppressed)
+            .commandsRemoved()
         WindowGroup(for: OpenedBookFile.self) { $file in
             if let file { MacFileWindow(file: file).environment(app).environment(\.downloadStore, app.downloadStore).accent(app.appearance.picked) }
         }
@@ -55,7 +62,9 @@ struct MacFileWindow: View {
 }
 
 struct MacRootView: View {
+    static let id = "library"
     @Environment(AppModel.self) private var app
+    @Environment(\.dismissWindow) private var dismissWindow
 
     var body: some View {
         @Bindable var app = app
@@ -69,6 +78,8 @@ struct MacRootView: View {
             }
         }
         .sheet(isPresented: $app.isAskingToSignIn) { MacSignInView(model: app.signIn, isAgain: true) }
+        // Only when it is there: a window that never was is made by this, and would put this one away.
+        .onAppear { if app.isMiniOpen { dismissWindow(id: MacMiniPlayer.id) } }
         .task { await app.start() }
     }
 }

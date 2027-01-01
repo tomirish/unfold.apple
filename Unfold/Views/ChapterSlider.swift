@@ -11,6 +11,8 @@ struct ChapterSlider: View {
     var compact = false
     /// On the Mac, in the bar along the bottom: one line, with the times at its ends.
     var isInBar = false
+    /// Without them it is for the Mac's mini player, which has the chapter above its buttons.
+    var hasLines = true
     @State private var scrub: Scrub?
     #if os(macOS)
     @State private var isHeld = false
@@ -53,7 +55,7 @@ struct ChapterSlider: View {
                 .foregroundStyle(.secondary)
             } else {
                 VStack(alignment: .leading, spacing: 6) {
-                    lines(isChapter ? player.chapters.index(at: span.lowerBound).map { player.chapters[$0].title } : nil)
+                    if hasLines { lines(isChapter ? player.chapters.index(at: span.lowerBound).map { player.chapters[$0].title } : nil) }
                     slider
                     times(from: start, to: end)
                 }

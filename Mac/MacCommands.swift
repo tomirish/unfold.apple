@@ -8,11 +8,12 @@ extension FocusedValues {
     @Entry var findInLibrary: (() -> Void)?
 }
 
-/// The Go menu, with a key for each of the main pages, and Find in the Edit menu.
+/// The Go menu, with a key for each of the main pages, Find in the Edit menu, and the mini player in the Window menu.
 struct MacCommands: Commands {
     let player: Player?
     @FocusedValue(\.navigation) private var navigation
     @FocusedValue(\.findInLibrary) private var find
+    @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
         CommandGroup(after: .textEditing) {
@@ -34,6 +35,11 @@ struct MacCommands: Commands {
                     .disabled(player?.session == nil)
             }
             .disabled(navigation == nil)
+        }
+        CommandGroup(after: .windowSize) {
+            Button("Mini Player") { openWindow(id: MacMiniPlayer.id) }
+                .keyboardShortcut("m", modifiers: [.command, .shift])
+                .disabled(player?.session == nil)
         }
     }
 
