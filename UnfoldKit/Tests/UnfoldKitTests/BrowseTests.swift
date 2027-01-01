@@ -491,6 +491,20 @@ struct BrowseModelTests {
         #expect(browse.authors.map(\.name) == ["Ben Example"])
     }
 
+    /// The library is known a moment before its books: what was worked out of none says nothing of them.
+    @Test func booksThatJustCameAreStillBeingWorkedOut() async {
+        let (library, browse) = models()
+        server.fail("books", with: ABSError.server(500))
+        await library.load()
+        await browse.settled()
+        #expect(library.books.isEmpty && !browse.isWorking)
+        server.fail("books", with: nil)
+        await library.load()
+        #expect(browse.isWorking == browse.authors.isEmpty)
+        await browse.settled()
+        #expect(!browse.isWorking && browse.authors.count == 3)
+    }
+
     /// 3000 books: the screen's own thread only hands them over.
     @Test func theScreenIsNotHeldUp() async {
         let (library, browse) = models()
