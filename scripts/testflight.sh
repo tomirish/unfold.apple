@@ -101,12 +101,12 @@ export_app() {
     echo "testflight: $1 does not have this run's build number, so nothing is uploaded" >&2
     exit 1
   fi
-  if ! env -u OP_SERVICE_ACCOUNT_TOKEN xcodebuild -exportArchive -archivePath "$out/$1.xcarchive" -exportPath "$out/$1" \
+  if ! env -u OP_SERVICE_ACCOUNT_TOKEN xcodebuild -exportArchive -archivePath "$out/$1.xcarchive" -exportPath "$out/export/$1" \
     -exportOptionsPlist "scripts/$2" -quiet; then
     echo "testflight: $1 could not be signed for the store, so nothing is uploaded" >&2
     exit 1
   fi
-  files=("$out/$1"/*.[ip][pk][ag])
+  files=("$out/export/$1"/*.[ip][pk][ag])
   apps+=("${files[0]}")
 }
 export_app Unfold export-options.plist
@@ -116,13 +116,13 @@ export_app UnfoldTV export-options-tv.plist
 key=(--api-key "$key_id" --api-issuer "$issuer_id" --p8-file-path "$keydir/AuthKey.p8")
 for app in "${apps[@]}"; do
   if ! env -u OP_SERVICE_ACCOUNT_TOKEN xcrun altool --validate-app "$app" "${key[@]}"; then
-    echo "testflight: Apple does not accept ${app#"$out/"}, so nothing is uploaded" >&2
+    echo "testflight: Apple does not accept ${app#"$out/export/"}, so nothing is uploaded" >&2
     exit 1
   fi
 done
 for app in "${apps[@]}"; do
   if ! env -u OP_SERVICE_ACCOUNT_TOKEN xcrun altool --upload-package "$app" "${key[@]}"; then
-    echo "testflight: the upload of ${app#"$out/"} failed; run this again, so that every device gets the same new build" >&2
+    echo "testflight: the upload of ${app#"$out/export/"} failed; run this again, so that every device gets the same new build" >&2
     exit 1
   fi
 done
