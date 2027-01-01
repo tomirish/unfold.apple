@@ -34,6 +34,12 @@ struct MacLibraryView: View {
         .environment(\.openSeries) { navigation.openSeries($0) }
         .focusedSceneValue(\.navigation, navigation)
         .focusedSceneValue(\.findInLibrary, find)
+        // A window that is opened again shows what the one before did: the mini player stood in its place.
+        .onAppear {
+            if let left = app.left { navigation = left }
+            app.left = nil
+        }
+        .onDisappear { if app.library === library { app.left = navigation } }
         .onChange(of: browse.query) { navigation.typed(browse.query) }
         .onChange(of: navigation.isSearching) { if !navigation.isSearching { browse.query = "" } }
         .task {
@@ -218,7 +224,8 @@ struct MacNotice: View {
 }
 
 /// The player along the bottom of the window: the cover with the book and its chapter, which opens the whole player,
-/// the buttons over the chapter's slider, then speed, and the sleep timer, lists and AirPlay. What else there is, is under More.
+/// the buttons over the chapter's slider, then speed, and the sleep timer, lists and AirPlay. What else there is, is under More,
+/// and the mini player at the end.
 struct MacPlayerBar: View {
     let player: Player
     let client: ABSClient
@@ -227,6 +234,7 @@ struct MacPlayerBar: View {
     @State private var bookmarks: BookmarksModel?
     /// Whether the sound goes to another output.
     @State private var isElsewhere = false
+    @Environment(\.openWindow) private var openWindow
 
     var body: some View {
         HStack(spacing: 20) {
@@ -235,7 +243,7 @@ struct MacPlayerBar: View {
                 transport
                 ChapterSlider(player: player, isInBar: true)
             }
-            .frame(minWidth: 280, maxWidth: 560)
+            .frame(minWidth: 256, maxWidth: 560)
             .frame(maxWidth: .infinity)
             options.fixedSize()
         }
@@ -270,10 +278,7 @@ struct MacPlayerBar: View {
             Button("Previous Chapter", systemImage: "backward.end.fill") { player.previousChapter() }
                 .disabled(player.chapters.isEmpty)
             SkipButton(player: player, isForward: false)
-            Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.circle.fill" : "play.circle.fill") {
-                Task { await player.toggle() }
-            }
-            .font(.system(size: 30))
+            MacPlayButton(player: player).font(.system(size: 30))
             SkipButton(player: player, isForward: true)
             Button("Next Chapter", systemImage: "forward.end.fill") { player.nextChapter() }
                 .disabled(player.chapters.isEmpty)
@@ -299,6 +304,7 @@ struct MacPlayerBar: View {
             AirPlayButton().foregroundStyle(tint(of: .airPlay))
             MoreMenu(player: player, client: client, bookmarks: bookmarks, panel: $panel)
                 .popover(item: shown(.details, .bookmarks, .history), content: list)
+            Button("Mini Player", systemImage: "arrow.down.right.and.arrow.up.left") { openWindow(id: MacMiniPlayer.id) }.help("Mini Player")
         }
         .labelStyle(.iconOnly)
         .buttonStyle(.plain)
@@ -319,6 +325,17 @@ struct MacPlayerBar: View {
     private func list(_ panel: PlayerPanel) -> some View {
         PanelView(panel: panel, player: player, client: client, bookmarks: bookmarks) { self.panel = nil }
             .frame(width: 360, height: 420)
+    }
+}
+
+/// Play or Pause, in the bar and in the mini player.
+struct MacPlayButton: View {
+    let player: Player
+
+    var body: some View {
+        Button(player.isPlaying ? "Pause" : "Play", systemImage: player.isPlaying ? "pause.circle.fill" : "play.circle.fill") {
+            Task { await player.toggle() }
+        }
     }
 }
 

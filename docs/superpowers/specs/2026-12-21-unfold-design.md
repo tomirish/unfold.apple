@@ -25,7 +25,8 @@ Status: all built but slice 6 and what is marked as waiting on a yes.
 6. **App Store readiness:** privacy policy and support pages, a review server, the listing. More
    servers and accounts, OpenID sign-in and custom headers for a reverse proxy before publishing.
 7. **Mac:** the iPad's own pages in a frame made for the Mac (window, sidebar, toolbar, player bar, Settings window,
-   menus), so that a later change reaches both.
+   menus), so that a later change reaches both. A mini player stands in the place of the big window, as in Apple Music: there is
+   never one beside the other, and the page that was open comes back with the big one.
 8. **Apple TV.**
 
 Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (CarPlay covers it).

@@ -20,6 +20,10 @@ final class AppModel {
     #if os(macOS)
     /// What the AirPlay button sends elsewhere.
     private(set) var speaker: AVPlayer?
+    /// Whether the mini player is there, in the place of the big window.
+    @ObservationIgnored var isMiniOpen = false
+    /// What the last big window showed, until the next one is opened.
+    @ObservationIgnored var left: Navigation?
     #endif
     private(set) var finish: FinishModel?
     private(set) var upNext: UpNextModel?
@@ -254,6 +258,7 @@ final class AppModel {
         player = nil
         #if os(macOS)
         speaker = nil
+        left = nil
         #endif
         finish = nil
         upNext = nil
