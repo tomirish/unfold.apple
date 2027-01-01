@@ -242,6 +242,7 @@ In the code, and in the rest of these pages, it is still called Unfold.
   Profile, and Users for admins), a grid of covers with search, filter and sort, the book
   page, and a player bar along the bottom with chapters, speed, the sleep timer and Details,
   Chapters, Bookmarks, Playback History and Up Next in popovers. The Controls menu has the same keys as the iPad.
+- Comes through TestFlight with the iPhone and iPad app, as the same version.
 - Sandboxed, with outgoing network only. Downloads and offline listening work as on the phone.
 
 ## Apple TV
@@ -249,6 +250,8 @@ In the code, and in the rest of these pages, it is still called Unfold.
 - Sign in with the remote, Continue Listening and the library as shelves of covers, and a Now
   Playing screen in the cover's colour. The remote's Play/Pause button plays and pauses.
 - Apple TV streams only; it keeps no downloads.
+- Comes through TestFlight with the others, as the same version. Its icon has three layers that move apart when it is
+  focused.
 
 ## The look
 
@@ -275,11 +278,18 @@ scripts/build_tv.sh                   # builds the Apple TV app
 xcodegen generate && open Unfold.xcodeproj
 ```
 
-`scripts/testflight.sh` tests, builds and uploads the iPhone and iPad app to TestFlight. It needs a
-clean checkout of main's newest commit, the team's Apple Distribution certificate, the `Unfold App
-Store` and `Unfold Widgets App Store` profiles on the Mac, and `ASC_KEY_ITEM` in `scripts/local.env`
-(the script's header says what that is). Each successful upload writes its time to
-`~/.local/share/unfold/testflight-last-upload`.
+`scripts/testflight.sh` tests, then builds the app for iPhone and iPad, Mac and Apple TV from the same commit
+with the same build number, and uploads all three to TestFlight. Nothing is uploaded until all three are
+signed and Apple's validation accepts them. It needs a clean checkout of main's newest commit, an app record
+at App Store Connect with iOS, macOS and tvOS, and `ASC_KEY_ITEM` in `scripts/local.env` (the script's header
+says what that is). On the Mac it needs:
+
+- the team's Apple Distribution certificate, and its Mac Installer Distribution certificate (the keychain
+  calls it 3rd Party Mac Developer Installer);
+- the `Unfold App Store`, `Unfold Widgets App Store`, `Unfold Mac App Store` and `Unfold TV App Store`
+  profiles. `scripts/check_profiles.sh` says what is missing.
+
+Each successful upload writes its time to `~/.local/share/unfold/testflight-last-upload`.
 
 `PracticeServerTests` and `PracticeServerAppTests` write to a real practice server, and only when its
 address and passwords are in the environment (`UNFOLD_SERVER`, `UNFOLD_LISTENER_PASSWORD`,
@@ -306,7 +316,7 @@ python3 scripts/record_fixtures.py http://127.0.0.1:13378 "$PWD/build/abs-books"
 - `UnfoldWidgets/`: the widgets.
 - `UnfoldTests/`: the app's tests. The package's are in `UnfoldKit/Tests/`.
 - `Rough/`: the rough run, see [docs/rough-run.md](docs/rough-run.md).
-- `docs/icon/`: the icon's source drawings. `scripts/make_icons.py` draws every icon from them.
+- `docs/icon/`: the icon's source drawings. `scripts/make_icons.py` draws every icon from them, the Apple TV's layers too.
 
 ## License
 

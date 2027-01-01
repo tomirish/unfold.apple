@@ -34,13 +34,16 @@ CarPlay Audio on.
   (`~/.local/share/unfold/tested-commit`). `scripts/tests_for.txt` says which test files a source file needs. A new
   file gets a row there (`BuildScriptTests`), and `all` when many pages share it. `scripts/pick_tests.py pick BASE`
   only shows what would run. `scripts/test_all.sh` runs every test.
-- `scripts/testflight.sh`: the TestFlight upload, from main's newest commit only. Needs
-  `ASC_KEY_ITEM` in `scripts/local.env`.
-- `scripts/check_profiles.sh`: whether the App Store profiles for the app and its widgets are on this
-  Mac and allow what the entitlements ask for; the upload runs it first.
-- A signed Mac build, for a Mac registered at Apple as a test device, uses the `Unfold Mac
-  Development` profile (expires 2027-12-23); such a build does not update itself.
-  `scripts/build_mac.sh` builds unsigned.
+- `scripts/testflight.sh`: the TestFlight upload, from main's newest commit only. Every release is for iPhone and
+  iPad, Mac and Apple TV together, with one build number; nothing goes up until Apple's validation accepts all
+  three. Needs `ASC_KEY_ITEM` in `scripts/local.env`.
+- `scripts/check_profiles.sh`: whether the App Store profiles for the three apps and the widgets are on this
+  Mac and allow what the entitlements ask for, and the Mac installer certificate is in the keychain; the upload
+  runs it first.
+- The Mac and Apple TV apps' release builds are signed with their App Store profiles (`project.yml`).
+  `scripts/build_mac.sh` and `scripts/build_tv.sh` build unsigned. A signed Mac build without TestFlight, for a Mac
+  registered at Apple as a test device, uses the `Unfold Mac Development` profile (expires 2027-12-23); such a build
+  does not update itself.
 - `xcodegen generate`: `Unfold.xcodeproj` and `Unfold/Info.plist` are generated from
   `project.yml` and gitignored. Change `project.yml`, never the project.
 - Fixtures: `scripts/make_test_audio.sh` and `scripts/record_fixtures.py` (README). The recorder
@@ -64,7 +67,7 @@ CarPlay Audio on.
   tap's callbacks run on the audio thread: no allocation, lock or object there.
 - Redirects are followed only for a GET on the same scheme, host and port (`URLSessionTransport`).
 - App Store Connect refuses an upload that calls a "required reason" API missing from
-  `Unfold/PrivacyInfo.xcprivacy` (UserDefaults, `systemUptime` and disk
+  `Unfold/PrivacyInfo.xcprivacy`, which every app and the widgets carry (UserDefaults, `systemUptime` and disk
   space are declared): add a new one there.
 - The widgets' buttons are `AudioPlaybackIntent`s, which the system runs in the app, launched with no
   window if need be. `PlaybackIntents.swift` is in both targets; `WidgetActions` is each target's own.
@@ -90,6 +93,8 @@ CarPlay Audio on.
   `scripts/make_icons.py`; the default's are in `AccentColor` too (tests compare both). In a view use
   `.tint`, or `\.accent` where a `Color` is needed: `Color.accentColor` never follows the pick. With no color
   picked `.tint` is the window's, in the window's mode: a part with a `colorScheme` of its own sets `.tint` itself.
+- `scripts/make_icons.py` also draws the Apple TV's layered icon and Top Shelf pictures (`TV/Icons.xcassets`), from the
+  same drawing: nothing there is edited by hand.
 - The player's slider covers the chapter (`Player.chapterSpan`, `Player.slide`); how far the whole book is stands
   in words under the chapter's name, in every window (`DurationText.heardAndLeft`, as in the small bar and the car). Far moves go through the chapter list.
 - On a folded Duo only Close goes in the player's bar: the system puts that at the side, and anything else in a
