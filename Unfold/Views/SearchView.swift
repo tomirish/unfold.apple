@@ -34,6 +34,8 @@ struct SearchView: View {
                 }
             }
             .scrollDismissesKeyboard(.immediately)
+            // With nothing in it, it is as narrow as nothing, and so was what lies over it.
+            .frame(maxWidth: .infinity)
             .overlay {
                 if isBlank {
                     ContentUnavailableView("Search Your Library", systemImage: "magnifyingglass",

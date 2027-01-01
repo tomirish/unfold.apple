@@ -258,6 +258,15 @@ struct LibraryPagesTests {
         #expect(shown.navigation.libraryPage == .series)
     }
 
+    /// With nothing typed yet the words below the field stood in a column as wide as a letter.
+    @Test(arguments: [false, true]) func theSearchSaysWhatItFindsBeforeAnythingIsTyped(isWide: Bool) async throws {
+        let shown = try await show(BigServer(20))
+        defer { shown.window.isHidden = true }
+        if isWide { shown.window.open() } else { shown.window.closed() }
+        shown.navigation.isSearching = true
+        try await expect(shown.window, says: ["Search Your Library", "Find books, series"])
+    }
+
     /// The keyboard stood over the page of a book found by the search, above all after a sheet of that page had closed.
     @Test(arguments: [false, true]) func aBookFromTheSearchHasNoKeyboardOverIt(isWide: Bool) async throws {
         let shown = try await show(BigServer(20))
