@@ -195,7 +195,7 @@ Until 2026-12-31 it was called Unfold, and the code still uses that name.
   time the icon changes.
 - Words Under the Player's Buttons: on at first. Off, the strip shows its symbols alone and the cover is larger.
   At the largest text sizes the words stay.
-- Kept on this device, also after Sign Out. The Mac and Apple TV apps keep AudioLibrary's own color.
+- Kept on this device, also after Sign Out. The Apple TV app keeps AudioLibrary's own color.
 
 ## Playback settings
 
@@ -217,8 +217,7 @@ Until 2026-12-31 it was called Unfold, and the code still uses that name.
 - Downloads, a list in the Library: by series in its order, with what is coming, paused, failed or waiting, and why it
   waits. Remove one by a swipe, or a whole series at its name.
 - Downloads under Settings has what comes by itself, Download Ahead (off, 1, 2, 3, 5 or all; 2 at first), Use Cellular
-  Data (off at first) and Remove When Finished (on at first), and the room taken and left. The Mac has them under
-  Up Next.
+  Data (off at first) and Remove When Finished (on at first), and the room taken and left.
 
 ## More, in the player
 
@@ -248,7 +247,7 @@ Until 2026-12-31 it was called Unfold, and the code still uses that name.
 
 - A native Mac app on the same code, with the iPad's own pages in a window of the Mac's: in the sidebar Continue
   Listening, All Books and every list (Series, Authors, Narrators, Lists, Up Next, Downloads, Bookmarks, New, Ebooks)
-  with how many there are, then Profile, and Users for admins. The order and the hidden lists of an iPhone stay on
+  with how many there are, then Profile. The order and the hidden lists of an iPhone stay on
   that iPhone: here all of them show, in this order.
 - All Books starts as covers, with who wrote each and what is left of it. Point at a cover to play it; a right click
   has what holding it has on the iPhone. What is opened from a page lies on top of it, with Back.
@@ -259,7 +258,10 @@ Until 2026-12-31 it was called Unfold, and the code still uses that name.
   history.
 - A click on the cover in the bar opens the full player over the whole window: a large cover, and a list beside it,
   the chapters at first. Escape or the arrow at the top closes it.
-- The Controls menu has the same keys as the iPad. Sign Out is at the foot of the sidebar and asks first.
+- Settings, Command-comma, in a window of their own: Playback, Sleep Timer, Downloads, Appearance, and Server with its
+  version, what still waits to be sent, Users for admins, and Sign Out, which asks first. They are the iPhone's pages,
+  without what a Mac has not: shaking, cellular data and the other app icons.
+- The Controls menu has the same keys as the iPad.
 - Comes through TestFlight with the iPhone and iPad app, as the same version.
 - Sandboxed, with outgoing network only. Downloads and offline listening work as on the phone.
 

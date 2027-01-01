@@ -97,7 +97,6 @@ struct MacLibraryView: View {
                         }
                 }
             case .profile: ProfileTab(library: library, player: player, client: client, navigation: navigation, openPlayer: openPlayer)
-            case .users: NavigationStack { UsersView(model: UsersModel(api: client, myID: app.credentials?.userID ?? "")) }
             }
         }
     }
@@ -164,11 +163,10 @@ struct MacLibraryView: View {
 /// Nothing is drawn again for it.
 private final class KeptWidth { var width: CGFloat = 220 }
 
-/// Every list with how many there are in it, then who is signed in.
+/// Every list with how many there are in it.
 private struct MacSidebar: View {
     @Bindable var navigation: Navigation
     @Environment(AppModel.self) private var app
-    @State private var asksToSignOut = false
 
     var body: some View {
         List(selection: $navigation.sidebarRow) {
@@ -180,33 +178,12 @@ private struct MacSidebar: View {
             }
             Section("You") {
                 Label("Profile", systemImage: "person.crop.circle").tag(SidebarPage.profile)
-                if app.credentials?.isAdmin == true {
-                    Label("Users", systemImage: "person.2").tag(SidebarPage.users)
-                }
             }
         }
-        .safeAreaBar(edge: .bottom) { account }
-        .scrollEdgeEffectStyle(.hard, for: .bottom)
     }
 
     private func row(_ list: BookLayouts.Screen, _ title: String) -> some View {
         Label(title, systemImage: list.symbol).badge(list.count(in: app).map { Text("\($0)") }).tag(SidebarPage.list(list))
-    }
-
-    private var account: some View {
-        HStack {
-            Image(systemName: "person.crop.circle").accessibilityHidden(true)
-            Text(app.credentials?.username ?? "").lineLimit(1)
-            Spacer()
-            if app.signInNeeded {
-                Button("Sign In") { app.isAskingToSignIn = true }.buttonStyle(.borderless)
-            }
-            Button("Sign Out") { asksToSignOut = true }
-                .buttonStyle(.borderless)
-                .signOutQuestion(isPresented: $asksToSignOut)
-        }
-        .font(.callout)
-        .padding(12)
     }
 }
 

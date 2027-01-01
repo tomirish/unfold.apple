@@ -5,10 +5,12 @@ import UnfoldKit
 struct AppearancePage: View {
     @Bindable var settings: AppearanceSettings
     @Bindable var playback: PlaybackSettings
-    @Environment(AppModel.self) private var app
     @Environment(\.self) private var environment
+    #if os(iOS)
+    @Environment(AppModel.self) private var app
     @State private var isChoosingOwn = false
     @State private var icon = UIApplication.shared.alternateIconName
+    #endif
 
     var body: some View {
         SettingsCards {
@@ -17,11 +19,17 @@ struct AppearancePage: View {
                     ForEach(AppColor.allCases, id: \.self) { color in
                         Pick(name: color.name, isPicked: settings.color == color) {
                             settings.color = color
+                            #if os(iOS)
                             if color == .own { isChoosingOwn = true }
+                            #endif
                         } picture: { Swatch(shades: color.shades).padding(4).overlay { if settings.color == color { Circle().stroke(.tint, lineWidth: 3) } } }
                     }
                 }
+                #if os(macOS)
+                if settings.color == .own { ColorPicker("Your Own Color", selection: own, supportsOpacity: false) }
+                #endif
             }
+            #if os(iOS)
             if UIApplication.shared.supportsAlternateIcons {
                 Section("App Icon") {
                     PickGrid(columns: 3) {
@@ -37,11 +45,14 @@ struct AppearancePage: View {
                     }
                 }
             }
+            #endif
             Section { Toggle("Words Under the Player's Buttons", isOn: $playback.hasButtonWords) }
         }
+        #if os(iOS)
         .sheet(isPresented: $isChoosingOwn) {
             ColorChooser(color: own) { isChoosingOwn = false }.presentationDetents([.medium, .large]).ignoresSafeArea()
         }
+        #endif
     }
 
     private var own: Binding<Color> {
@@ -51,6 +62,7 @@ struct AppearancePage: View {
         })
     }
 
+    #if os(iOS)
     private func pickIcon(_ color: AppColor) {
         guard icon != color.iconName else { return }
         Task {
@@ -62,6 +74,7 @@ struct AppearancePage: View {
             icon = UIApplication.shared.alternateIconName
         }
     }
+    #endif
 }
 
 /// The choices beside each other in one row of a card. At the largest text there are two, so that a name has room.
@@ -121,6 +134,7 @@ private struct Swatch: View {
     }
 }
 
+#if os(iOS)
 /// The system's picker for any color. `ColorPicker` is a button of its own, with no way to pick the color it has already.
 private struct ColorChooser: UIViewControllerRepresentable {
     @Binding var color: Color
@@ -146,3 +160,4 @@ private struct ColorChooser: UIViewControllerRepresentable {
         func colorPickerViewControllerDidFinish(_ controller: UIColorPickerViewController) { chooser.close() }
     }
 }
+#endif

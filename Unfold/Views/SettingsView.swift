@@ -1,6 +1,8 @@
 import SwiftUI
 import UnfoldKit
 
+// The Mac has a window for its settings (`MacSettings`).
+#if os(iOS)
 /// A row for each group of settings, one for the server and one about the app. A row opens its page; in a wide window the two are side by side, as in
 /// the Library, with Playback at first, and the rows can be put away.
 struct SettingsView: View {
@@ -77,6 +79,8 @@ private struct SettingsRows: View {
         return books.reduce(0) { $0 + app.downloadStore.size(of: $1) }.formatted(.byteCount(style: .file))
     }
 }
+
+#endif
 
 struct SettingsRow<Value: View>: View {
     let title: String

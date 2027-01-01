@@ -67,6 +67,7 @@ struct SyncWatch: View {
     }
 }
 
+#if os(iOS)
 /// On Profile while something heard here still waits or was not taken: how much, and a tap says more. In sight there, so that
 /// nobody has to look for it in Settings.
 struct SyncNotice: View {
@@ -103,6 +104,7 @@ struct SyncNotice: View {
         }
     }
 }
+#endif
 
 /// The server in Settings. It says at any time whether all is there, or what the Library says, with how much waits.
 struct ServerRow: View {
@@ -175,6 +177,13 @@ extension SyncModel.Sign {
 
     /// Gray for what goes by itself later: with no signal in the car nothing is wrong.
     var color: Color {
+        #if os(macOS)
+        switch self {
+        case .allThere: .green
+        case .syncing, .offline, .waiting: .secondary
+        case .refused: .red
+        }
+        #else
         let color: UIColor = switch self {
         case .allThere: .systemGreen
         case .syncing, .offline, .waiting: .systemGray
@@ -182,6 +191,7 @@ extension SyncModel.Sign {
         }
         // The system's own for more contrast: the usual ones are too pale for a small word or a thin line on the bar.
         return Color(uiColor: UIColor { mode in color.resolvedColor(with: mode.modifyingTraits { $0.accessibilityContrast = .high }) })
+        #endif
     }
 }
 
@@ -209,7 +219,7 @@ struct SyncStatus {
         self.isSignInNeeded = isSignInNeeded
     }
 
-    private static var device: String { UIDevice.current.localizedModel }
+    private static var device: String { deviceName }
 
     /// In Settings: "Offline · 25 min".
     func line(for sign: SyncModel.Sign) -> String {
@@ -250,6 +260,7 @@ struct SyncStatus {
     }
 }
 
+#if os(iOS)
 struct SyncSheet: View {
     let sync: SyncModel
     let library: LibraryModel
@@ -271,6 +282,7 @@ struct SyncSheet: View {
         .presentationBackground(Color(.systemGroupedBackground))
     }
 }
+#endif
 
 /// All there is to say about it, in the sheet and on the page Server.
 struct SyncSections: View {

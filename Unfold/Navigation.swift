@@ -33,9 +33,9 @@ enum SettingsPage: Hashable {
     }
 }
 
-/// What the Mac's sidebar has a row for: the books in progress, all of them or a list, Profile, and the server's accounts.
+/// What the Mac's sidebar has a row for: the books in progress, all of them or a list, and Profile.
 enum SidebarPage: Hashable {
-    case started, list(BookLayouts.Screen), profile, users
+    case started, list(BookLayouts.Screen), profile
 }
 
 /// Where the person is: the tab, and what is open in each. One per signed-in window. The views are

@@ -118,14 +118,18 @@ struct SleepButton: View {
 
 /// What Settings has about sleep.
 struct SleepSettingsRows: View {
+    #if os(iOS)
     @AppStorage(SleepSettings.shakeKey) private var isShakeOn = true
+    #endif
     @AppStorage(SleepSettings.rewindKey) private var rewind = 30
 
     var body: some View {
+        #if os(iOS)
         Toggle(isOn: $isShakeOn) {
             Text("Shake for 5 More Minutes")
             Text("In the last two minutes of the timer")
         }
+        #endif
         Picker("Rewind After Sleep", selection: $rewind) {
             ForEach(SleepSettings.rewinds, id: \.self) { Text(Self.label($0)).tag($0) }
         }

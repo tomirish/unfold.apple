@@ -26,6 +26,15 @@ extension NSColor {
 }
 #endif
 
+/// What this device is called in a sentence: "iPhone", "iPad", "Mac".
+@MainActor var deviceName: String {
+    #if os(macOS)
+    "Mac"
+    #else
+    UIDevice.current.localizedModel
+    #endif
+}
+
 extension EnvironmentValues {
     /// Where downloads live, so a cover can come from the device with no connection.
     @Entry var downloadStore: DownloadStore?

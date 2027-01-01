@@ -13,6 +13,7 @@ struct UnfoldMacApp: App {
             MacRootView()
                 .environment(app)
                 .environment(\.downloadStore, app.downloadStore)
+                .accent(app.appearance.picked)
                 .frame(minWidth: 820, minHeight: 560)
         }
         .onChange(of: phase) { _, now in
@@ -20,11 +21,16 @@ struct UnfoldMacApp: App {
         }
         .commands { PlaybackCommands(player: app.player) }
         WindowGroup(for: OpenedBookFile.self) { $file in
-            if let file { MacFileWindow(file: file).environment(app).environment(\.downloadStore, app.downloadStore) }
+            if let file { MacFileWindow(file: file).environment(app).environment(\.downloadStore, app.downloadStore).accent(app.appearance.picked) }
         }
         .defaultSize(width: 1000, height: 780)
         .restorationBehavior(.disabled)
         .commandsRemoved()
+        Window("Users", id: MacUsersWindow.id) { MacUsersWindow().environment(app).accent(app.appearance.picked) }
+            .defaultSize(width: 480, height: 480)
+            .restorationBehavior(.disabled)
+            .commandsRemoved()
+        Settings { MacSettings().environment(app).environment(\.downloadStore, app.downloadStore).accent(app.appearance.picked) }
     }
 }
 

@@ -23,8 +23,8 @@ struct PanelView: View {
         case .sleep:
             SleepPanel(player: player, close: close)
         case .upNext:
-            if let upNext = app.upNext, let ahead = app.ahead {
-                UpNextPanel(player: player, upNext: upNext, ahead: ahead, client: client)
+            if let upNext = app.upNext {
+                UpNextPanel(player: player, upNext: upNext, client: client)
             }
         }
     }

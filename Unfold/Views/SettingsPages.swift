@@ -4,13 +4,14 @@ import UnfoldKit
 /// What a row in Settings opens.
 struct SettingsPageView: View {
     let page: SettingsPage
-    let client: ABSClient
+    /// Nil on the Mac while nobody is signed in. Its settings are a window of their own.
+    let client: ABSClient?
     /// Goes to the books that are downloaded.
     let openDownloads: () -> Void
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        content.navigationTitle(page.title).navigationBarTitleDisplayMode(.inline)
+        content.navigationTitle(page.title).inlineTitle()
     }
 
     @ViewBuilder private var content: some View {
@@ -23,7 +24,12 @@ struct SettingsPageView: View {
             }
         case .downloads: DownloadSettingsPage(open: openDownloads)
         case .appearance: AppearancePage(settings: app.appearance, playback: app.playback)
-        case .server: ServerPage(client: client)
+        case .server:
+            if let client {
+                ServerPage(client: client)
+            } else {
+                ContentUnavailableView("Not Signed In", systemImage: page.symbol, description: Text("Sign in to your server first."))
+            }
         case .about: AboutPage()
         }
     }
@@ -34,7 +40,11 @@ struct SettingsCards<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
+        #if os(macOS)
+        Form { content }.formStyle(.grouped)
+        #else
         List { content }.listStyle(.insetGrouped).listSectionSpacing(16).inPageColumn()
+        #endif
     }
 }
 
@@ -59,7 +69,11 @@ private struct PlaybackPage: View {
             Section {
                 Toggle(isOn: $settings.isBarLocked) {
                     Text("Lock the Progress Bar")
+                    #if os(macOS)
+                    Text("The skip buttons still work.")
+                    #else
                     Text("Also on the Lock Screen and in the car. The skip buttons still work.")
+                    #endif
                 }
             }
         }
@@ -79,6 +93,9 @@ private struct ServerPage: View {
     /// For admins.
     @State private var users: UsersModel?
     @State private var asksToSignOut = false
+    #if os(macOS)
+    @Environment(\.openWindow) private var openWindow
+    #endif
 
     var body: some View {
         SettingsCards {
@@ -93,9 +110,13 @@ private struct ServerPage: View {
             if let sync = app.sync, let library = app.library { SyncSections(sync: sync, library: library, client: client) }
             if let users {
                 Section {
+                    #if os(macOS)
+                    LabeledContent("Users") { Button("Manage Users…") { openWindow(id: MacUsersWindow.id) } }
+                    #else
                     NavigationLink { UsersView(model: users) } label: {
                         LabeledContent("Users") { if !users.users.isEmpty { Text("\(users.users.count)") } }
                     }
+                    #endif
                 } footer: {
                     Text("Only admins see Users.")
                 }
@@ -150,10 +171,15 @@ private struct DownloadSettingsPage: View {
         SettingsCards {
             if let ahead = app.ahead { DownloadSettingsSection(ahead: ahead) }
             Section {
+                #if os(macOS)
+                // They are in the sidebar, in the other window.
+                LabeledContent("Downloaded Books", value: downloads)
+                #else
                 SettingsRow(title: "Downloaded Books", symbol: "books.vertical", open: open) { Text(downloads) }
                     .accessibilityValue(downloads)
+                #endif
             } footer: {
-                if let room { Text("\(DownloadsView.text(room)) free on this \(UIDevice.current.localizedModel).") }
+                if let room { Text("\(DownloadsView.text(room)) free on this \(deviceName).") }
             }
         }
         .task(id: books.map(\.id)) {

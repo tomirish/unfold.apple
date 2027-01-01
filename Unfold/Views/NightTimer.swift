@@ -1,7 +1,7 @@
 import SwiftUI
 import UnfoldKit
 
-/// What Settings has about the sleep timer that starts by itself. The Mac does not have it.
+/// What Settings has about the sleep timer that starts by itself.
 struct NightTimerRows: View {
     @AppStorage(SleepSettings.nightKey) private var isOn = false
     @AppStorage(SleepSettings.nightFromKey) private var from = 1320
@@ -22,7 +22,9 @@ struct NightTimerRows: View {
                 }
             }
         } footer: {
+            #if os(iOS)
             Text("Not with CarPlay.")
+            #endif
         }
     }
 

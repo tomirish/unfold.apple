@@ -6,7 +6,6 @@ import UnfoldKit
 struct UpNextPanel: View {
     let player: Player
     let upNext: UpNextModel
-    let ahead: AheadDownloads
     let client: ABSClient
     /// For the rows of the page in the Library. Nil in the player, where there is no page for a book.
     var tools: LibraryTools?
@@ -32,11 +31,6 @@ struct UpNextPanel: View {
             Section {
                 if tools != nil { UpNextSettingsRows(upNext: upNext).listSides(top: 8, bottom: 8) } else { UpNextSettingsRows(upNext: upNext) }
             }
-            #if os(macOS)
-            // Until the Mac has a window for its settings.
-            let downloads = DownloadSettingsSection(title: "Downloads", ahead: ahead)
-            if tools != nil { downloads.listSides(top: 8, bottom: 8) } else { downloads }
-            #endif
         }
         #if os(iOS)
         .refreshable { await upNext.refresh() }
@@ -177,7 +171,6 @@ struct UpNextSettingsRows: View {
 
 /// What decides which books are kept on this device.
 struct DownloadSettingsSection: View {
-    var title: String?
     @Bindable var ahead: AheadDownloads
 
     var body: some View {
@@ -185,18 +178,13 @@ struct DownloadSettingsSection: View {
             Picker("Download Ahead", selection: $ahead.ahead) {
                 ForEach(DownloadsAhead.allCases, id: \.self) { Text($0.title).tag($0) }
             }
-        } header: {
-            if let title { Text(title) }
         } footer: {
-            let about = Text("Downloads the book you're in and the next ones after five minutes of listening. 5 GB always stay free.")
-            #if os(macOS)
-            about.panelFooter()
-            #else
-            about
-            #endif
+            Text("Downloads the book you're in and the next ones after five minutes of listening. 5 GB always stay free.")
         }
         Section {
+            #if os(iOS)
             Toggle("Use Cellular Data", isOn: $ahead.usesMobileData).disabled(ahead.ahead == .off)
+            #endif
             Toggle("Remove When Finished", isOn: $ahead.removesFinished)
         }
     }

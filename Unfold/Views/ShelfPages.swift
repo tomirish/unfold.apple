@@ -47,8 +47,8 @@ struct UpNextPage: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        if let upNext = app.upNext, let ahead = app.ahead {
-            UpNextPanel(player: tools.player, upNext: upNext, ahead: ahead, client: tools.client, tools: tools).listStyle(.plain)
+        if let upNext = app.upNext {
+            UpNextPanel(player: tools.player, upNext: upNext, client: tools.client, tools: tools).listStyle(.plain)
         }
     }
 }
