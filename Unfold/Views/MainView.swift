@@ -59,7 +59,12 @@ struct MainView: View {
             }
             Tab("Profile", systemImage: "person.crop.circle", value: MainTab.profile) {
                 noticed(.profile) {
-                    ProfileTab(library: library, player: player, client: client, navigation: navigation, isWide: isWide, openPlayer: openPlayer)
+                    ProfileTab(library: library, player: player, client: client, navigation: navigation, openPlayer: openPlayer)
+                }
+            }
+            Tab("Settings", systemImage: "gearshape", value: MainTab.settings) {
+                noticed(.settings) {
+                    SettingsView(client: client, navigation: navigation, isWide: isWide)
                 }
             }
         }
@@ -105,39 +110,31 @@ struct MainView: View {
     }
 }
 
-/// Profile with the gear that opens Settings on top of it, or in its place where the rows and a page of theirs stand beside each other.
+/// Profile, and what is opened from it.
 struct ProfileTab: View {
     let library: LibraryModel
     let player: Player
     let client: ABSClient
     @Bindable var navigation: Navigation
-    let isWide: Bool
     let openPlayer: () -> Void
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        if isWide, navigation.isInSettings {
-            SettingsView(client: client, navigation: navigation)
-        } else {
-            NavigationStack(path: $navigation.profilePath) {
-                if let stats = app.stats {
-                    ProfileView(client: client, library: library, model: stats, strip: navigation.recentStrip) { stop in
-                        switch stop {
-                        case .book(let id): navigation.profilePath.append(.book(id))
-                        case .stats: navigation.profilePath.append(.stats)
-                        case .finishedBooks: navigation.profilePath.append(.finishedBooks)
-                        }
+        NavigationStack(path: $navigation.profilePath) {
+            if let stats = app.stats {
+                ProfileView(client: client, library: library, model: stats, strip: navigation.recentStrip) { stop in
+                    switch stop {
+                    case .book(let id): navigation.profilePath.append(.book(id))
+                    case .stats: navigation.profilePath.append(.stats)
+                    case .finishedBooks: navigation.profilePath.append(.finishedBooks)
                     }
-                        .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) { Button("Settings", systemImage: "gearshape") { navigation.openSettings() } }
-                        }
-                        .navigationDestination(for: LibraryStop.self) { stop in
-                            if let browse = app.browse {
-                                LibraryStopPage(stop: stop, tools: LibraryTools(library: library, browse: browse, player: player, client: client) {
-                                    navigation.profilePath.append($0)
-                                }, path: $navigation.profilePath, openPlayer: openPlayer)
-                            }
-                        }
+                }
+                .navigationDestination(for: LibraryStop.self) { stop in
+                    if let browse = app.browse {
+                        LibraryStopPage(stop: stop, tools: LibraryTools(library: library, browse: browse, player: player, client: client) {
+                            navigation.profilePath.append($0)
+                        }, path: $navigation.profilePath, openPlayer: openPlayer)
+                    }
                 }
             }
         }

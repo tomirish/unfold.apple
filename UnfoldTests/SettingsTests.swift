@@ -75,16 +75,28 @@ struct SettingsTests {
 
     /// Settings in a window of its own, as tall as all of it.
     private func show(_ app: AppModel, page: SettingsPage? = nil, isWide: Bool = false) async throws -> Shown {
-        let client = try #require(app.client), library = try #require(app.library), player = try #require(app.player)
+        let client = try #require(app.client)
         let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-settings-\(UUID().uuidString)")!)
-        navigation.openSettings(page)
+        navigation.settingsPage = page
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.frame = CGRect(x: 0, y: 0, width: isWide ? 900 : 440, height: 1500)
-        window.rootViewController = UIHostingController(rootView: ProfileTab(library: library, player: player, client: client, navigation: navigation, isWide: isWide) {}
-            .environment(navigation).environment(app).environment(\.downloadStore, app.downloadStore))
+        window.rootViewController = UIHostingController(rootView: SettingsView(client: client, navigation: navigation, isWide: isWide)
+            .environment(app).environment(\.downloadStore, app.downloadStore))
         window.makeKeyAndVisible()
         return Shown(app: app, navigation: navigation, window: window)
+    }
+
+    /// Profile in a window like it.
+    private func show(_ app: AppModel, profile navigation: Navigation) throws -> UIWindow {
+        let client = try #require(app.client), library = try #require(app.library), player = try #require(app.player)
+        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.frame = CGRect(x: 0, y: 0, width: 440, height: 1500)
+        window.rootViewController = UIHostingController(rootView: ProfileTab(library: library, player: player, client: client, navigation: navigation) {}
+            .environment(navigation).environment(app).environment(\.downloadStore, app.downloadStore))
+        window.makeKeyAndVisible()
+        return window
     }
 
     private func subviews<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
@@ -137,11 +149,10 @@ struct SettingsTests {
         try await expect(settings.window, says: ["Playback", "Sleep Timer"])
         let card = try await settledCard(with: "Playback", in: settings.window)
         settings.window.isHidden = true
-        let profile = try await show(app)
-        defer { profile.window.isHidden = true }
-        profile.navigation.profilePath = []
-        try await expect(profile.window, says: ["Listening Stats"], not: ["Playback"])
-        let other = try await settledCard(with: "Listening Stats", in: profile.window)
+        let profile = try show(app, profile: Navigation(defaults: UserDefaults(suiteName: "unfold-settings-\(UUID().uuidString)")!))
+        defer { profile.isHidden = true }
+        try await expect(profile, says: ["Listening Stats"], not: ["Playback"])
+        let other = try await settledCard(with: "Listening Stats", in: profile)
         #expect(abs(card.lowerBound - other.lowerBound) <= 1 && abs(card.upperBound - other.upperBound) <= 1, "\(card) \(other)")
     }
 
@@ -333,7 +344,7 @@ struct SettingsTests {
         shown = try await show(app, page: .downloads, isWide: true)
         defer { shown.window.isHidden = true }
         try await expect(shown.window, says: ["Server", "Download Ahead"])
-        shown.navigation.openSettings(.sleep)
+        shown.navigation.settingsPage = .sleep
         try await expect(shown.window, says: ["Rewind After Sleep"])
     }
 
@@ -346,7 +357,7 @@ struct SettingsTests {
             subviews(UINavigationBar.self, in: shown.window).sorted { $0.convert($0.bounds, to: nil).minX < $1.convert($1.bounds, to: nil).minX }
         }
         try await expect(shown.window, says: ["Skip Back"])
-        #expect(bars().map(\.buttonNames) == [["Hide List"], ["Back"]])
+        #expect(bars().map(\.buttonNames) == [["Hide List"], []])
         let rows = try #require(subviews(UICollectionView.self, in: shown.window).min { $0.convert(CGPoint.zero, to: nil).x < $1.convert(CGPoint.zero, to: nil).x })
         rows.setContentOffset(CGPoint(x: 0, y: 60), animated: false)
         try await Task.sleep(for: .milliseconds(300))
@@ -354,7 +365,7 @@ struct SettingsTests {
         #expect(place.y > 30)
         shown.navigation.areSettingsRowsHidden = true
         try await expect(shown.window, says: ["Skip Back"], not: ["Appearance"])
-        #expect(bars().map(\.buttonNames) == [[], ["Show List", "Back"]])
+        #expect(bars().map(\.buttonNames) == [[], ["Show List"]])
         let page = try #require(bars().last)
         #expect(page.convert(CGPoint.zero, to: nil).x == 0 && page.bounds.width == 900)
         shown.navigation.areSettingsRowsHidden = false
@@ -371,27 +382,31 @@ struct SettingsTests {
         #expect(!subviews(UINavigationBar.self, in: shown.window).flatMap(\.buttonNames).contains("Show List"))
     }
 
-    /// Settings have no tab: the gear is on Profile, and Back goes there from the rows at any width.
-    @Test(arguments: [false, true]) func theGearOnProfileOpensSettings(isWide: Bool) async throws {
-        let shown = try await show(await start(), isWide: isWide)
+    /// The third tab is the one way in: Profile has no button for it. A tap on the tab of an open page goes back to the rows.
+    @Test func settingsAreATabOfTheirOwn() async throws {
+        let shown = try await showAll(await start()) { $0.tab = .profile }
         defer { shown.window.isHidden = true }
-        func buttons() -> [String] { subviews(UINavigationBar.self, in: shown.window).flatMap(\.buttonNames) }
-        try await expect(shown.window, says: ["Settings", "Playback", "Server"], not: ["Add Photo"])
-        shown.navigation.profilePath = []
+        shown.window.closed()
         try await expect(shown.window, says: ["Add Photo", "demo"], not: ["Sleep Timer"])
-        #expect(buttons() == ["Settings"])
-        shown.navigation.openSettings(.server)
+        #expect(!subviews(UINavigationBar.self, in: shown.window).flatMap(\.buttonNames).contains("Settings"))
+        func tabs(in controller: UIViewController?) -> UITabBarController? {
+            guard let controller else { return nil }
+            return controller as? UITabBarController ?? controller.children.lazy.compactMap { tabs(in: $0) }.first
+        }
+        let bar = try #require(tabs(in: shown.window.rootViewController))
+        #expect(bar.tabs.map(\.title) == ["Library", "Profile", "Settings"])
+        shown.navigation.tab = .settings
+        shown.navigation.settingsPage = .server
         try await expect(shown.window, says: ["Address", "Sign Out"])
-        #expect(shown.navigation.isInSettings && shown.navigation.settingsPage == .server)
-        shown.navigation.openSettings()
-        #expect(shown.navigation.settingsPage == nil && shown.navigation.profilePath.count == 1)
+        shown.navigation.settingsPage = nil
+        try await expect(shown.window, says: ["Playback", "Sleep Timer"], not: ["Sign Out"])
     }
 
     @Test func theOpenPageStaysWhenTheWidthChanges() async throws {
         let app = await start()
         let shown = try await showAll(app) {
-            $0.tab = .profile
-            $0.openSettings(.playback)
+            $0.tab = .settings
+            $0.settingsPage = .playback
         }
         let window = shown.window, navigation = shown.navigation
         defer { window.isHidden = true }

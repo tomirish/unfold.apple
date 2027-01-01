@@ -82,8 +82,6 @@ final class RoughUITests: XCTestCase {
     private func menus() {
         mark("menus")
         for tab in ["Settings", "Library"] {
-            // Settings are behind the gear on Profile.
-            if tab == "Settings" { press("Profile") }
             press(tab)
             sleep(1)
             for i in 0..<6 {

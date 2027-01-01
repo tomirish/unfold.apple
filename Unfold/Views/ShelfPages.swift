@@ -20,7 +20,6 @@ struct LibraryStopPage: View {
         case .discover: DiscoverPage(tools: tools)
         case .stats: if let stats = app.stats { StatsView(client: tools.client, library: tools.library, model: stats) { tools.open(.book($0)) } }
         case .finishedBooks: if let stats = app.stats { FinishedBooksPage(client: tools.client, library: tools.library, model: stats) { tools.open(.book($0)) } }
-        case .settings(let page): SettingsStop(page: page, client: tools.client)
         case .book(let id):
             BookView(bookID: id, player: tools.player, client: tools.client, openPlayer: openPlayer).id(id)
                 .environment(\.openSeries) { Navigation.goToSeries($0, in: &path) }

@@ -169,7 +169,7 @@ In the code, and in the rest of these pages, it is still called Unfold.
 
 ## Settings
 
-- The gear on Profile opens them, and Back returns there. A row for each page: Playback, Sleep Timer, Downloads and
+- They are the third tab. A row for each page: Playback, Sleep Timer, Downloads and
   Appearance, then Server and About.
 - Server has its address and your name on it, whether your server has everything you heard, Users for admins, and Sign Out.
   Its row says it too, and Profile does as soon as something waits or was refused.

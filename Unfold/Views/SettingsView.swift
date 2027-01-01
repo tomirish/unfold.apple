@@ -28,55 +28,44 @@ enum SettingsPage: Hashable {
     }
 }
 
-/// Settings in a wide window: a row for each group of them, one for the server and one about the app, and beside them the page of the row that was chosen,
-/// Playback at first. The rows can be put away, as in the Library.
+/// A row for each group of settings, one for the server and one about the app. A row opens its page; in a wide window the two are side by side, as in
+/// the Library, with Playback at first, and the rows can be put away.
 struct SettingsView: View {
     let client: ABSClient
     @Bindable var navigation: Navigation
+    /// Room for the page beside the rows.
+    let isWide: Bool
 
     /// Beside the rows there is always a page.
     private var chosen: SettingsPage { navigation.settingsPage ?? .playback }
 
+    private var isListAway: Bool { isWide && navigation.areSettingsRowsHidden }
+
+    private var pushed: Binding<[SettingsPage]> {
+        Binding(get: { isWide ? [] : navigation.settingsPage.map { [$0] } ?? [] }, set: { if !isWide { navigation.settingsPage = $0.last } })
+    }
+
     var body: some View {
         let _ = Redraws.count("SettingsView")
-        ListBesidePage(isWide: true, isListAway: navigation.areSettingsRowsHidden) {
-            NavigationStack {
-                SettingsRows(chosen: chosen) { navigation.openSettings($0) }
+        ListBesidePage(isWide: isWide, isListAway: isListAway) {
+            NavigationStack(path: pushed) {
+                SettingsRows(chosen: isWide ? chosen : nil) { navigation.settingsPage = $0 }
                     // As in the Library: the room of the menu at the side.
-                    .ignoresSafeArea(.container, edges: .trailing)
-                    .toolbar { if !navigation.areSettingsRowsHidden { listButton } }
+                    .ignoresSafeArea(isWide ? .container : [], edges: .trailing)
+                    .toolbar { if isWide, !isListAway { listButton } }
+                    .navigationDestination(for: SettingsPage.self) { page($0) }
             }
         } page: {
             NavigationStack {
-                SettingsPageView(page: chosen, client: client) { navigation.showDownloads() }
-                    .toolbar {
-                        if navigation.areSettingsRowsHidden { listButton }
-                        // Back to Profile. The system has no button for it: this is the first page here.
-                        ToolbarItem(placement: .topBarLeading) {
-                            Button("Back", systemImage: "chevron.backward") { navigation.profilePath = [] }
-                        }
-                    }
+                page(chosen).toolbar { if isListAway { listButton } }
             }
             .id(chosen)
         }
     }
 
     private var listButton: SideListButton { SideListButton(isListAway: $navigation.areSettingsRowsHidden) }
-}
 
-/// The rows of Settings or one of their pages, on top of Profile.
-struct SettingsStop: View {
-    let page: SettingsPage?
-    let client: ABSClient
-    @Environment(Navigation.self) private var navigation
-
-    var body: some View {
-        if let page {
-            SettingsPageView(page: page, client: client) { navigation.showDownloads() }
-        } else {
-            SettingsRows(chosen: nil) { navigation.openSettings($0) }
-        }
-    }
+    private func page(_ page: SettingsPage) -> some View { SettingsPageView(page: page, client: client) { navigation.showDownloads() } }
 }
 
 private struct SettingsRows: View {

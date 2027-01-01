@@ -241,7 +241,7 @@ One page since 2026-12-29, in place of Home, Library and Search.
   book, and only for one it has lost all sessions are searched, up to a bound, and the page says so. A year and all
   time have facts in place of figures. In a year a book makes one when it is marked finished and a third of it was heard; for all time every finished
   book does, for years of old ones are moved over, and without the library those facts are left out.
-- **Settings** have no tab: the gear on Profile opens them, one step deep, and on a wide page the rows stand beside the open one. Trouble
+- **Settings** are the third tab, and on a wide page the rows stand beside the open one. Trouble
   with sending is on the Server row, and on Profile itself as soon as something waits or was refused.
 - **Bookmarks and Downloads** are lists here too. The options of the downloads and the room they take are under
   Settings, so there is one list of the books.
