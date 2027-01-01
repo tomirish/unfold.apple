@@ -132,9 +132,22 @@ private struct CurrentCard: View {
     }
 
     /// The series and the number in it, or who wrote it.
-    private var line: String {
-        if let entry = tools.browse.series(of: id).first, let name = entry.series { return entry.number.map { "\(name) · Book \($0)" } ?? name }
-        return tools.library.continueListening.first { $0.id == id }?.author ?? tools.player.session?.displayAuthor ?? ""
+    private var line: (name: String, number: String) {
+        if let entry = tools.browse.series(of: id).first, let name = entry.series { return (name, entry.number.map { " · Book \($0)" } ?? "") }
+        return (tools.library.continueListening.first { $0.id == id }?.author ?? tools.player.session?.displayAuthor ?? "", "")
+    }
+
+    /// In one line a long name gives way, and never the number. The largest text has two lines for both.
+    @ViewBuilder private var lineView: some View {
+        let (name, number) = line
+        if type.isAccessibilitySize {
+            Text(name + number)
+        } else {
+            HStack(spacing: 0) {
+                Text(name)
+                Text(number).fixedSize()
+            }
+        }
     }
 
     var body: some View {
@@ -163,7 +176,7 @@ private struct CurrentCard: View {
                         if place != nil {
                             words(Text(verbatim: isLarge ? " \n \n " : " \n "), Text(verbatim: isLarge ? " \n " : " ")) { Text(verbatim: isLarge ? " \n " : " ") }.hidden()
                         }
-                        words(Text(title), Text(line)) {
+                        words(Text(title), lineView) {
                             // What is left of it, or why Play did nothing.
                             CardTime(id: id, isSeen: isSeen, tools: tools) { Text(tools.player.failure(of: id).map(WidgetBook.short) ?? $0?.left ?? "") }
                         }
@@ -182,7 +195,7 @@ private struct CurrentCard: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    private func words(_ title: Text, _ line: Text, @ViewBuilder left: () -> some View) -> some View {
+    private func words(_ title: Text, _ line: some View, @ViewBuilder left: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 3) {
             title.font(.title3.bold()).lineLimit(type.isAccessibilitySize ? 3 : 2)
             line.font(.subheadline).foregroundStyle(.secondary).lineLimit(type.isAccessibilitySize ? 2 : 1)
