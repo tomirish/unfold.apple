@@ -338,8 +338,8 @@ struct StatsPageTests {
     @Test(arguments: [0.0, 300]) func aTappedBookLeavesThePageAtItsTop(down: Double) async throws {
         book.skip()
         wave.skip()
-        let screen = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first).screen.bounds, picked = PickedBook()
-        let window = try await open(ListeningServer(days: 40, books: 0), width: screen.width, height: 360, range: .month, picked: picked)
+        let picked = PickedBook()
+        let window = try await open(ListeningServer(days: 40, books: 0), width: 390, height: 360, range: .month, picked: picked)
         defer { window.isHidden = true }
         try await expect(window, says: ["Listening Stats", "All Time"])
         func page(_ view: UIView) -> UIScrollView? { view as? UIScrollView ?? view.subviews.lazy.compactMap(page).first }
@@ -347,7 +347,7 @@ struct StatsPageTests {
         host.additionalSafeAreaInsets.top = 58
         window.layoutIfNeeded()
         let scroll = try #require(page(window)), top = -scroll.adjustedContentInset.top
-        #expect(try await becomes { scroll.contentSize.height > 500 })
+        #expect(try await becomes { scroll.contentSize.height > 500 }, "\(scroll.contentSize)")
         for one in [tapped, nil] {
             if down > 0 { host.additionalSafeAreaInsets.top = 0 }
             scroll.contentOffset.y = top + down
