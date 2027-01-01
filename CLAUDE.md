@@ -88,7 +88,9 @@ CarPlay Audio on.
 - Skip lengths come from `player.settings` (`SkipButton`), never a number in a view.
 - What an audiobook's PDF is called on the server is never a path here (`BookFile.fileName`), and nothing about a PDF may
   fail or hold up the audio: `DownloadsModel` keeps the two apart by `BookFile.isOne`.
-- A PDF opens through `Navigation.open`, never from a view of its own: what a phone unfolds takes such a view away.
+- A PDF or an ebook opens through `Navigation.open`, never from a view of its own: what a phone unfolds takes such a view away.
+- An EPUB's page is never trusted: what the web view may do is set in `EbookGuard` and nowhere else, and `EbookAppTests` tries the ways out.
+  `EbookText` and `EbookScript` count letters alike; change both or the search marks the wrong words.
 - What the Lock Screen and the car show is made in one place, `NowPlayingCard`.
 - The colors to pick from are one table, `AppColor.shades` in `UnfoldKit`. After changing one run
   `scripts/make_icons.py`; the default's are in `AccentColor` too (tests compare both). In a view use

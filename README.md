@@ -72,7 +72,13 @@ Until 2026-12-31 it was called Unfold, and the code still uses that name.
   one. A PDF that can't be fetched never holds up the book.
 - An item with a PDF and no audio is read: its button is Read, it shows no length and stays out of Up Next and the car,
   Download keeps the PDF on the device, and it is finished only when you mark it.
-- An ebook (EPUB, MOBI, AZW3, CBR, CBZ) has the same row. A tap offers it to other apps, such as Apple Books.
+- An ebook has the same row. An EPUB opens in AudioLibrary, over the whole screen while the audiobook plays on: swipe, tap an edge or
+  press an arrow key to turn the page, and two pages stand beside each other where the window is wide. aA has the size of the text, its font and
+  the color of the pages, for all ebooks. Chapters, Search and Share are beside it. It opens at the spot you left, which is kept on the
+  device. A link in the book has a way back.
+- An ebook runs no scripts of its own here and fetches nothing from the internet.
+- An EPUB that is copy-protected or has pages of a fixed size says so, and can be shared. MOBI, AZW3, CBR and CBZ
+  go to other apps, such as Apple Books, by a tap on the row.
 - Not in the car, nor on Apple TV.
 
 ## Slice 4: CarPlay

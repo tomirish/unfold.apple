@@ -171,8 +171,8 @@ Play they are looked at in this order, and the first that moves the place rules 
 
 ## What comes with a book (since 2026-12-30)
 
-- **For looking at while listening:** the PDF of an audiobook, with its maps and tables. No reader for ebooks: they go to
-  another app by the system's share sheet.
+- **For looking at while listening:** the PDF of an audiobook, with its maps and tables, and its EPUB (since 2027-01-01, below). Other
+  ebooks go to another app by the system's share sheet.
 - **Where it is told of:** `libraryFiles` and `media.ebookFile` of the item (`BookFile`). The answer to Play has the
   item too, so the player knows its PDFs without a call of its own, and a download has them in its manifest.
 - **The server's name for a file is text.** On the device it is `extra-<number>.<format>`, and a number that is not plain is
@@ -184,9 +184,29 @@ Play they are looked at in this order, and the first that moves the place rules 
 - **Without one** it is fetched into a file for as long as it is open (`OpenedFile`), and what a closed AudioLibrary left goes at the next start.
 - **The page left** is on the device only (`PDFPlaces`). The server has one reading place for a book, on the record
   of the listening place, so it is never written.
-- **Over everything:** `Navigation` holds the open PDF and what it lies over, so it stays open when the phone folds. Two
+- **Over everything:** `Navigation` holds the open file and what it lies over, so it stays open when the phone folds. Two
   pages stand side by side where the window lies on its side and is no phone's (`PDFPages.isTwoWide`), both whole.
 - **Links** open on a tap, and only web addresses.
+
+## The reader for ebooks (2027-01-01)
+
+Over everything and with the small player at its foot, as the PDF is. Pages and no scrolling, as in a book. Left out on purpose:
+highlights, sending the page to the server, and following the audio.
+
+- **The file** is read entry by entry (`ZipArchive`), and nothing of it is unpacked onto the device. `Ebook` has the order of the
+  chapters, the contents page (EPUB 3's, else EPUB 2's) and the search.
+- **A page** is a column of a web view (`EbookScript`), one or two to the window: two from 700 points of width. One chapter file is loaded
+  at a time. WebKit shows XHTML with a mistake as an error, so such a page is given to it as HTML.
+- **The place** is a count of letters in a chapter, without spaces and with a picture as one (`EbookPlace`). The search counts in Swift
+  (`EbookText`) and the page in its script: both must count the same way. It changes only when the reader turns, so a phone
+  that folds and unfolds is at the same page after.
+- **How far the book is** counts the size of the chapter files: the pages of a chapter are known only once it is laid out.
+- **An EPUB is not trusted.** Its scripts never run, and ours lives in a content world of its own. Every file comes from the archive through
+  `EbookFiles`. A rule list stops every other address, and each page's Content-Security-Policy does it again: the policy alone lets
+  `preconnect` by. The data store is not kept. Only the chapter the reader asked for may load; a tapped web link opens in the browser.
+  Archives have limits on the count, the sizes and the growth of their entries, and XML that defines entities is refused.
+- **What it can't show** says why and offers to share: copy protection, pages of a fixed size, a damaged file. Books that are read from
+  right to left have their pages in the order of the others.
 
 ## The Library
 
