@@ -223,13 +223,15 @@ struct StatsPageTests {
         for range in [StatsRange.week, .year, .all, .month] {
             try await pick(range, in: window)
             let total = try #require(summary.total(of: range))
+            // A new year has its biggest day after seven days, and its best run after three.
+            let early = range != .year ? [] : (total.daysHeard < 7 ? ["Biggest Day"] : []) + (total.daysHeard < 3 ? ["Best Run"] : [])
             let own = switch range {
             case .week, .month: ["Books", "Most"]
-            case .year: ["Biggest Day", "Best Run"]
+            case .year: ["Biggest Day", "Best Run"].filter { !early.contains($0) }
             case .all: ["Since", "Biggest Day", "Best Run"]
             }
             try await expect(window, says: [total.title(summary), "\(DurationText.length(total.seconds)) on \(count(total.daysHeard, "day"))"] + own,
-                             not: range == .all ? ["Books", "Average"] : range == .year ? ["Since", "Average"] : ["Since", "Best Run"], "\(range)")
+                             not: range == .all ? ["Books", "Average"] : range == .year ? ["Since", "Average"] + early : ["Since", "Best Run"], "\(range)")
             #expect(defaults.string(forKey: StatsModel.rangeKey) == range.rawValue)
         }
     }
