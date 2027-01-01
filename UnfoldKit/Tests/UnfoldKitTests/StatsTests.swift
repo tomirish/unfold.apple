@@ -18,6 +18,11 @@ struct CalendarDayTests {
         }
     }
 
+    @Test func aDayWrittenTwoWaysIsOneDay() throws {
+        let stats = try JSONDecoder().decode(ListeningStats.self, from: Data(#"{"days":{"2026-1-1":60,"2026-01-01":30}}"#.utf8))
+        #expect(stats.days == [day("2026-01-01"): 90])
+    }
+
     @Test func stepsOverMonthsYearsAndLeapDays() {
         #expect(day("2026-12-31").adding(1) == day("2027-01-01"))
         #expect(day("2028-02-28").adding(1) == day("2028-02-29"))

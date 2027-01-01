@@ -32,6 +32,9 @@ struct TransportErrorTests {
     @Test func saysWhatIsWrongInPlainWords() {
         #expect(ABSError.untrustedCertificate.message == "This server's certificate isn't trusted by this device.")
         #expect(ABSError.redirected("www.example.com").message == "This server sends you to www.example.com. Use that address.")
+        #expect(ABSError.server(404).message == "Your server doesn't have this.")
+        #expect(ABSError.server(403).message == "This account isn't allowed to do that.")
+        for code in [0, 200, 404, 403, 500, 502] { #expect(ABSError.server(code).message.allSatisfy { !$0.isNumber }) }
     }
 }
 

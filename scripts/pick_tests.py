@@ -87,6 +87,16 @@ def shared_names(text):
     return set(names)
 
 
+def users(names, side):
+    """The test files with one of these names in them."""
+    use = re.compile(r"\b(" + "|".join(map(re.escape, names)) + r")\b")
+    return {
+        p.stem.removesuffix("Tests")
+        for p in FOLDERS[side].glob("*.swift")
+        if names and use.search(p.read_text())
+    }
+
+
 def needed_by_test(path, side):
     """A changed test file needs itself and those that use something out of it. A helper with no tests: all of them."""
     file = ROOT / path
@@ -97,15 +107,27 @@ def needed_by_test(path, side):
     text, own = file.read_text(), file.stem.removesuffix("Tests")
     if not SUITE.search(text):
         return None
-    names = shared_names(text)
-    if not names:
-        return {own}
-    use = re.compile(r"\b(" + "|".join(map(re.escape, names)) + r")\b")
-    return {own} | {
-        p.stem.removesuffix("Tests")
-        for p in FOLDERS[side].glob("*.swift")
-        if use.search(p.read_text())
-    }
+    return {own} | users(shared_names(text), side)
+
+
+def needed_by(path, rows):
+    """The app's and the package's test files that a changed file needs, None for all."""
+    folder = next(
+        (
+            side
+            for side, place in FOLDERS.items()
+            if path.startswith(str(place.relative_to(ROOT)) + "/")
+        ),
+        None,
+    )
+    if not folder:
+        return row_for(path, rows) or [None, None]
+    wants = [set(), set()]
+    wants[folder == "package"] = needed_by_test(path, folder)
+    # A file of the package's tests that the app's are built with too.
+    if folder == "package" and path in (ROOT / "project.yml").read_text():
+        wants[0] = users(shared_names((ROOT / path).read_text()), "app")
+    return wants
 
 
 def pick(base, head):
@@ -125,19 +147,7 @@ def pick(base, head):
         return say(f"Nothing a test sees has changed since {base[:7]}, which passed.")
     say(f"Changed since {base[:7]}, which passed:")
     for path in paths:
-        folder = next(
-            (
-                side
-                for side, place in FOLDERS.items()
-                if path.startswith(str(place.relative_to(ROOT)) + "/")
-            ),
-            None,
-        )
-        if folder:
-            wants = [set(), set()]
-            wants[folder == "package"] = needed_by_test(path, folder)
-        else:
-            wants = row_for(path, rows) or [None, None]
+        wants = needed_by(path, rows)
         for i in range(2):
             needed[i] = (
                 None if needed[i] is None or wants[i] is None else needed[i] | wants[i]

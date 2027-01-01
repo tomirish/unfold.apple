@@ -18,7 +18,7 @@ public struct CalendarDay: Hashable, Comparable, Sendable, Identifiable {
     /// Nil for anything that isn't a date.
     public init?(key: String) {
         let parts = key.split(separator: "-", omittingEmptySubsequences: false).map { Int($0) }
-        guard parts.count == 3, let year = parts[0], let number = parts[1], let day = parts[2], (1...12).contains(number) else { return nil }
+        guard parts.count == 3, let year = parts[0], let number = parts[1], let day = parts[2], (1...9999).contains(year), (1...12).contains(number) else { return nil }
         let month = CalendarMonth(year: year, month: number)
         guard (1...month.length).contains(day) else { return nil }
         self.init(month: month, day: day)

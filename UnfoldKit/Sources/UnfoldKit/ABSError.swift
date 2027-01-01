@@ -27,7 +27,9 @@ public enum ABSError: Error, Equatable, Sendable {
         case .offline: "Can't reach the server. Check your connection."
         case .untrustedCertificate: "This server's certificate isn't trusted by this device."
         case .redirected(let address): "This server sends you to \(address). Use that address."
-        case .server(let code): "The server had a problem (\(code))."
+        case .server(403): "This account isn't allowed to do that."
+        case .server(404): "Your server doesn't have this."
+        case .server: "The server had a problem."
         }
     }
 }

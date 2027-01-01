@@ -28,11 +28,11 @@ public struct ListeningStats: Decodable, Sendable, Equatable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         totalTime = try? c.decode(Double.self, forKey: .totalTime)
         today = try? c.decode(Double.self, forKey: .today)
-        days = (try? c.decode([String: Lenient<Double>].self, forKey: .days)).map { rows in
-            Dictionary(uniqueKeysWithValues: rows.compactMap { key, row in
-                guard let day = CalendarDay(key: key), let seconds = row.value, seconds > 0 else { return nil }
+        days = (try? c.decode([String: Lenient<Bounded<Double>>].self, forKey: .days)).map { rows in
+            Dictionary(rows.compactMap { key, row in
+                guard let day = CalendarDay(key: key), let seconds = row.value?.value, seconds > 0 else { return nil }
                 return (day, seconds)
-            })
+            }, uniquingKeysWith: +)
         }
         items = (try? c.decode([String: Lenient<RawItem>].self, forKey: .items)).map { rows in
             rows.values.compactMap { $0.value?.item }.sorted { ($0.seconds, $1.id) > ($1.seconds, $0.id) }

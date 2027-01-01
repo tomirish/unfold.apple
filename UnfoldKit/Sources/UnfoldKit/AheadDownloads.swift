@@ -270,7 +270,7 @@ public final class AheadDownloads {
     }
 
     /// Bytes, by the usual quality of audiobooks where the server names no size.
-    static func size(_ size: Int64, duration: Double) -> Int64 { size > 0 ? size : Int64(duration * 16_000) }
+    static func size(_ size: Int64, duration: Double) -> Int64 { size > 0 ? size : Int64(min(duration * 16_000, Bounded<Double>.most)) }
 
     private func network(for id: String) -> DownloadNetwork {
         guard saved.mine.contains(id) else { return .any }
