@@ -192,7 +192,7 @@ final class AppModel {
     func serverMayBeGone() async { await library?.load() }
 
     /// The connection is back, or listening got through again.
-    private func serverMayBeBack() async {
+    func serverMayBeBack() async {
         bridge?.loadMissingArtwork()
         await sendOfflineListening()
         if library?.error != nil { await library?.load() }
