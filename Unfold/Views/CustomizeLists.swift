@@ -8,6 +8,7 @@ extension BookLayouts.Screen {
         case .series: "books.vertical"
         case .authors: "person"
         case .narrators: "waveform"
+        case .ebooks: "book"
         case .lists: "list.bullet.rectangle"
         case .new: "sparkles"
         case .upNext: PlayerPanel.upNext.symbol

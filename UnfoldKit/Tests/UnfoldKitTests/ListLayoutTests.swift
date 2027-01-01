@@ -4,8 +4,8 @@ import Testing
 
 /// The listener's own order of the lists, and what is on.
 struct ListLayoutTests {
-    @Test func aNewListenerStartsWithFive() {
-        #expect(ListLayout().shown == [.series, .authors, .new, .upNext, .downloads])
+    @Test func aNewListenerStartsWithSix() {
+        #expect(ListLayout().shown == [.series, .authors, .ebooks, .new, .upNext, .downloads])
         #expect(ListLayout().rows.suffix(3) == [.narrators, .lists, .bookmarks])
         let defaults = MemoryDefaults()
         ListLayout.settle(in: defaults, hadUnfold: false)
@@ -19,17 +19,30 @@ struct ListLayoutTests {
     @Test func whoHasUnfoldKeepsEveryBoxAndGetsNew() {
         let untouched = MemoryDefaults()
         ListLayout.settle(in: untouched, hadUnfold: true)
-        #expect(ListLayout(from: untouched).shown == [.series, .authors, .narrators, .lists, .upNext, .downloads, .bookmarks, .new])
+        #expect(ListLayout(from: untouched).shown == [.series, .authors, .narrators, .lists, .upNext, .downloads, .bookmarks, .ebooks, .new])
         let changed = MemoryDefaults()
         changed.set(["bookmarks", "-series", "authors", "narrators", "lists", "upNext", "downloads"], forKey: "libraryLists")
         ListLayout.settle(in: changed, hadUnfold: true)
         var layout = ListLayout(from: changed)
-        #expect(layout.shown == [.bookmarks, .authors, .narrators, .lists, .upNext, .downloads, .new] && !layout[.series])
+        #expect(layout.shown == [.bookmarks, .authors, .narrators, .lists, .upNext, .downloads, .ebooks, .new] && !layout[.series])
         // Turned off it stays off.
         layout[.new] = false
         layout.keep(in: changed)
         ListLayout.settle(in: changed, hadUnfold: true)
         #expect(ListLayout(from: changed) == layout)
+    }
+
+    /// Kept by the version before Ebooks came: it is on and comes last, and nothing else moves or changes.
+    @Test func whoArrangedTheBoxesGetsEbooksAfterThem() {
+        let defaults = MemoryDefaults()
+        defaults.set(["upNext", "-new", "authors", "-narrators", "series", "downloads", "-lists", "-bookmarks"], forKey: "libraryLists")
+        ListLayout.settle(in: defaults, hadUnfold: true)
+        var layout = ListLayout(from: defaults)
+        #expect(layout.rows == [.upNext, .new, .authors, .narrators, .series, .downloads, .lists, .bookmarks, .ebooks])
+        #expect(layout.shown == [.upNext, .authors, .series, .downloads, .ebooks])
+        layout[.ebooks] = false
+        layout.keep(in: defaults)
+        #expect(ListLayout(from: defaults) == layout)
     }
 
     @Test func listsMoveAsAListMovesThem() {
@@ -44,7 +57,7 @@ struct ListLayoutTests {
     @Test func whatIsHiddenKeepsItsPlace() {
         var layout = ListLayout()
         layout[.authors] = false
-        #expect(layout.shown == [.series, .new, .upNext, .downloads])
+        #expect(layout.shown == [.series, .ebooks, .new, .upNext, .downloads])
         layout[.authors] = true
         #expect(layout == ListLayout())
         for list in ListLayout.all { layout[list] = false }
@@ -57,16 +70,16 @@ struct ListLayoutTests {
         var layout = ListLayout()
         layout[.upNext] = false
         layout[.narrators] = true
-        layout.move(from: [5], to: 0)
+        layout.move(from: [6], to: 0)
         layout.keep(in: defaults)
         #expect(ListLayout(from: defaults) == layout)
-        #expect(ListLayout(from: defaults).shown == [.narrators, .series, .authors, .new, .downloads])
+        #expect(ListLayout(from: defaults).shown == [.narrators, .series, .authors, .ebooks, .new, .downloads])
     }
 
     /// Kept by another version of Unfold: one list it doesn't know, one twice, the books, and some it never heard of.
     @Test func aStrangeChoiceStillHasEveryListOnce() {
         let layout = ListLayout(kept: ["-lists", "somethingNew", "books", "upNext", "-upNext"])
-        #expect(layout.rows == [.lists, .upNext, .series, .authors, .new, .downloads, .narrators, .bookmarks])
+        #expect(layout.rows == [.lists, .upNext, .series, .authors, .ebooks, .new, .downloads, .narrators, .bookmarks])
         #expect(!layout[.lists] && layout[.upNext] && layout[.series])
     }
 }

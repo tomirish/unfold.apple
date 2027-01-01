@@ -103,12 +103,14 @@ public struct BookSummary: Sendable, Identifiable, Hashable {
     public let size: Int64
     /// A PDF to read, with no audio.
     public let isPDF: Bool
+    /// It has a PDF or an ebook. Only a download says so: the server's lists don't name what comes with an audiobook.
+    public let hasEbook: Bool
 
     /// Said where the time left would stand.
     public static let noAudio = "No audio on your server"
 
     public init(id: String, title: String, author: String, duration: Double, addedAt: Double = 0, seriesName: String = "",
-                narrator: String = "", hasCover: Bool = true, isPlayable: Bool = true, size: Int64 = 0, isPDF: Bool = false) {
+                narrator: String = "", hasCover: Bool = true, isPlayable: Bool = true, size: Int64 = 0, isPDF: Bool = false, hasEbook: Bool = false) {
         self.id = id
         self.title = title
         self.author = author
@@ -120,6 +122,7 @@ public struct BookSummary: Sendable, Identifiable, Hashable {
         self.isPlayable = isPlayable
         self.size = size
         self.isPDF = isPDF
+        self.hasEbook = hasEbook
     }
 }
 

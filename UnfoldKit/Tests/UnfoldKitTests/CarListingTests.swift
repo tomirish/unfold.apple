@@ -54,7 +54,7 @@ struct CarListingTests {
     /// Those the phone shows, in its order, after all books.
     @Test func theTilesAreThePhonesLists() {
         #expect(CarListing.tiles(ListLayout()) == [.books, .series, .authors, .downloads])
-        let kept = ListLayout(kept: ["downloads", "new", "narrators", "-series", "bookmarks", "upNext", "lists", "authors"])
+        let kept = ListLayout(kept: ["downloads", "ebooks", "new", "narrators", "-series", "bookmarks", "upNext", "lists", "authors"])
         #expect(CarListing.tiles(kept) == [.books, .downloads, .narrators, .lists, .authors])
     }
 

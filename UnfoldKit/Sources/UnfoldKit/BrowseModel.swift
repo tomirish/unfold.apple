@@ -1,10 +1,11 @@
 import Foundation
 import Observation
 
-/// The calls behind the Library's series, authors, narrators and lists, so tests can stand in for the server.
+/// The calls behind the Library's series, authors, narrators, ebooks and lists, so tests can stand in for the server.
 protocol BrowseAPI: Sendable {
     func names(in libraryID: String) async throws -> LibraryNames
     func authors(in libraryID: String) async throws -> [Author]
+    func ebooks(in libraryID: String) async throws -> Set<String>
     func playlists(in libraryID: String) async throws -> [Playlist]
     func collections(in libraryID: String) async throws -> [Playlist]
     func bookmarks() async throws -> [Bookmark]
@@ -20,6 +21,30 @@ extension ABSClient: BrowseAPI {
     func authors(in libraryID: String) async throws -> [Author] {
         struct Answer: Decodable { let authors: [Lenient<Author>] }
         return try decode(Answer.self, try await get("api/libraries/\(libraryID)/authors")).authors.compactMap(\.value)
+    }
+
+    /// The books with something to read: an ebook as their main file, or any that comes with an audiobook. A server that
+    /// doesn't know the filter answers with all its books: then only those count whose row names an ebook.
+    func ebooks(in libraryID: String) async throws -> Set<String> {
+        struct Row: Decodable {
+            struct Media: Decodable { let ebookFormat: String? }
+            let id: String
+            let media: Media
+        }
+        struct Answer: Decodable { let results: [Lenient<Row>] }
+        func rows(_ kind: String) async throws -> [Row] {
+            let data = try await get("api/libraries/\(libraryID)/items", query: [
+                URLQueryItem(name: "filter", value: "ebooks.\(Data(kind.utf8).base64EncodedString())"),
+                URLQueryItem(name: "minified", value: "1"),
+                URLQueryItem(name: "limit", value: "0"),
+            ])
+            return try decode(Answer.self, data).results.compactMap(\.value)
+        }
+        async let main = rows("ebook")
+        async let supplementary = rows("supplementary")
+        let (own, others) = (try await main, try await supplementary)
+        let named = own.filter { $0.media.ebookFormat != nil }
+        return Set((named.count == own.count ? named + others : named).map(\.id))
     }
 
     /// The server makes the picture this wide and keeps its shape, which is often taller.
@@ -76,6 +101,8 @@ public final class BrowseModel {
     }
     /// Why the lists are not here, or not up to date.
     public private(set) var listsError: ABSError?
+    /// Why the ebooks are not here, or not up to date.
+    public private(set) var ebooksError: ABSError?
     /// Why the bookmarks are not here, or not up to date.
     public private(set) var bookmarksError: ABSError?
 
@@ -94,6 +121,8 @@ public final class BrowseModel {
     private var names: (library: String, names: LibraryNames)?
     private var authorList: (library: String, authors: [Author])?
     private var listed: (library: String, lists: [(kind: BookList.Kind, list: Playlist)])?
+    /// With the books there were when it was asked.
+    private var readable: (library: String, among: [BookSummary], ids: Set<String>)?
     private var marks: [Bookmark]?
     private var worked: Worked? { didSet { rounds += 1 } }
     /// Counts the times it was worked out.
@@ -176,6 +205,19 @@ public final class BrowseModel {
     public func readBy(_ book: BookSummary) -> String? {
         LibraryNames.readBy(book.narrator, known: names.flatMap { $0.library == library.current?.id ? $0.names.narrators : nil } ?? [])
     }
+
+    /// The books that come with a PDF or an ebook, by title. Nil until the server was asked; with no connection those
+    /// on the device.
+    public var ebooks: [BookSummary]? {
+        if showsDownloadsOnly {
+            return downloaded.filter(\.hasEbook).sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        }
+        guard let readable, readable.library == library.current?.id else { return nil }
+        return library.books.filter { readable.ids.contains($0.id) }
+    }
+
+    /// The server was asked about the books there are now.
+    public var areEbooksUpToDate: Bool { readable.map { $0.library == library.current?.id && $0.among == library.books } ?? false }
 
     /// The playlists, then the collections. Up Next is not among them: it has a screen of its own.
     /// Nil until they were loaded.
@@ -288,6 +330,23 @@ public final class BrowseModel {
         } catch is CancellationError {
         } catch {
             if id == library.current?.id { listsError = error as? ABSError ?? .server(0) }
+        }
+    }
+
+    /// Asks which books come with something to read. The server looks through its files for that, so this is for when the
+    /// ebooks or their number are on the screen. Without the books there is nothing to ask about.
+    public func loadEbooks() async {
+        let books = library.books
+        guard let id = library.current?.id, !books.isEmpty else { return }
+        if ebooks == nil { ebooksError = nil }
+        do {
+            let ids = try await api.ebooks(in: id)
+            guard id == library.current?.id else { return }
+            readable = (id, books, ids)
+            ebooksError = nil
+        } catch is CancellationError {
+        } catch {
+            if id == library.current?.id { ebooksError = error as? ABSError ?? .server(0) }
         }
     }
 

@@ -6,7 +6,7 @@ public struct ListLayout: Equatable, Sendable {
     public typealias List = BookLayouts.Screen
 
     /// Every list there is, in the order the page has them at first, and those a new listener has to turn on.
-    static let all: [List] = [.series, .authors, .new, .upNext, .downloads, .narrators, .lists, .bookmarks]
+    static let all: [List] = [.series, .authors, .ebooks, .new, .upNext, .downloads, .narrators, .lists, .bookmarks]
     private static let offAtFirst: Set<List> = [.narrators, .lists, .bookmarks]
     /// What everybody had before New came.
     private static let beforeNew: [List] = [.series, .authors, .narrators, .lists, .upNext, .downloads, .bookmarks]

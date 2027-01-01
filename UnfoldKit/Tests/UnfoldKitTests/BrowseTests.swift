@@ -298,6 +298,10 @@ final class FakeBrowseAPI: BrowseAPI, @unchecked Sendable {
         try note("collections \(libraryID)")
         return [Playlist(id: "c1", name: "Classics", description: nil, createdAt: 0, bookIDs: ["2"], books: [])]
     }
+    func ebooks(in libraryID: String) async throws -> Set<String> {
+        try note("ebooks \(libraryID)")
+        return ["3", "1", "gone"]
+    }
     func bookmarks() async throws -> [Bookmark] {
         try note("bookmarks")
         return [Bookmark(libraryItemId: "1", time: 10, title: "Old", createdAt: 1), Bookmark(libraryItemId: "2", time: 20, title: "Middle", createdAt: 2),
@@ -423,6 +427,51 @@ struct BrowseModelTests {
         #expect(browse.lists == nil)
     }
 
+    /// In the order of the books. One that is no longer in the library, or not yet, is passed over.
+    @Test func theEbooksAreTheBooksWithSomethingToRead() async {
+        let (library, browse) = models()
+        await browse.loadEbooks()
+        #expect(api.calls.isEmpty && browse.ebooks == nil)
+        await library.load()
+        #expect(browse.ebooks == nil && !browse.areEbooksUpToDate)
+        await browse.loadEbooks()
+        #expect(browse.ebooks?.map(\.id) == library.books.map(\.id).filter { ["1", "3"].contains($0) } && browse.ebooks?.count == 2)
+        #expect(api.calls == ["ebooks a"] && browse.areEbooksUpToDate)
+        // Loaded again with the same books there is nothing to ask.
+        await library.load()
+        #expect(browse.areEbooksUpToDate)
+        await library.choose(library.libraries[1])
+        #expect(browse.ebooks == nil && !browse.areEbooksUpToDate)
+    }
+
+    @Test func ebooksThatCannotLoadStayAndSayWhy() async {
+        let (library, browse) = models()
+        await library.load()
+        api.fails = true
+        await browse.loadEbooks()
+        #expect(browse.ebooks == nil && browse.ebooksError == .offline)
+        api.fails = false
+        await browse.loadEbooks()
+        #expect(browse.ebooks?.count == 2 && browse.ebooksError == nil)
+        api.fails = true
+        await browse.loadEbooks()
+        #expect(browse.ebooks?.count == 2 && browse.ebooksError == .offline)
+    }
+
+    /// Those on the device, by title: what comes with a download is known here.
+    @Test func withNoConnectionTheEbooksAreThoseDownloaded() async {
+        let (library, browse) = models()
+        await fail(library)
+        func saved(_ id: String, _ title: String, _ extras: [BookFile]?) -> BookSummary {
+            DownloadedBook(id: id, title: title, author: "", duration: 60, chapters: [], files: [], downloadedAt: Date(), extras: extras).summary
+        }
+        let map = BookFile(id: "7", name: "Map.pdf", format: .pdf, size: 1), text = BookFile(id: "8", name: "Book.epub", format: .epub, size: 1)
+        browse.downloaded = [saved("w", "Wick", [map]), saved("o", "Oil", []), saved("l", "Lantern", [text, map]), saved("old", "Ash", nil)]
+        #expect(browse.ebooks?.map(\.id) == ["l", "w"])
+        await browse.loadEbooks()
+        #expect(api.calls.isEmpty && browse.ebooksError == nil)
+    }
+
     @Test func whatWasThereStaysWhileTheNewIsWorkedOut() async {
         let (library, browse) = models()
         await library.load()
@@ -518,6 +567,49 @@ struct BrowseModelTests {
         api.fails = true
         await browse.loadBookmarks()
         #expect(browse.bookmarksError == .offline && browse.bookmarks?.count == 3)
+    }
+}
+
+/// What the server's two filters for ebooks answer.
+struct EbookFilterTests {
+    private func ids(ebook: [String], supplementary: [String]) async throws -> Set<String> {
+        let net = FakeTransport { request in
+            let filter = URLComponents(url: request.url!, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "filter" }?.value
+            let rows: [String]
+            switch filter {
+            case "ebooks.\(Data("ebook".utf8).base64EncodedString())": rows = ebook
+            case "ebooks.\(Data("supplementary".utf8).base64EncodedString())": rows = supplementary
+            default: return HTTPResponse(status: 404, body: Data())
+            }
+            return HTTPResponse(status: 200, body: Data(#"{"results":[\#(rows.joined(separator: ","))],"total":\#(rows.count)}"#.utf8))
+        }
+        let found = try await ABSClient(server: Sample.server, keeper: TokenKeeper(store: InMemorySecretStore(Sample.credentials()), transport: net),
+                                        transport: net).ebooks(in: "lib")
+        #expect(net.requests.map { $0.url?.path() } == ["/api/libraries/lib/items", "/api/libraries/lib/items"])
+        return found
+    }
+
+    private func own(_ id: String) -> String { #"{"id":"\#(id)","media":{"metadata":{},"ebookFormat":"epub"}}"# }
+    private func heard(_ id: String) -> String { #"{"id":"\#(id)","media":{"metadata":{}}}"# }
+
+    @Test func bothAreJoinedAndABookInBothCountsOnce() async throws {
+        #expect(try await ids(ebook: [own("1"), own("2")], supplementary: [heard("3"), own("2")]) == ["1", "2", "3"])
+    }
+
+    @Test func eitherOneMayBeEmpty() async throws {
+        #expect(try await ids(ebook: [], supplementary: [heard("3")]) == ["3"])
+        #expect(try await ids(ebook: [own("1")], supplementary: []) == ["1"])
+        #expect(try await ids(ebook: [], supplementary: []).isEmpty)
+    }
+
+    /// It answers with every book it has, as if nothing was asked.
+    @Test func aServerWithoutTheFilterDoesNotMakeEveryBookAnEbook() async throws {
+        let all = [own("1"), heard("2"), heard("3")]
+        #expect(try await ids(ebook: all, supplementary: all) == ["1"])
+    }
+
+    @Test func anOddRowDoesNotHideTheOthers() async throws {
+        #expect(try await ids(ebook: [#"{"id":4}"#, own("1")], supplementary: []) == ["1"])
     }
 }
 

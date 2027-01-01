@@ -13,6 +13,9 @@ struct OnePageTests {
         private let small = SmallServer()
         private let places: String
         private let begun: [String]
+        private let ebooks: [String: [String]]
+        /// A book that reaches the library later.
+        var isStillToCome: String?
         private static func item(_ id: String, _ title: String, _ series: String = "", added: Int = 0) -> String {
             // "North #2" as the server has it in full.
             let parts = series.components(separatedBy: " #")
@@ -23,9 +26,10 @@ struct OnePageTests {
             [item("n\($0)", "Northern Line \($0)", "North #\($0)"), item("s\($0)", "Salt Harbor \($0)", "South #\($0)")]
         } + (10...39).map { item("w\($0)", "Winter Book \($0)", "Winter #\($0)", added: $0) }
 
-        /// `begun` are in progress, the first heard last.
-        init(begun: [String]) {
+        /// `begun` are in progress, the first heard last. `ebooks` are what each of the server's two filters finds.
+        init(begun: [String], ebooks: [String: [String]] = [:]) {
             self.begun = begun
+            self.ebooks = ebooks
             places = begun.enumerated().map { #"{"libraryItemId":"\#($1)","currentTime":5000,"duration":36000,"isFinished":false,"lastUpdate":\#(900 - $0)}"# }.joined(separator: ",")
         }
 
@@ -38,11 +42,20 @@ struct OnePageTests {
             func ok(_ json: String) -> HTTPResponse { HTTPResponse(status: 200, body: Data(json.utf8)) }
             if path.hasPrefix("/api/items/"), let item = items.first(where: { $0.contains(#""id":"\#(request.url!.lastPathComponent)""#) }) { return ok(item) }
             if let filter = request.url.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) })?.queryItems?.first(where: { $0.name == "filter" })?.value,
+               filter.hasPrefix("ebooks."), let kind = Data(base64Encoded: String(filter.dropFirst("ebooks.".count))).map({ String(decoding: $0, as: UTF8.self) }) {
+                let books = (ebooks[kind] ?? []).compactMap { id in items.first { $0.contains(#""id":"\#(id)""#) } }
+                    .map { kind == "ebook" ? $0.replacing(#""duration""#, with: #""ebookFormat":"epub","duration""#) : $0 }
+                return ok(#"{"results":[\#(books.joined(separator: ","))],"total":\#(books.count)}"#)
+            }
+            if let filter = request.url.flatMap({ URLComponents(url: $0, resolvingAgainstBaseURL: false) })?.queryItems?.first(where: { $0.name == "filter" })?.value,
                let series = Data(base64Encoded: String(filter.dropFirst("series.".count))).map({ String(decoding: $0, as: UTF8.self) }) {
                 let books = items.filter { $0.contains(#""series":[{"id":"\#(series)""#) }
                 return ok(#"{"results":[\#(books.joined(separator: ","))],"total":\#(books.count)}"#)
             }
-            if path.hasSuffix("/items") { return ok(#"{"results":[\#(items.joined(separator: ","))],"total":\#(items.count)}"#) }
+            if path.hasSuffix("/items") {
+                let items = items.filter { item in isStillToCome.map { !item.contains(#""id":"\#($0)""#) } ?? true }
+                return ok(#"{"results":[\#(items.joined(separator: ","))],"total":\#(items.count)}"#)
+            }
             if path.hasSuffix("/items-in-progress") {
                 let begun = begun.compactMap { id in items.first { $0.contains(#""id":"\#(id)""#) } }
                 return ok(#"{"libraryItems":[\#(begun.joined(separator: ","))]}"#)
@@ -63,7 +76,7 @@ struct OnePageTests {
         let window: UIWindow
     }
 
-    static func show(_ server: PageServer, type: UIContentSizeCategory? = nil, store: DownloadStore? = nil) async throws -> Shown {
+    static func show(_ server: PageServer, type: UIContentSizeCategory? = nil, store: DownloadStore? = nil, _ set: (Navigation) -> Void = { _ in }) async throws -> Shown {
         final class Made { var engine: SilentEngine? }
         let made = Made()
         let folder = FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)")
@@ -80,6 +93,7 @@ struct OnePageTests {
         // With no library there is nothing to work it out from.
         if !library.couldNotLoad { await app.discover?.settled() }
         let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-page-\(UUID().uuidString)")!)
+        set(navigation)
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
         window.closed()
@@ -162,6 +176,52 @@ struct OnePageTests {
         try await expect(shown.window, says: ["Authors", "New", "Winter Book 39", "Winter Book 38"], not: ["Resume"])
     }
 
+    /// The box has their number, and the page each of them once, with what they have in common with any other list.
+    @Test func ebooksAreTheBooksWithSomethingToRead() async throws {
+        let shown = try await Self.show(PageServer(begun: [], ebooks: ["ebook": ["s2", "w17"], "supplementary": ["b1", "s2"]]))
+        defer { shown.window.isHidden = true }
+        #expect(try await becomes { shown.app.browse?.ebooks?.map(\.id) == ["b1", "s2", "w17"] })
+        try await expect(shown.window, says: ["Ebooks", "3"])
+        for layout in BookLayout.allCases {
+            shown.navigation.layouts[.ebooks] = layout
+            shown.navigation.go(to: .ebooks)
+            try await expect(shown.window, says: ["Authors", "Ebooks", "Three Parts", "Salt Harbor 2", "Winter Book 17"], not: ["Northern", "Winter Book 18", "All Books"])
+            shown.navigation.go(to: .books)
+        }
+    }
+
+    /// With the main page open, and with the list.
+    @Test(arguments: [BookLayouts.Screen.books, .ebooks]) func aNewEbookAppearsByItself(page: BookLayouts.Screen) async throws {
+        let server = PageServer(begun: [], ebooks: ["supplementary": ["b1", "w17"]])
+        server.isStillToCome = "w17"
+        let shown = try await Self.show(server)
+        defer { shown.window.isHidden = true }
+        shown.navigation.go(to: page)
+        #expect(try await becomes { shown.app.browse?.ebooks?.map(\.id) == ["b1"] })
+        server.isStillToCome = nil
+        await shown.library.load()
+        #expect(try await becomes { shown.app.browse?.ebooks?.map(\.id) == ["b1", "w17"] && shown.app.browse?.areEbooksUpToDate == true })
+    }
+
+    @Test func aLibraryWithNoEbooksSaysSo() async throws {
+        let shown = try await Self.show(PageServer(begun: []))
+        defer { shown.window.isHidden = true }
+        #expect(try await becomes { shown.app.browse?.ebooks?.isEmpty == true })
+        shown.navigation.go(to: .ebooks)
+        try await expect(shown.window, says: ["No Ebooks", "PDF or an ebook"], not: ["Three Parts"])
+    }
+
+    /// The server looks through its files for them, which nobody waits for who has no such box.
+    @Test func withoutTheBoxTheServerIsNotAskedForEbooks() async throws {
+        let server = PageServer(begun: [], ebooks: ["ebook": ["w17"]])
+        let shown = try await Self.show(server) { $0.lists[.ebooks] = false }
+        defer { shown.window.isHidden = true }
+        try await expect(shown.window, says: ["Series"], not: ["Ebooks"])
+        #expect(shown.app.browse?.ebooks == nil)
+        shown.navigation.lists[.ebooks] = true
+        #expect(try await becomes { shown.app.browse?.ebooks?.map(\.id) == ["w17"] })
+    }
+
     @Test func discoverIsThereOnlyWithNothingInProgress() async throws {
         let shown = try await Self.show(PageServer(begun: []))
         defer { shown.window.isHidden = true }
@@ -236,7 +296,7 @@ struct OnePageTests {
     @Test func onlyTheListsThatAreOnHaveABoxAndAWord() async throws {
         let shown = try await Self.show(PageServer(begun: []))
         defer { shown.window.isHidden = true }
-        try await expect(shown.window, says: ["Series", "Authors", "New", "Up Next", "Downloads"], not: ["Narrators", "Lists", "Bookmarks"])
+        try await expect(shown.window, says: ["Series", "Authors", "Ebooks", "New", "Up Next", "Downloads"], not: ["Narrators", "Lists", "Bookmarks"])
         shown.navigation.lists[.series] = false
         // The search names the series as well.
         func hasBox(_ name: String) throws -> Bool { try Screen.lines(of: shown.window).contains { $0.text.hasPrefix(name) } }
@@ -269,7 +329,7 @@ struct OnePageTests {
         window.rootViewController = UIHostingController(rootView: CustomizeLists(navigation: navigation))
         window.makeKeyAndVisible()
         defer { window.isHidden = true }
-        try await expect(window, says: ["Customize Lists", "Series", "Authors", "New", "Narrators", "Lists", "Up Next", "Downloads", "Bookmarks", "Reset Lists"])
+        try await expect(window, says: ["Customize Lists", "Series", "Authors", "Ebooks", "New", "Narrators", "Lists", "Up Next", "Downloads", "Bookmarks", "Reset Lists"])
         // The switches of a list with handles can still be used.
         let first = try #require(all(UISwitch.self, in: window).min { $0.convert(CGPoint.zero, to: nil).y < $1.convert(CGPoint.zero, to: nil).y })
         #expect(first.isOn && first.isEnabled)

@@ -28,6 +28,10 @@ struct LibraryPages: View {
         .task(id: tools.library.current?.id) {
             if navigation.lists[.lists], tools.browse.lists == nil { await tools.browse.loadLists() }
         }
+        // The same, and again when there are other books or the box is back.
+        .task(id: navigation.lists[.ebooks] ? tools.library.books : []) {
+            if navigation.lists[.ebooks], !tools.browse.areEbooksUpToDate { await tools.browse.loadEbooks() }
+        }
         // Not on the sign, which may go while the sheet is open.
         .sheet(isPresented: $showsSync) {
             if let sync = app.sync { SyncSheet(sync: sync, library: tools.library, client: tools.client) }
@@ -84,6 +88,11 @@ struct LibraryTopPage: View {
         switch page {
         case .books, .series, .authors, .narrators:
             ShelvesPage(page: page, tools: tools, navigation: navigation, chosen: chosen).refreshable { await tools.library.load() }
+        case .ebooks:
+            EbooksPage(tools: tools, navigation: navigation, chosen: chosen).refreshable {
+                await tools.library.load()
+                await tools.browse.loadEbooks()
+            }
         case .lists:
             ListsPage(tools: tools, navigation: navigation, chosen: chosen).refreshable {
                 await tools.library.load()
@@ -260,6 +269,7 @@ private struct ListBoxes: View {
         case .series: browse.isWorking ? nil : browse.series.count
         case .authors: browse.isWorking ? nil : browse.authors.count
         case .narrators: browse.isWorking ? nil : browse.narrators.count
+        case .ebooks: browse.ebooks?.count
         case .lists: browse.lists?.count
         case .upNext: app.upNext?.books.count
         case .downloads: app.downloads.downloaded.count
@@ -346,6 +356,7 @@ extension BookLayouts.Screen {
         case .series: "Series"
         case .authors: "Authors"
         case .narrators: "Narrators"
+        case .ebooks: "Ebooks"
         case .lists: "Lists"
         case .new: "New"
         case .upNext: PlayerPanel.upNext.title
@@ -572,6 +583,51 @@ private struct NewPage: View {
             CoverCell(book: book, isChosen: chosen == .book(book.id), tools: tools)
         }
         .overlay { if books.isEmpty { LibraryEmpty(library: tools.library) } }
+    }
+}
+
+/// The books that come with a PDF or an ebook, by title. What there is to read is on the page of each.
+private struct EbooksPage: View {
+    let tools: LibraryTools
+    let navigation: Navigation
+    let chosen: LibraryStop?
+
+    private var browse: BrowseModel { tools.browse }
+
+    var body: some View {
+        let books = browse.ebooks
+        LibraryWall(page: .ebooks, things: books ?? [], layout: navigation.layouts[.ebooks], places: navigation.places) {
+            ListChoices(page: .ebooks, navigation: navigation) {
+                if let error = browse.ebooksError, books != nil, !browse.showsDownloadsOnly {
+                    Label(error.message, systemImage: "wifi.exclamationmark").font(.subheadline).foregroundStyle(.secondary)
+                }
+            }
+        } row: { book in
+            LibraryRow(book: book, isChosen: chosen == .book(book.id), tools: tools)
+        } cell: { book in
+            CoverCell(book: book, isChosen: chosen == .book(book.id), tools: tools)
+        }
+        .overlay {
+            if tools.library.books.isEmpty, !browse.showsDownloadsOnly {
+                LibraryEmpty(library: tools.library)
+            } else if let books {
+                if books.isEmpty {
+                    ContentUnavailableView("No Ebooks", systemImage: BookLayouts.Screen.ebooks.symbol,
+                                           description: Text("Books that come with a PDF or an ebook show up here."))
+                }
+            } else if let error = browse.ebooksError {
+                ContentUnavailableView {
+                    Label("Can't Load Ebooks", systemImage: "wifi.exclamationmark")
+                } description: {
+                    Text(error.message)
+                } actions: {
+                    Button("Try Again") { Task { await browse.loadEbooks() } }
+                }
+            } else {
+                ProgressView()
+            }
+        }
+        .task(id: tools.library.books) { await browse.loadEbooks() }
     }
 }
 

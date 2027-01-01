@@ -58,9 +58,9 @@ public struct CarFacts {
 
 public enum CarListing {
     /// The lists with a tile in the car: all books, then those the phone shows, in its order. Up Next and New are not among
-    /// them, which have places of their own, nor bookmarks, which are not to be read at the wheel.
+    /// them, which have places of their own, nor bookmarks and ebooks, which are not to be read at the wheel.
     public static func tiles(_ layout: ListLayout) -> [ListLayout.List] {
-        [.books] + layout.shown.filter { ![.upNext, .new, .bookmarks].contains($0) }
+        [.books] + layout.shown.filter { ![.upNext, .new, .bookmarks, .ebooks].contains($0) }
     }
 
     /// Continue: the book the listener is in with the time left, and what plays after it, in the order it plays. With no

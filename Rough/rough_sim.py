@@ -333,6 +333,8 @@ class Handler(BaseHTTPRequestHandler):
                 dict(libraries=[dict(id="all", name="Audiobooks", mediaType="book")]),
                 text,
             )
+        if path == "/api/libraries/all/items" and "filter" in query:
+            return 200, dict(results=[], total=0), text  # no book here has an ebook
         if path == "/api/libraries/all/items":
             page, limit = int(query["page"][0]), int(query["limit"][0])
             return (
