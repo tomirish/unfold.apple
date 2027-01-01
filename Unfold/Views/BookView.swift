@@ -86,9 +86,9 @@ struct BookView: View {
         let pdf = kind == .pdf ? extras.first(where: \.isPDF) : nil, beside = extras.filter { $0 != pdf }
         let cover = CoverView(bookID: bookID, client: client, size: Self.cover).shadow(radius: 12, y: 8)
         let words = Group {
-            Text(title).font(Self.titleFont.bold())
-            SeriesLine(bookID: bookID)
-            Text(byline.dotted(type)).font(.subheadline).foregroundStyle(.secondary)
+            Text(title).font(Self.titleFont.bold()).multilineTextAlignment(Self.side)
+            SeriesLine(bookID: bookID).multilineTextAlignment(Self.side)
+            Text(byline.dotted(type)).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(Self.side)
             if let pdf {
                 Text((progress?.isFinished == true ? "\(pdf.detail) · Finished" : pdf.detail).dotted(type)).font(.subheadline).foregroundStyle(.secondary)
                 mainButton("Read") { openFile(OpenedBookFile(bookID: bookID, title: title, file: pdf, among: extras)) }
@@ -154,7 +154,7 @@ struct BookView: View {
         #else
         return VStack(spacing: 10) {
             cover.padding(.bottom, 8)
-            words.multilineTextAlignment(.center)
+            words
             files
             finish
             about
@@ -166,9 +166,9 @@ struct BookView: View {
     }
 
     #if os(macOS)
-    private static let cover: CGFloat = 240, titleFont = Font.title
+    private static let cover: CGFloat = 240, titleFont = Font.title, side = TextAlignment.leading
     #else
-    private static let cover: CGFloat = 260, titleFont = Font.title2
+    private static let cover: CGFloat = 260, titleFont = Font.title2, side = TextAlignment.center
     #endif
 
     private func mainButton(_ words: String, symbol: String? = nil, action: @escaping () -> Void) -> some View {
