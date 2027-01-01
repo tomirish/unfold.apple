@@ -24,7 +24,7 @@ struct ProfilePageTests {
         private var asked: [String] = []
         private let days: [String], books: [Heard], marked: Int
         var statsAsked: Int { lock.withLock { asked.count { $0.hasSuffix("/listening-stats") } } }
-        func loseSignal() { lock.withLock { isLost = true } }
+        func loseSignal(_ isLost: Bool = true) { lock.withLock { self.isLost = isLost } }
 
         /// `days` with an hour and a half each, the last one with nine more.
         init(days: [String], books: [Heard], marked: Int = 0) {
@@ -146,15 +146,44 @@ struct ProfilePageTests {
     }
 
     @Test func allFinishedBooksWithTheDayOfTheirMark() async throws {
-        let app = try await start(.halfAYear()), client = try #require(app.client), library = try #require(app.library)
+        let (window, _) = try showFinished(try await start(.halfAYear()))
+        defer { window.isHidden = true }
+        try await expect(window, says: ["Finished Books", "Dec 20", "Dec 15", "Oct 20"], not: ["Dec 30"])
+    }
+
+    private func showFinished(_ app: AppModel, style: UIUserInterfaceStyle = .light, type: UIContentSizeCategory = .large) throws -> (UIWindow, StatsModel) {
+        let client = try #require(app.client), library = try #require(app.library)
         let model = StatsModel(api: client, timeZone: .gmt, now: { CalendarDay(key: "2026-12-31")!.date })
         let window = UIWindow(windowScene: try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first))
         window.frame = CGRect(x: 0, y: 0, width: 402, height: 900)
-        window.rootViewController = UIHostingController(rootView: NavigationStack { FinishedBooksPage(client: client, library: library, model: model) { _ in } }
+        window.overrideUserInterfaceStyle = style
+        let page = UIHostingController(rootView: NavigationStack { FinishedBooksPage(client: client, library: library, model: model) { _ in } }
             .environment(app).environment(\.downloadStore, app.downloadStore))
+        page.traitOverrides.preferredContentSizeCategory = type
+        window.rootViewController = page
         window.makeKeyAndVisible()
+        return (window, model)
+    }
+
+    @Test func withNoFinishedBooksThePageSaysSo() async throws {
+        let app = try await start(HeardServer(days: [], books: [.init(title: "Low Water", hours: 4, length: 11, last: "12-30", isFinished: false)]))
+        let (window, _) = try showFinished(app)
         defer { window.isHidden = true }
-        try await expect(window, says: ["Finished Books", "Dec 20", "Dec 15", "Oct 20"], not: ["Dec 30"])
+        try await expect(window, says: ["Finished Books", "No Finished Books Yet", "Mark a book as finished"], not: ["Try Again"])
+    }
+
+    /// The listening and the marks come with two answers, and either can be missing.
+    @Test(arguments: [true, false]) func finishedBooksThatCannotBeLoadedSaySo(hasLibrary: Bool) async throws {
+        let server = HeardServer.halfAYear()
+        if !hasLibrary { server.loseSignal() }
+        let app = try await start(server)
+        server.loseSignal(hasLibrary)
+        let (window, model) = try showFinished(app)
+        defer { window.isHidden = true }
+        try await expect(window, says: ["Finished Books", "Can't Load Your Finished Books", "Can't reach the server", "Try Again"], not: ["Yet"])
+        server.loseSignal(false)
+        if hasLibrary { await model.load() } else { await app.library?.load() }
+        try await expect(window, says: ["Dec 20", "Dec 15"], not: ["Try Again"])
     }
 
     @Test func aWideWindowHasThePersonBesideTheBooks() async throws {
