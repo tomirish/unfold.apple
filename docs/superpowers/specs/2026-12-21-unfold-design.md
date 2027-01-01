@@ -222,10 +222,14 @@ One page since 2026-12-29, in place of Home, Library and Search.
   At the right it ends where the covers end, also beside the camera of a closed Duo.
 - **Which lists, in which order** (`ListLayout`) is one choice for boxes and line, kept on the device. Hiding one
   takes away its box and its word; what leads there from elsewhere still does. A new listener starts with Series,
-  Authors, New, Up Next and Downloads (2026-12-31). Whoever had AudioLibrary before keeps every box, with New after them:
+  Authors, Ebooks, New, Up Next and Downloads. Whoever had AudioLibrary before keeps every box, with New after them:
   the choice is written down at the first start, because an older version kept none until something was changed.
 - **New** (`BrowseModel.newest`) is the 50 books added to the library last, the newest first, whatever the filter says.
   The car has the same list. With no connection it is the downloaded books, the last downloaded first. Its box has no number.
+- **Ebooks** (`BrowseModel.ebooks`, 2027-01-01) is every book with something to read, by title: the server's filters `ebook` (the
+  main file) and `supplementary` (comes with an audiobook), joined. It is asked after the books are there, and only for who has the
+  box or opens the list, and again when the library has other books. With no connection it is the downloaded books that have one. A server that
+  doesn't know a filter answers with all its books, and then only those count whose row names an ebook. The car has no tile for it.
 - **The small bar** is away only while the card of its own book, or on a wide page the player, is on the screen. Between shown and gone there is a
   stretch where it stays as it was, so it can't flicker. On iOS 26.0 it always stays.
 - **Discover** (`DiscoverModel`) stands there with nothing in progress: books that were not started, of a series the

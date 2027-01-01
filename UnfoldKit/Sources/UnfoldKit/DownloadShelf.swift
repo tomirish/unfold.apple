@@ -11,13 +11,13 @@ public enum BookLayout: String, CaseIterable, Sendable {
 @Observable
 public final class BookLayouts {
     public enum Screen: String, CaseIterable, Sendable {
-        case books, series, authors, narrators, lists, new, upNext, downloads, bookmarks
+        case books, series, authors, narrators, ebooks, lists, new, upNext, downloads, bookmarks
 
         /// Covers where a picture stands for many books, a list where there is something to read.
         var usual: BookLayout {
             switch self {
             case .series, .authors, .narrators: .grid
-            case .books, .lists, .new, .upNext, .downloads, .bookmarks: .list
+            case .books, .ebooks, .lists, .new, .upNext, .downloads, .bookmarks: .list
             }
         }
     }

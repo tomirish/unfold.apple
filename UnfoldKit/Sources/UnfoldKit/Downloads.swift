@@ -35,7 +35,7 @@ public struct DownloadedBook: Codable, Sendable, Equatable, Identifiable {
     public var summary: BookSummary {
         BookSummary(id: id, title: title, author: author, duration: duration, addedAt: downloadedAt.timeIntervalSince1970 * 1000,
                     seriesName: (series ?? []).map { place in place.number.map { "\(place.name) #\($0)" } ?? place.name }.joined(separator: ", "),
-                    narrator: narrator ?? "", isPlayable: kind != .pdf, isPDF: kind == .pdf)
+                    narrator: narrator ?? "", isPlayable: kind != .pdf, isPDF: kind == .pdf, hasEbook: extras?.isEmpty == false)
     }
 }
 

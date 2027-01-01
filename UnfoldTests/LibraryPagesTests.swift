@@ -49,7 +49,7 @@ struct LibraryPlaceTests {
         navigation.lists[.series] = false
         #expect(navigation.libraryPage == .authors)
         navigation.lists[.authors] = false
-        #expect(navigation.libraryPage == .books && navigation.lists.shown == [.new, .upNext, .downloads])
+        #expect(navigation.libraryPage == .books && navigation.lists.shown == [.ebooks, .new, .upNext, .downloads])
         #expect(Navigation(defaults: defaults).lists == navigation.lists)
         // What leads to it from elsewhere still does.
         navigation.lists[.downloads] = false
@@ -256,6 +256,15 @@ struct LibraryPagesTests {
         stack()?.popViewController(animated: true)
         #expect(try await becomes { shown.navigation.libraryPath.isEmpty })
         #expect(shown.navigation.libraryPage == .series)
+    }
+
+    /// With nothing typed yet the words below the field stood in a column as wide as a letter.
+    @Test(arguments: [false, true]) func theSearchSaysWhatItFindsBeforeAnythingIsTyped(isWide: Bool) async throws {
+        let shown = try await show(BigServer(20))
+        defer { shown.window.isHidden = true }
+        if isWide { shown.window.open() } else { shown.window.closed() }
+        shown.navigation.isSearching = true
+        try await expect(shown.window, says: ["Search Your Library", "Find books, series"])
     }
 
     /// The keyboard stood over the page of a book found by the search, above all after a sheet of that page had closed.
