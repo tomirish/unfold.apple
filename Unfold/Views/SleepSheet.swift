@@ -28,7 +28,11 @@ struct SleepPanel: View {
                             Text("Your Own").font(.subheadline).foregroundStyle(Color.secondary)
                         }
                     }
+                    #if os(macOS)
+                    .tintedButtons()
+                    #else
                     .buttonStyle(.borderless)
+                    #endif
                     .accessibilityHint("Starts the sleep timer")
                 }
             } header: {

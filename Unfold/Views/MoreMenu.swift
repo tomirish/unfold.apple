@@ -45,6 +45,7 @@ struct MoreMenu: View {
         }
         // White in a bar, and the same outside of one.
         .tint(.primary)
+        .plainMenu()
         .finishQuestion(isPresented: $asksToFinish) {
             await app.finish?.markFinished()
             closePlayer()

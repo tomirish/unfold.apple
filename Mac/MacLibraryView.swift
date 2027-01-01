@@ -9,29 +9,26 @@ struct MacLibraryView: View {
     @Bindable var browse: BrowseModel
     let player: Player
     let client: ABSClient
-    @State private var navigation = Navigation()
+    @State var navigation = Navigation()
+    /// The sidebar as it was left, for when the player closes.
+    @State private var columns = NavigationSplitViewVisibility.automatic
+    @State private var sidebar = KeptWidth()
     @Environment(\.openWindow) private var openWindow
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        // Below the whole split view: a page opened in one of its columns takes that column over.
-        VStack(spacing: 0) {
-            NavigationSplitView {
-                MacSidebar(navigation: navigation)
-            } detail: {
-                content
-            }
-            .searchable(text: $browse.query, placement: .toolbar, prompt: SearchView.prompt)
-            PlayerNotice()
-            if player.session != nil {
-                Divider()
-                if player.movedFrom != nil {
-                    MovedNotice(player: player).padding(6).frame(maxWidth: .infinity).background(.bar)
-                }
-                MacPlayerBar(player: player, client: client)
+        ZStack {
+            // In its place, not over it: each has a toolbar of its own. What is open stays in `navigation`.
+            if navigation.nowPlaying == nil {
+                window
+            } else {
+                NowPlayingView(player: player, client: client).environment(\.closePlayer) { navigation.nowPlaying = nil }
             }
         }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: navigation.nowPlaying == nil)
         .environment(navigation)
         .environment(\.openFile) { openWindow(value: $0) }
+        .environment(\.openSeries) { navigation.openSeries($0) }
         .onChange(of: browse.query) { navigation.typed(browse.query) }
         .onChange(of: navigation.isSearching) { if !navigation.isSearching { browse.query = "" } }
         .task {
@@ -42,6 +39,30 @@ struct MacLibraryView: View {
         .task(id: library.current?.id) { if browse.lists == nil { await browse.loadLists() } }
         .task(id: library.books) { if !browse.areEbooksUpToDate { await browse.loadEbooks() } }
     }
+
+    private var window: some View {
+        // Below the whole split view: a page opened in one of its columns takes that column over.
+        VStack(spacing: 0) {
+            NavigationSplitView(columnVisibility: $columns) {
+                MacSidebar(navigation: navigation)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { if $0 >= 190 { sidebar.width = $0 } }
+                    .navigationSplitViewColumnWidth(min: 190, ideal: sidebar.width)
+            } detail: {
+                content
+            }
+            .searchable(text: $browse.query, placement: .toolbar, prompt: SearchView.prompt)
+            PlayerNotice()
+            if player.session != nil {
+                Divider()
+                if player.movedFrom != nil {
+                    MovedNotice(player: player).padding(6).frame(maxWidth: .infinity).background(.bar)
+                }
+                MacPlayerBar(player: player, client: client, open: openPlayer)
+            }
+        }
+    }
+
+    private func openPlayer() { navigation.openPlayer(isWide: false) }
 
     @ViewBuilder private var content: some View {
         if navigation.isSearching {
@@ -75,7 +96,7 @@ struct MacLibraryView: View {
                             refresh(page)
                         }
                 }
-            case .profile: ProfileTab(library: library, player: player, client: client, navigation: navigation) {}
+            case .profile: ProfileTab(library: library, player: player, client: client, navigation: navigation, openPlayer: openPlayer)
             case .users: NavigationStack { UsersView(model: UsersModel(api: client, myID: app.credentials?.userID ?? "")) }
             }
         }
@@ -86,7 +107,7 @@ struct MacLibraryView: View {
         NavigationStack(path: $navigation.libraryPath) {
             page()
                 .safeAreaInset(edge: .top, spacing: 0) { notice }
-                .navigationDestination(for: LibraryStop.self) { LibraryStopPage(stop: $0, tools: tools, path: $navigation.libraryPath) {} }
+                .navigationDestination(for: LibraryStop.self) { LibraryStopPage(stop: $0, tools: tools, path: $navigation.libraryPath, openPlayer: openPlayer) }
         }
         .id(navigation.sidebarRow)
     }
@@ -140,6 +161,9 @@ struct MacLibraryView: View {
     }
 }
 
+/// Nothing is drawn again for it.
+private final class KeptWidth { var width: CGFloat = 220 }
+
 /// Every list with how many there are in it, then who is signed in.
 private struct MacSidebar: View {
     @Bindable var navigation: Navigation
@@ -161,7 +185,6 @@ private struct MacSidebar: View {
                 }
             }
         }
-        .navigationSplitViewColumnWidth(min: 190, ideal: 220)
         .safeAreaBar(edge: .bottom) { account }
         .scrollEdgeEffectStyle(.hard, for: .bottom)
     }
@@ -209,40 +232,32 @@ struct MacNotice: View {
     }
 }
 
-/// The player along the bottom of the window: cover, title and chapter, transport, scrubber,
-/// speed, sleep timer, and Details, Chapters and Bookmarks in popovers. In a narrow window the
-/// scrubber and what follows it get a line of their own.
+/// The player along the bottom of the window: the cover with the book and its chapter, which opens the whole player,
+/// the buttons over the chapter's slider, then speed, and the sleep timer, lists and AirPlay. What else there is, is under More.
 struct MacPlayerBar: View {
     let player: Player
     let client: ABSClient
-    @State private var scrubbing: Double?
+    let open: () -> Void
     @State private var panel: PlayerPanel?
     @State private var bookmarks: BookmarksModel?
+    /// Whether the sound goes to another output.
+    @State private var isElsewhere = false
 
     var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 16) {
-                cover
-                title.frame(width: 200, alignment: .leading)
+        HStack(spacing: 20) {
+            about.frame(minWidth: 180, maxWidth: 300, alignment: .leading)
+            VStack(spacing: 4) {
                 transport
-                scrubber.frame(minWidth: 160, idealWidth: 160)
-                options
+                ChapterSlider(player: player, isInBar: true)
             }
-            VStack(spacing: 8) {
-                HStack(spacing: 16) {
-                    cover
-                    title.frame(maxWidth: .infinity, alignment: .leading)
-                    transport
-                }
-                HStack(spacing: 16) {
-                    scrubber
-                    options
-                }
-            }
+            .frame(minWidth: 280, maxWidth: 560)
+            .frame(maxWidth: .infinity)
+            options.fixedSize()
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)
         .background(.bar)
+        .followsRoute($isElsewhere)
         .task(id: player.session?.libraryItemId) {
             guard let id = player.session?.libraryItemId else { return }
             let model = BookmarksModel(bookID: id, api: client)
@@ -251,20 +266,22 @@ struct MacPlayerBar: View {
         }
     }
 
-    @ViewBuilder private var cover: some View {
-        if let id = player.session?.libraryItemId { CoverView(bookID: id, client: client, size: 52) }
-    }
-
-    private var title: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            Text(player.session?.displayTitle ?? "").font(.headline).lineLimit(1)
-            Text(player.chapter?.title ?? player.session?.displayAuthor ?? "")
-                .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+    private var about: some View {
+        Button(action: open) {
+            HStack(spacing: 12) {
+                if let id = player.session?.libraryItemId { CoverView(bookID: id, client: client, size: 56) }
+                MacBarWords(player: player)
+            }
+            .contentShape(.rect)
         }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("Open Now Playing")
+        .help("Open Now Playing")
     }
 
     private var transport: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 18) {
             Button("Previous Chapter", systemImage: "backward.end.fill") { player.previousChapter() }
                 .disabled(player.chapters.isEmpty)
             SkipButton(player: player, isForward: false)
@@ -277,76 +294,63 @@ struct MacPlayerBar: View {
                 .disabled(player.chapters.isEmpty)
         }
         .labelStyle(.iconOnly)
-        .buttonStyle(.borderless)
+        .tintedButtons()
         .font(.title3)
-    }
-
-    private var scrubber: some View {
-        VStack(spacing: 2) {
-            Slider(value: Binding(get: { scrubbing ?? player.elapsed }, set: { scrubbing = $0 }),
-                   in: 0...max(player.duration, 1)) { editing in
-                if !editing, let target = scrubbing {
-                    player.seek(to: target)
-                    scrubbing = nil
-                }
-            }
-            .accessibilityLabel("Position")
-            HStack {
-                Text(DurationText.clock(scrubbing ?? player.elapsed))
-                Spacer()
-                Text(DurationText.heardAndLeft(duration: player.duration, place: player.elapsed, speed: player.speed))
-            }
-            .font(.caption.monospacedDigit())
-            .foregroundStyle(.secondary)
-        }
     }
 
     private var options: some View {
         HStack(spacing: 16) {
-            SpeedMenu(player: player).fixedSize()
-            SleepMenu(player: player).fixedSize()
-            HStack(spacing: 6) {
-                PDFButton(player: player).labelStyle(.iconOnly).fixedSize()
-                ForEach(PlayerPanel.allCases.filter { $0 != .sleep }) { kind in
+            SpeedMenu(player: player).plainMenu().foregroundStyle(tint(of: .speed))
+            SleepButton(player: player, hasWords: false) { panel = .sleep }
+                .foregroundStyle(tint(of: .sleep))
+                .popover(item: shown(.sleep), content: list)
+            ForEach([StripPart.chapters, .upNext], id: \.self) { part in
+                if let kind = part.panel {
                     Button(kind.title, systemImage: kind.symbol) { panel = kind }
-                        .labelStyle(.iconOnly)
-                        .popover(item: Binding(get: { panel == kind ? kind : nil }, set: { panel = $0 })) { shown in
-                            PanelView(panel: shown, player: player, client: client, bookmarks: bookmarks) { panel = nil }
-                                .frame(width: 360, height: 420)
-                        }
+                        .foregroundStyle(tint(of: part))
+                        .popover(item: shown(kind), content: list)
                 }
             }
-            .buttonStyle(.borderless)
+            AirPlayButton().foregroundStyle(tint(of: .airPlay))
+            MoreMenu(player: player, client: client, bookmarks: bookmarks, panel: $panel)
+                .popover(item: shown(.details, .bookmarks, .history), content: list)
         }
+        .labelStyle(.iconOnly)
+        .buttonStyle(.plain)
+        .font(.title3)
+    }
+
+    /// As in the strip of the whole player.
+    private func tint(of part: StripPart) -> AnyShapeStyle {
+        part.isOn(speed: player.speed, boost: player.hasVoiceBoost, sleep: player.sleep, isElsewhere: isElsewhere, open: panel)
+            ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary)
+    }
+
+    /// The open panel where it is one of these, which its button has.
+    private func shown(_ kinds: PlayerPanel...) -> Binding<PlayerPanel?> {
+        Binding { panel.flatMap { kinds.contains($0) ? $0 : nil } } set: { panel = $0 }
+    }
+
+    private func list(_ panel: PlayerPanel) -> some View {
+        PanelView(panel: panel, player: player, client: client, bookmarks: bookmarks) { self.panel = nil }
+            .frame(width: 360, height: 420)
     }
 }
 
-/// The sleep timer as a menu, in the words of the phone's panel.
-private struct SleepMenu: View {
+/// What plays and how far it is. A view of its own: it follows the place.
+private struct MacBarWords: View {
     let player: Player
 
     var body: some View {
-        Menu {
-            if player.secondsToSleep != nil {
-                Button("Add 5 Minutes") { player.addSleepTime() }
-                Button("Turn Off") { player.setSleep(.off) }
+        VStack(alignment: .leading, spacing: 2) {
+            Text(player.session?.displayTitle ?? "").font(.headline)
+            Group {
+                Text(player.chapter?.title ?? player.session?.displayAuthor ?? "")
+                Text(DurationText.heardAndLeft(duration: player.duration, place: player.elapsed, speed: player.speed)).monospacedDigit()
             }
-            Section("Time") {
-                ForEach(SleepRules.minutes, id: \.self) { minutes in
-                    Button("\(minutes) min") { player.sleep(inMinutes: minutes) }
-                }
-            }
-            if !player.chapterEnds().isEmpty {
-                Section("End of a Chapter") {
-                    ForEach(player.chapterEnds()) { end in
-                        Button(SleepPanel.name(of: end)) { player.sleep(atEndOf: end.count) }
-                    }
-                }
-            }
-        } label: {
-            Label(player.secondsToSleep.map(DurationText.clock) ?? "Sleep", systemImage: player.sleep == .off ? "moon" : "moon.fill")
-                .font(.subheadline)
+            .font(.subheadline)
+            .foregroundStyle(.secondary)
         }
-        .accessibilityLabel("Sleep Timer")
+        .lineLimit(1)
     }
 }

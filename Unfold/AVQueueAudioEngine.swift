@@ -110,6 +110,10 @@ final class AVQueueAudioEngine: AudioEngine {
     var isBoosting: Bool { player.currentItem?.audioMix != nil }
     var volume: Double { Double(player.volume) }
     var isMuted: Bool { player.isMuted }
+    #if os(macOS)
+    /// What AirPlay sends elsewhere.
+    var speaker: AVPlayer { player }
+    #endif
 
     func setVolume(_ volume: Double, over seconds: Double) {
         ramp?.cancel()

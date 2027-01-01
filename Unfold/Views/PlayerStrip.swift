@@ -58,11 +58,7 @@ struct PlayerStrip: View {
         .onChange(of: panel) { old, new in
             if new == nil { focused = StripPart.allCases.first { $0.panel != nil && $0.panel == old } }
         }
-        .task {
-            let changes = NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification).map { _ in }
-            isElsewhere = RoutePicker.isElsewhere
-            for await _ in changes { isElsewhere = RoutePicker.isElsewhere }
-        }
+        .followsRoute($isElsewhere)
     }
 
     private var hasWords: Bool { player.settings.hasButtonWords || textSize.isAccessibilitySize }
@@ -72,6 +68,9 @@ struct PlayerStrip: View {
             ForEach(StripPart.allCases, id: \.self) { part in
                 button(part)
                     .menuStyle(.button)
+                    #if os(macOS)
+                    .menuIndicator(.hidden)
+                    #endif
                     .buttonStyle(StripButtonStyle(index: part.rawValue, isRow: columns == 1, hasWords: hasWords,
                                                   isOn: part.isOn(speed: waitingSpeed ?? player.speed, boost: player.hasVoiceBoost, sleep: player.sleep,
                                                                   isElsewhere: isElsewhere, open: panel)))
@@ -87,11 +86,7 @@ struct PlayerStrip: View {
         case .sleep: SleepButton(player: player, hasWords: hasWords) { toggle(.sleep) }
         case .chapters: list(.chapters)
         case .upNext: list(.upNext)
-        case .airPlay:
-            // Drawn as the others, under the system's own button, which takes the tap.
-            Button("AirPlay", systemImage: "airplay.audio") {}
-                .accessibilityHidden(true)
-                .overlay { RoutePicker() }
+        case .airPlay: AirPlayButton()
         }
     }
 
@@ -188,8 +183,44 @@ private struct StripLabel: LabelStyle {
     }
 }
 
+/// Drawn as the buttons beside it, under the system's own button, which takes the tap.
+struct AirPlayButton: View {
+    #if os(macOS)
+    @Environment(AppModel.self) private var app
+    #endif
+
+    var body: some View {
+        Button("AirPlay", systemImage: "airplay.audio") {}
+            .accessibilityHidden(true)
+            .overlay {
+                #if os(macOS)
+                RoutePicker(speaker: app.speaker).accessibilityLabel("AirPlay")
+                #else
+                RoutePicker()
+                #endif
+            }
+    }
+}
+
 /// The system's button for AirPlay and other outputs, as large as the part of the strip it lies on, which
 /// draws the symbol.
+#if os(macOS)
+struct RoutePicker: NSViewRepresentable {
+    /// The Mac routes one player, and not all of the app's sound.
+    let speaker: AVPlayer?
+
+    func makeNSView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.isRoutePickerButtonBordered = false
+        for state in [AVRoutePickerView.ButtonState.normal, .normalHighlighted, .active, .activeHighlighted] {
+            view.setRoutePickerButtonColor(.clear, for: state)
+        }
+        return view
+    }
+
+    func updateNSView(_ view: AVRoutePickerView, context: Context) { view.player = speaker }
+}
+#else
 struct RoutePicker: UIViewRepresentable {
     func makeUIView(context: Context) -> AVRoutePickerView {
         let view = AVRoutePickerView()
@@ -205,5 +236,31 @@ struct RoutePicker: UIViewRepresentable {
 
     static func isElsewhere(_ outputs: [AVAudioSession.Port]) -> Bool {
         outputs.contains { $0 != .builtInSpeaker && $0 != .builtInReceiver }
+    }
+}
+#endif
+
+extension View {
+    /// Whether the sound goes to another output than this device's own speaker.
+    func followsRoute(_ isElsewhere: Binding<Bool>) -> some View { modifier(RouteFollower(isElsewhere: isElsewhere)) }
+}
+
+private struct RouteFollower: ViewModifier {
+    @Binding var isElsewhere: Bool
+    #if os(macOS)
+    @Environment(AppModel.self) private var app
+    #endif
+
+    func body(content: Content) -> some View {
+        content.task {
+            #if os(macOS)
+            guard let speaker = app.speaker else { return }
+            for await isAway in speaker.publisher(for: \.isExternalPlaybackActive).values { isElsewhere = isAway }
+            #else
+            let changes = NotificationCenter.default.notifications(named: AVAudioSession.routeChangeNotification).map { _ in }
+            isElsewhere = RoutePicker.isElsewhere
+            for await _ in changes { isElsewhere = RoutePicker.isElsewhere }
+            #endif
+        }
     }
 }

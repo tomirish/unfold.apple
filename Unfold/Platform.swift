@@ -50,6 +50,42 @@ extension View {
         #endif
     }
 
+    /// Buttons of a symbol or a word alone, in the accent. The Mac would put each in a frame, or make it gray.
+    @ViewBuilder func tintedButtons() -> some View {
+        #if os(macOS)
+        buttonStyle(.plain).foregroundStyle(.tint)
+        #else
+        self
+        #endif
+    }
+
+    /// A menu that is its symbol or its word alone. The Mac would put it in a frame, with an arrow.
+    @ViewBuilder func plainMenu() -> some View {
+        #if os(macOS)
+        menuStyle(.button).buttonStyle(.plain).menuIndicator(.hidden)
+        #else
+        self
+        #endif
+    }
+
+    /// Nothing is drawn where a page goes on under the bar. The Mac puts a haze there, which shows on the player's colors.
+    @ViewBuilder func clearUnderBar() -> some View {
+        #if os(macOS)
+        scrollEdgeEffectHidden(true, for: .top)
+        #else
+        self
+        #endif
+    }
+
+    /// A row of one line in a list, as high as is easy to hit. The Mac's are as low as the line.
+    @ViewBuilder func lineOfList() -> some View {
+        #if os(macOS)
+        padding(.vertical, 5).contentShape(.rect)
+        #else
+        self
+        #endif
+    }
+
     /// The text on a prominent button, dark or light by what reads on the accent.
     func onAccent() -> some View { modifier(OnAccent()) }
 

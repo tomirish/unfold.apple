@@ -84,13 +84,7 @@ struct SpeedMenu: View {
 
     var body: some View {
         Menu {
-            Toggle("Voice Boost", systemImage: "waveform", isOn: Binding(get: { player.hasVoiceBoost }, set: { player.setVoiceBoost($0) }))
-            Picker("Speed", selection: Binding(get: { player.speed }, set: { player.setSpeed($0) })) {
-                ForEach(BookSpeeds.choices, id: \.self) { value in
-                    Text(Self.label(value)).tag(value)
-                }
-            }
-            .pickerStyle(.inline)
+            SpeedChoices(player: player)
         } label: {
             if isLarge {
                 Label { Text("Speed") } icon: { Text(Self.label(waiting ?? player.speed)).fontWeight(.semibold).monospacedDigit() }
@@ -104,5 +98,20 @@ struct SpeedMenu: View {
 
     static func label(_ value: Double) -> String {
         value.formatted(.number.precision(.fractionLength(0...2))) + "×"
+    }
+}
+
+/// What is in that menu, which the Mac has in its menu bar too.
+struct SpeedChoices: View {
+    let player: Player
+
+    var body: some View {
+        Toggle("Voice Boost", systemImage: "waveform", isOn: Binding(get: { player.hasVoiceBoost }, set: { player.setVoiceBoost($0) }))
+        Picker("Speed", selection: Binding(get: { player.speed }, set: { player.setSpeed($0) })) {
+            ForEach(BookSpeeds.choices, id: \.self) { value in
+                Text(SpeedMenu.label(value)).tag(value)
+            }
+        }
+        .pickerStyle(.inline)
     }
 }

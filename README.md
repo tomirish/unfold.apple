@@ -254,9 +254,12 @@ Until 2026-12-31 it was called Unfold, and the code still uses that name.
   has what holding it has on the iPhone. What is opened from a page lies on top of it, with Back.
 - In the toolbar: list or covers, Filter and Sort, Refresh, and a search over books, series, authors and narrators.
   With more than one library on the server its name there is the way to the others.
-- A player bar along the bottom with chapters, speed, the sleep timer and Details, Chapters, Bookmarks, Playback
-  History and Up Next in popovers. The Controls menu has the same keys as the iPad. Sign Out is at the foot of the
-  sidebar and asks first.
+- A player bar along the bottom: the chapter with its own slider, speed, the sleep timer with a time of your own,
+  Chapters, Up Next, AirPlay, and More with Mark as Finished, Add Bookmark, View Series, the details, bookmarks and
+  history.
+- A click on the cover in the bar opens the full player over the whole window: a large cover, and a list beside it,
+  the chapters at first. Escape or the arrow at the top closes it.
+- The Controls menu has the same keys as the iPad. Sign Out is at the foot of the sidebar and asks first.
 - Comes through TestFlight with the iPhone and iPad app, as the same version.
 - Sandboxed, with outgoing network only. Downloads and offline listening work as on the phone.
 

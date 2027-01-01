@@ -58,6 +58,15 @@ struct KeptListTests {
         }
     }
 
+    /// The Mac's player begins with the chapters beside it. Once closed they stay closed.
+    @Test func theMacBeginsWithTheChaptersOnce() {
+        KeptList.beginWithChapters(in: defaults)
+        #expect(kept == "chapters")
+        defaults.removeObject(forKey: KeptList.key)
+        KeptList.beginWithChapters(in: defaults)
+        #expect(kept == nil)
+    }
+
     private func window(_ page: some View, size: CGSize) throws -> (UIWindow, UIViewController) {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)

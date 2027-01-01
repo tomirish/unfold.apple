@@ -172,6 +172,7 @@ struct ChaptersPanel: View {
                                     .foregroundStyle(index < (player.chapterIndex ?? 0) ? .secondary : .primary)
                             }
                         }
+                        .lineOfList()
                     }
                     .rowButton()
                     .tint(.primary)
@@ -218,7 +219,7 @@ struct BookmarksPanel: View {
                     Button {
                         player.seek(to: mark.time)
                     } label: {
-                        TimedRow(seconds: mark.time) { Text(mark.title) }
+                        TimedRow(seconds: mark.time) { Text(mark.title) }.lineOfList()
                     }
                     .rowButton()
                     .tint(.primary)

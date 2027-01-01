@@ -16,6 +16,7 @@ extension PlayerPanel {
 /// neither comes back nor changes what is kept.
 struct KeptList: ViewModifier {
     static let key = "playerList"
+    private static let begunKey = "playerListBegun"
     @Binding var panel: PlayerPanel?
     /// The player has only just opened, and nobody chose a list yet.
     @Binding var isOpening: Bool
@@ -36,5 +37,12 @@ struct KeptList: ViewModifier {
                 kept = .kept(kept, from: nil, to: panel)
             }
             .onChange(of: panel) { old, new in kept = .kept(kept, from: old, to: new) }
+    }
+
+    /// Once for each start: until the first one of the Mac's player nothing was kept, and that looks like a list that was closed.
+    static func beginWithChapters(in defaults: UserDefaults) {
+        guard !defaults.bool(forKey: begunKey) else { return }
+        defaults.set(true, forKey: begunKey)
+        defaults.set(PlayerPanel.chapters.rawValue, forKey: key)
     }
 }

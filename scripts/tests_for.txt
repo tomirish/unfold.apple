@@ -59,6 +59,7 @@ Unfold/Preview/ : AppearanceApp | -
 Unfold/Views/AppearancePage.swift : AppearanceApp Settings | -
 Unfold/Views/BookFileRows.swift : BookFileApp BookPage EbookApp | -
 Unfold/Views/BookView.swift : @player BookFileApp BookPage FinishApp | -
+Unfold/Views/ChapterSlider.swift : @player | -
 Unfold/Views/CoverPlace.swift : @library AppearanceApp ProfilePage | -
 Unfold/Views/CustomizeLists.swift : OnePage | -
 Unfold/Views/DownloadsView.swift : LibraryPages Settings UpNextApp | -

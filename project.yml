@@ -114,6 +114,7 @@ targets:
       - Unfold/PlaybackCommands.swift
       - Unfold/Views/BookFileRows.swift
       - Unfold/Views/BookView.swift
+      - Unfold/Views/ChapterSlider.swift
       - Unfold/Views/CoverPlace.swift
       - Unfold/Views/CoverStrip.swift
       - Unfold/Views/CoverView.swift
@@ -127,15 +128,20 @@ targets:
       - Unfold/Views/FinishButton.swift
       - Unfold/Views/FinishedBooksPage.swift
       - Unfold/Views/HistoryView.swift
+      - Unfold/Views/KeptList.swift
       - Unfold/Views/LibraryPages.swift
       - Unfold/Views/LibraryRows.swift
       - Unfold/Views/MiniPlayerBar.swift
+      - Unfold/Views/MoreMenu.swift
+      - Unfold/Views/NightTimer.swift
+      - Unfold/Views/NowPlayingView.swift
       - Unfold/Views/OpenedFileParts.swift
       - Unfold/Views/PDFPages.swift
       - Unfold/Views/PDFScreen.swift
       - Unfold/Views/PageParts.swift
       - Unfold/Views/PanelView.swift
       - Unfold/Views/PlayerParts.swift
+      - Unfold/Views/PlayerStrip.swift
       - Unfold/Views/ProfileView.swift
       - Unfold/Views/RangeSwipe.swift
       - Unfold/Views/SearchView.swift

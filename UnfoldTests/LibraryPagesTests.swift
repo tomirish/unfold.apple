@@ -97,6 +97,26 @@ struct LibraryPlaceTests {
         #expect(!navigation.isSearching && navigation.sidebarRow == .list(.books) && navigation.libraryPath.isEmpty)
     }
 
+    /// From the Mac's player. Profile has no lists, so the series opens over the books; a list stays under it.
+    @Test func aSeriesOpensInAPageOfTheLibrary() {
+        let navigation = Navigation(defaults: defaults)
+        navigation.sidebarRow = .profile
+        navigation.openPlayer(isWide: false)
+        navigation.openSeries("series Harbor Lights")
+        #expect(navigation.nowPlaying == nil && navigation.sidebarRow == .list(.books) && navigation.libraryPath == [.shelf("series Harbor Lights")])
+        navigation.sidebarRow = .list(.authors)
+        navigation.openSeries("series Harbor Lights")
+        #expect(navigation.sidebarRow == .list(.authors) && navigation.libraryPath == [.shelf("series Harbor Lights")])
+    }
+
+    /// From the Mac's menu bar, which is there while the player has the window.
+    @Test func aRowOfTheSidebarClosesThePlayer() {
+        let navigation = Navigation(defaults: defaults)
+        navigation.openPlayer(isWide: false)
+        navigation.sidebarRow = .list(.series)
+        #expect(navigation.nowPlaying == nil && navigation.sidebarRow == .list(.series))
+    }
+
     /// The Mac's sidebar has the books among the lists, with how many there are once they are here.
     @Test func everyListSaysHowManyItHas() async throws {
         let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)"))

@@ -17,6 +17,10 @@ final class AppModel {
     private(set) var client: ABSClient?
     private(set) var library: LibraryModel?
     private(set) var player: Player?
+    #if os(macOS)
+    /// What the AirPlay button sends elsewhere.
+    private(set) var speaker: AVPlayer?
+    #endif
     private(set) var finish: FinishModel?
     private(set) var upNext: UpNextModel?
     private(set) var ahead: AheadDownloads?
@@ -71,6 +75,8 @@ final class AppModel {
         #if os(iOS)
         // Before a sign-in gives this device its id.
         ListLayout.settle(in: .standard, hadUnfold: UserDefaults.standard.string(forKey: Self.deviceKey) != nil)
+        #elseif os(macOS)
+        KeptList.beginWithChapters(in: .standard)
         #endif
         self.transport = transport
         self.makeEngine = engine
@@ -237,6 +243,9 @@ final class AppModel {
         await photo?.remove()
         bridge = nil
         player = nil
+        #if os(macOS)
+        speaker = nil
+        #endif
         finish = nil
         upNext = nil
         ahead = nil
@@ -306,7 +315,11 @@ final class AppModel {
         #else
         let shake: (any ShakeSensor)? = nil
         #endif
-        let player = Player(api: offline, engine: makeEngine(), device: Self.device(), settings: playback, shake: shake)
+        let engine = makeEngine()
+        #if os(macOS)
+        speaker = (engine as? AVQueueAudioEngine)?.speaker
+        #endif
+        let player = Player(api: offline, engine: engine, device: Self.device(), settings: playback, shake: shake)
         player.history = PlaybackHistory(store: downloadStore)
         let library = LibraryModel(api: client)
         let places = downloadStore

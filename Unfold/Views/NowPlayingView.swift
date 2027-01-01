@@ -13,12 +13,20 @@ import UnfoldKit
 ///
 /// In a wide Library it is a part of the page: in the half beside the list, or in all of it with the list put away.
 /// With nothing loaded it shows the book heard last there, ready to go on, and only Play loads it.
+///
+/// On the Mac it takes all of the window, with the way back beside the window's own buttons.
 struct NowPlayingView: View {
     let player: Player
     let client: ABSClient
     /// In the Library, whether the list beside it is put away. Nil when the player lies over everything.
     private let isListAway: Binding<Bool>?
+    #if os(macOS)
+    @Environment(\.closePlayer) private var dismiss
+    private static let largestCover: CGFloat = 420
+    #else
     @Environment(\.dismiss) private var dismiss
+    private static let largestCover: CGFloat = 240
+    #endif
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -65,18 +73,20 @@ struct NowPlayingView: View {
                     let isBarAbove = space.safeAreaInsets.leading + space.safeAreaInsets.trailing == 0
                     HStack(spacing: 0) {
                         if let panel {
-                            PlayerColumn(player: player, client: client, bookmarks: bookmarks, panel: $panel, largestCover: 240, fold: fold)
+                            PlayerColumn(player: player, client: client, bookmarks: bookmarks, panel: $panel, largestCover: Self.largestCover, fold: fold)
                                 .frame(maxWidth: .infinity)
                             Divider()
                             VStack(spacing: 0) {
                                 // Keeps the rows below the bar: a list that touches it goes on behind its button.
+                                #if os(iOS)
                                 if isBarAbove { Divider() }
+                                #endif
                                 PanelHeading(panel: panel) { self.panel = nil }
                                 PanelView(panel: panel, player: player, client: client, bookmarks: bookmarks) { self.panel = nil }
                                     // The system leaves a margin only at the window's own edge.
                                     .contentMargins(.leading, isBarAbove ? 20 : nil, for: .scrollContent)
                             }
-                            .background(Color(.systemGroupedBackground))
+                            .background(Color.page)
                             .frame(maxWidth: .infinity)
                             .transition(.move(edge: .trailing).combined(with: .opacity))
                         } else {
@@ -101,7 +111,7 @@ struct NowPlayingView: View {
                         NavigationStack {
                             PanelView(panel: shown, player: player, client: client, bookmarks: bookmarks) { self.panel = nil }
                                 .navigationTitle(shown.title)
-                                .navigationBarTitleDisplayMode(.inline)
+                                .inlineTitle()
                                 .toolbar {
                                     DoneItem { panel = nil }
                                 }
@@ -109,7 +119,7 @@ struct NowPlayingView: View {
                         }
                         .presentationDetents([.medium, .large])
                         // Not the system's glass: it takes the player's colours.
-                        .presentationBackground(Color(.systemGroupedBackground))
+                        .presentationBackground(Color.page)
                         .preferredColorScheme(.dark)
                     }
                 }
@@ -135,6 +145,17 @@ struct NowPlayingView: View {
                 bookmarks = model
                 await model.load()
             }
+            #if os(macOS)
+            .toolbar {
+                ToolbarItem(placement: .navigation) {
+                    Button("Close", systemImage: "chevron.down") { close() }.keyboardShortcut(.cancelAction).help("Close")
+                }
+                ToolbarItem(placement: .principal) { NightNotice(player: player) }.sharedBackgroundVisibility(.hidden)
+            }
+            .navigationTitle(player.session?.displayTitle ?? "Now Playing")
+            .toolbar(removing: .title)
+            .toolbarBackgroundVisibility(.hidden, for: .windowToolbar)
+            #else
             .toolbar {
                 if let isListAway {
                     SideListButton(isListAway: isListAway, isOnPage: true)
@@ -154,6 +175,7 @@ struct NowPlayingView: View {
             .toolbarBackground(.hidden, for: .navigationBar)
             // The bar would come up for a large title at times, and then it leaves out what is in its middle: the notice.
             .navigationBarTitleDisplayMode(.inline)
+            #endif
         }
         // Reaches the questions and menus too, which are the system's. As a part of a page it would reach the list.
         .preferredColorScheme(isListAway == nil ? .dark : nil)
@@ -208,6 +230,7 @@ struct NowPlayingView: View {
                 .frame(minHeight: space.height)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .clearUnderBar()
         .frame(maxWidth: .infinity)
     }
 }
@@ -266,6 +289,11 @@ struct PlayerColumn: View {
     @State private var controlsHeight: CGFloat = 340
     @Environment(\.dynamicTypeSize) private var textSize
     private static let gap: CGFloat = 4
+    #if os(macOS)
+    private static let widest: CGFloat = 480
+    #else
+    private static let widest: CGFloat = 640
+    #endif
 
     var body: some View {
         GeometryReader { space in
@@ -287,12 +315,13 @@ struct PlayerColumn: View {
                         // The system leaves a margin of its own at the bottom of most screens.
                         .padding(.bottom, space.safeAreaInsets.bottom > 0 ? -12 : 0)
                         .matchedGeometryEffect(id: "controls", in: fold)
-                        .frame(maxWidth: 640)
+                        .frame(maxWidth: Self.widest)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { controlsHeight = $0 }
                 }
                 .frame(maxWidth: .infinity, minHeight: space.size.height)
             }
             .scrollBounceBehavior(.basedOnSize)
+            .clearUnderBar()
             // At the largest text the title went up behind the buttons of the bar, which has no background.
             .mask { Rectangle().ignoresSafeArea(edges: textSize.isAccessibilitySize ? [.horizontal, .bottom] : .all) }
         }
@@ -373,7 +402,11 @@ private struct PanelHeading: View {
         HStack {
             Text(panel.title).font(.headline).accessibilityAddTraits(.isHeader)
             Spacer()
+            #if os(macOS)
+            Button("Close \(panel.title)", systemImage: "xmark", action: close).labelStyle(.iconOnly).buttonStyle(.glass).buttonBorderShape(.circle)
+            #else
             Button("Done", action: close).buttonStyle(.glass).foregroundStyle(.tint)
+            #endif
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 8)
@@ -394,7 +427,9 @@ extension View {
     /// Keeps the navigation bar, and Done in it, while the page scrolls: on a short screen the
     /// system would put it away.
     @ViewBuilder func barStays() -> some View {
-        #if compiler(>=6.4)
+        #if os(macOS)
+        self
+        #elseif compiler(>=6.4)
         if #available(iOS 27.0, *) { toolbarMinimizationBehavior(.never, for: .navigationBar) } else { self }
         #else
         self
@@ -420,29 +455,11 @@ struct PlayerControls: View {
     /// Shown while nothing is loaded. Only Play can be used then.
     var waiting: WaitingBook?
     @State private var isOpening = false
-    @State private var scrub: Scrub?
-    @GestureState private var isHeld = false
     @Environment(AppModel.self) private var app
     @Environment(\.horizontalSizeClass) private var width
     @Environment(\.verticalSizeClass) private var height
     @Environment(\.dynamicTypeSize) private var textSize
     @ScaledMetric(relativeTo: .largeTitle) private var playSize: CGFloat = 64
-
-    /// A finger on the slider: the place under it, and the stretch the slider had when it was put
-    /// there. The sound may run into the next chapter meanwhile; the slider waits for the finger.
-    private struct Scrub {
-        let span: ClosedRange<Double>
-        let isChapter: Bool
-        let place: Double
-        /// Counts the slider's reports, the same place told again too.
-        let report: Int
-    }
-
-    /// The slider rests once this stays the same.
-    private struct Movement: Equatable {
-        let report: Int?
-        let isHeld: Bool
-    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: height == .compact ? 8 : compact || width == .compact ? 12 : 20) {
@@ -456,11 +473,10 @@ struct PlayerControls: View {
                     .font(.footnote).foregroundStyle(.secondary)
             }
             MovedNotice(player: player)
-            scrubber
+            ChapterSlider(player: player, waiting: waiting, compact: compact)
             transport
             PlayerStrip(player: player, panel: $panel, waitingSpeed: waiting?.speed).disabled(waiting != nil).opacity(waiting == nil ? 1 : 0.5)
         }
-        .onChange(of: player.session?.libraryItemId) { scrub = nil }
         .padding()
         // At its full height, or the times shrink to fit a screen that scrolls anyway.
         .fixedSize(horizontal: false, vertical: true)
@@ -501,84 +517,6 @@ struct PlayerControls: View {
     /// A folded Duo and the smallest iPhones, where each line comes off the cover.
     private var isShortPhone: Bool { compact && width == .compact && height == .regular }
 
-    /// The slider goes over the chapter playing, or over the whole book when it has no chapters.
-    /// What is left is told at the listener's speed.
-    private var scrubber: some View {
-        let isChapter = scrub?.isChapter ?? (player.chapterSpan != nil)
-        let span = scrub?.span ?? player.chapterSpan ?? 0...max(duration, 1)
-        let here = min(max(scrub?.place ?? elapsed, span.lowerBound), span.upperBound)
-        let chapter = isChapter ? player.chapters.index(at: span.lowerBound).map { player.chapters[$0].title } : nil
-        return VStack(alignment: .leading, spacing: 6) {
-            lines(chapter)
-            // After a flick the slider glides on, and it doesn't always tell when that is over; at its
-            // end it tells many times. So the player moves once the finger is off and the slider rests.
-            // A locked bar only shows: no thumb to take hold of.
-            Slider(value: Binding(get: { here }, set: {
-                scrub = Scrub(span: span, isChapter: isChapter, place: $0, report: (scrub?.report ?? 0) + 1)
-            }), in: span)
-                .sliderThumbVisibility(player.settings.isBarLocked ? .hidden : .automatic)
-                .disabled(waiting != nil)
-                .allowsHitTesting(!player.settings.isBarLocked)
-                .simultaneousGesture(DragGesture(minimumDistance: 0).updating($isHeld) { _, held, _ in held = true })
-                .task(id: Movement(report: scrub?.report, isHeld: isHeld)) {
-                    guard scrub != nil, !isHeld else { return }
-                    try? await Task.sleep(for: .milliseconds(300))
-                    if !Task.isCancelled { letGo() }
-                }
-                // The player was closed before the slider had come to rest.
-                .onDisappear { letGo() }
-            .accessibilityLabel(isChapter ? "Position in chapter" : "Position")
-            .accessibilityValue(spoken(here - span.lowerBound, of: span.upperBound - span.lowerBound))
-            .accessibilityAdjustableAction { direction in
-                if direction == .increment { player.skipForward() } else { player.skipBack() }
-            }
-            times(from: DurationText.clock(here - span.lowerBound), to: "-" + DurationText.clock(timeLeft(from: here, to: span.upperBound)))
-        }
-    }
-
-    /// Over the slider: the chapter, and under it how far the whole book is, the same in every window.
-    private func lines(_ chapter: String?) -> some View {
-        let book = DurationText.heardAndLeft(duration: duration, place: scrub?.place ?? elapsed, speed: waiting?.speed ?? player.speed)
-        return VStack(alignment: .leading, spacing: 2) {
-            if let chapter {
-                Text(chapter).font(.subheadline.weight(.semibold)).lineLimit(compact && !textSize.isAccessibilitySize ? 1 : nil)
-            }
-            Text(book)
-                .font(.footnote.monospacedDigit())
-                .foregroundStyle(.secondary)
-                .accessibilityLabel("Book")
-                .accessibilityValue(book)
-        }
-        .playerTitle()
-    }
-
-    /// Under the slider.
-    private func times(from start: String, to end: String) -> some View {
-        HStack {
-            Text(start)
-            Spacer()
-            if player.settings.isBarLocked { Image(systemName: "lock.fill").accessibilityLabel("Progress bar locked") }
-            Spacer()
-            Text(end)
-        }
-        .lineLimit(1)
-        .minimumScaleFactor(0.5)
-        .font(.footnote.monospacedDigit())
-        .foregroundStyle(.secondary)
-    }
-
-    private var elapsed: Double { waiting?.place ?? player.elapsed }
-    private var duration: Double { waiting?.duration ?? player.duration }
-    private func timeLeft(from place: Double, to end: Double) -> Double {
-        waiting.map { max(0, end - place) / $0.speed } ?? player.timeLeft(from: place, to: end)
-    }
-
-    private func letGo() {
-        guard let scrub else { return }
-        self.scrub = nil
-        player.slide(to: scrub.place, in: scrub.isChapter ? scrub.span : nil)
-    }
-
     private func playOrPause() {
         guard let waiting else { return _ = Task { await player.toggle() } }
         isOpening = true
@@ -614,13 +552,9 @@ struct PlayerControls: View {
                 .frame(minWidth: 44, minHeight: 44)
         }
         .labelStyle(.iconOnly)
+        .tintedButtons()
         // Icons only: beyond this the five no longer fit beside each other.
         .dynamicTypeSize(...DynamicTypeSize.accessibility1)
         .sensoryFeedback(.selection, trigger: player.chapterIndex)
-    }
-
-    private func spoken(_ seconds: Double, of total: Double) -> String {
-        let style = Duration.UnitsFormatStyle(allowedUnits: [.hours, .minutes], width: .wide)
-        return "\(Duration.seconds(seconds).formatted(style)) of \(Duration.seconds(total).formatted(style))"
     }
 }

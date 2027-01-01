@@ -66,6 +66,7 @@ final class Navigation {
         get { isSearching ? nil : sidebarPage }
         set {
             guard let newValue else { return }
+            closeEverything()
             isSearching = false
             libraryPath = []
             profilePath = []
@@ -226,6 +227,8 @@ final class Navigation {
     /// go.
     func openSeries(_ id: Shelf.ID) {
         closeEverything()
+        // Beside the Mac's sidebar only a page of the Library has room for one.
+        if case .list = sidebarPage {} else { sidebarPage = .list(.books) }
         Self.goToSeries(id, in: &libraryPath)
         tab = .library
     }

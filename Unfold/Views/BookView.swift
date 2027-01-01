@@ -97,11 +97,17 @@ struct BookView: View {
             } else {
                 Text((kind == .other ? BookSummary.noAudio
                       : DurationText.lengthAndLeft(duration: length, progress: progress, speed: app.library?.speed(of: bookID) ?? 1)).dotted(type)).font(.subheadline).foregroundStyle(.secondary)
-                // It plays, as on the main page, or shows the book that does.
+                // It plays, as on the main page, or shows the book that does. The Mac has that in its bar already, and
+                // leaves the page alone.
                 mainButton(isPlaying ? "Now Playing" : progress.playWord, symbol: isPlaying ? nil : "play.fill") {
+                    #if os(macOS)
+                    if isPlaying { return openPlayer() }
+                    #endif
                     Task {
                         await player.play(bookID)
+                        #if !os(macOS)
                         if player.session?.libraryItemId == bookID { openPlayer() }
+                        #endif
                     }
                 }
                 .disabled(kind == .other)
