@@ -1,4 +1,6 @@
-# Unfold for Audiobookshelf: design
+# AudioLibrary for Audiobookshelf: design
+
+The app was called Unfold until 2026-12-31; the code keeps that name.
 
 A native SwiftUI audiobook player for Audiobookshelf, built for the App Store: anyone signs in to
 their own server. iPhone first, with a two-pane layout for foldable iPhones unfolded; CarPlay
@@ -35,7 +37,7 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
 - Audio streams from the token-free public session route; no token in any URL or log.
 - Time listened is time played. Progress syncs every 15 s of listening, on pause and on stop; a
   failed sync carries its time into the next.
-- What waits on the device goes out when the network is back, on opening, and every three minutes while Unfold
+- What waits on the device goes out when the network is back, on opening, and every three minutes while AudioLibrary
   is open and something waits (`SyncModel.tick`). That retry leaves out a book the server said no to: three
   times no puts a book off for a day, and it must not use them up by itself.
 - A record without an answer from `/api/session/local` goes there again until one comes: the server knows it by
@@ -53,7 +55,7 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
 - Going back after a stop moves the place, so it has narrow rules: only Play does it (not the end of a
   call), once per stop, only when the place is where the sound stopped on this device, and never further
   back than the time before. The server keeps the true place until the next one is written down. Where
-  the sound stopped is kept on the device (`stops.json`), so it holds when Unfold was closed.
+  the sound stopped is kept on the device (`stops.json`), so it holds when AudioLibrary was closed.
 - The system is told about the book playing on a change, and at most once a minute for the time left:
   told every second it stops listening. A drag on its bar is for the chapter it showed, which may be
   over when the drag arrives (`NowPlayingFeed`).
@@ -63,7 +65,7 @@ Out: Audible ratings, per-book notes, podcasts, a separate big-button car mode (
   place, length and speed, and the title and author of the next three. No token, address, username or history; the Keychain
   item stays the app's own. A playing book is renewed every 30 minutes and offers Play an hour after
   it was last written, so a crash never leaves it playing. A field added to the file is optional: the
-  widgets may read one an older Unfold wrote. The picked color is a file of its own (`color.json`): it belongs
+  widgets may read one an older version wrote. The picked color is a file of its own (`color.json`): it belongs
   to the device, so it stays when the account signs out.
 - The car has three tabs since 2026-12-31. Continue is the book the listener is in with Up Next below it, New the same
   list as on the phone. Library has a tile for all books and for each list the phone shows, in its order (`CarListing.tiles`),
@@ -108,7 +110,7 @@ Play they are looked at in this order, and the first that moves the place rules 
 - A play remembers the last 500 places it sent without an answer, two hours of tries. An older one
   that did reach the server is taken for another device's.
 - A place chosen on a book whose audio failed is written down on the phone and goes to the server
-  with the next Play, Pause or opening of Unfold, not at once.
+  with the next Play, Pause or opening of AudioLibrary, not at once.
 
 ## Up Next
 
@@ -116,11 +118,11 @@ Play they are looked at in this order, and the first that moves the place rules 
   At the end of a book the first of them starts, unless the sleep timer was set to the end of a
   chapter; a timer with minutes left goes on in the next book. The rule is
   `UpNextModel.next(whenSleepIs:)`. A file cut short never moves on.
-- **On a locked phone:** there is no sound between two books, so Unfold asks the system for time, from
+- **On a locked phone:** there is no sound between two books, so AudioLibrary asks the system for time, from
   the end of one to the first sound of the next (`BackgroundTime`). If that runs out the change is
   called off and the player says so; nothing starts by itself later.
 - **Where it is kept:** the picks are an Audiobookshelf playlist, private to the person, one for each
-  library. Unfold knows it by its description, since a name can be changed or be taken already; of
+  library. AudioLibrary knows it by its description, since a name can be changed or be taken already; of
   two, the oldest counts. The series is worked out on each device and is in no playlist. The server
   deletes a playlist with its last book, so the next pick makes a new one.
 - **Series:** left out are finished books, books whose files are gone, books without a number (the
@@ -152,7 +154,7 @@ Play they are looked at in this order, and the first that moves the place rules 
 - **When:** once five minutes of a book, or half of a short one, are behind the listener. Until then
   nothing comes and nothing is stopped. After that, what came for a series left behind is stopped;
   whole books stay.
-- **How:** in reading order, up to 100 files at a time, since a transfer begun while Unfold is in the
+- **How:** in reading order, up to 100 files at a time, since a transfer begun while AudioLibrary is in the
   background may wait for Wi-Fi and power. So several books can arrive at once. The one that plays
   first has the highest priority, which is a wish: the system and the server decide.
 - **Room:** 5 GB always stay free, for photos and a system update, by the system's figure for important
@@ -176,10 +178,10 @@ Play they are looked at in this order, and the first that moves the place rules 
 - **The server's name for a file is text.** On the device it is `extra-<number>.<format>`, and a number that is not plain is
   left out. Another app gets the file under the title of its book (`BookFile.sharedName`).
 - **With a download:** the PDFs are asked for with the audio, at the lowest priority. They count in no progress, a book is complete without them, and
-  one that fails is told nobody (`DownloadsModel.fetchPDFs`). A file the server refuses is asked for again when Unfold opens
+  one that fails is told nobody (`DownloadsModel.fetchPDFs`). A file the server refuses is asked for again when AudioLibrary opens
   the next time; one lost with the connection, when that is back. A book's page that names other files than its download
   has brings the download up to date.
-- **Without one** it is fetched into a file for as long as it is open (`OpenedFile`), and what a closed Unfold left goes at the next start.
+- **Without one** it is fetched into a file for as long as it is open (`OpenedFile`), and what a closed AudioLibrary left goes at the next start.
 - **The page left** is on the device only (`PDFPlaces`). The server has one reading place for a book, on the record
   of the listening place, so it is never written.
 - **Over everything:** `Navigation` holds the open PDF and what it lies over, so it stays open when the phone folds. Two
@@ -190,7 +192,7 @@ Play they are looked at in this order, and the first that moves the place rules 
 
 One page since 2026-12-29, in place of Home, Library and Search.
 
-- **From the top:** the library's name with the sort button, the books in progress as cards, the search, a box for each list, all books. Unfold always opens here, on the books.
+- **From the top:** the library's name with the sort button, the books in progress as cards, the search, a box for each list, all books. AudioLibrary always opens here, on the books.
 - **The cards** (`CardDeck`) are the books in progress, the latest heard first. The finger decides which one is on
   the screen: a book that starts moves none while they are looked at, and the order is made anew when the page
   comes back. A book started elsewhere meanwhile is then the one shown. What plays after a
@@ -200,8 +202,8 @@ One page since 2026-12-29, in place of Home, Library and Search.
   At the right it ends where the covers end, also beside the camera of a closed Duo.
 - **Which lists, in which order** (`ListLayout`) is one choice for boxes and line, kept on the device. Hiding one
   takes away its box and its word; what leads there from elsewhere still does. A new listener starts with Series,
-  Authors, New, Up Next and Downloads (2026-12-31). Whoever had Unfold before keeps every box, with New after them:
-  the choice is written down at the first start, because an older Unfold kept none until something was changed.
+  Authors, New, Up Next and Downloads (2026-12-31). Whoever had AudioLibrary before keeps every box, with New after them:
+  the choice is written down at the first start, because an older version kept none until something was changed.
 - **New** (`BrowseModel.newest`) is the 50 books added to the library last, the newest first, whatever the filter says.
   The car has the same list. With no connection it is the downloaded books, the last downloaded first. Its box has no number.
 - **The small bar** is away only while the card of its own book, or on a wide page the player, is on the screen. Between shown and gone there is a
@@ -220,7 +222,7 @@ One page since 2026-12-29, in place of Home, Library and Search.
 - **Series, authors and narrators** are worked out on the device from the list of books, beside the
   screen (`BrowseModel`): what was there stays until the new is ready, and another library's is never
   shown. Offline the downloads stand in, with their own series and narrators, and those begun are Continue Listening. A series whose name has a
-  comma is then known only if the server named it since Unfold was opened.
+  comma is then known only if the server named it since AudioLibrary was opened.
 - **Search** looks in everything. An author stands on top, with their series and books below those
   found by their own name; one or two letters, or letters inside a name, bring the author alone.
 - **One word for one thing** (2026-12-31), on every device: "Name · Book 4"; Play, Resume or Listen Again (`playWord`); Downloads is the place

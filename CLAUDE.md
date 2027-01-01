@@ -1,12 +1,13 @@
-# unfold.apple
+# audiolibrary.apple
 
-Unfold for Audiobookshelf. Design: `docs/superpowers/specs/2026-12-21-unfold-design.md`. App ID `net.tomirish.unfold`,
+AudioLibrary for Audiobookshelf, called Unfold until 2026-12-31: the code, the paths and the App ID keep that name,
+what a person reads says AudioLibrary. Design: `docs/superpowers/specs/2026-12-21-unfold-design.md`. App ID `net.tomirish.unfold`,
 CarPlay Audio on.
 
 - Built to be published on the App Store: nothing specific to one network in the app; anyone signs
   in to their own Audiobookshelf server.
 - One SwiftUI app: `UnfoldKit` (client, player rules, models) with iPhone and iPad, Mac and Apple TV
-  screens on top. CarPlay is iPhone only, and it is how Unfold reaches Apple HomeView.
+  screens on top. CarPlay is iPhone only, and it is how AudioLibrary reaches Apple HomeView.
 - Public repo: no secrets, server addresses, hostnames of a home, personal or family names in the
   tree, fixtures, simulator names or docs. Run `scripts/scan_secrets.sh` before every push; CI runs
   gitleaks over the whole history.
@@ -110,7 +111,7 @@ CarPlay Audio on.
 
 - **GitHub app CI.** The standard says a family app's test gate is `scripts/testflight.sh` on the
   Mac with no GitHub app CI. `test.yml`
-  runs by hand only (`gh workflow run test.yml`) until Unfold is in the App Store: don't start it while building
+  runs by hand only (`gh workflow run test.yml`) until AudioLibrary is in the App Store: don't start it while building
   (Tom, 2026-12-26). `secrets.yml` runs gitleaks on every push to main and every PR. `scripts/testflight.sh`
   uploads nothing that has not passed the tests its changes need (`scripts/test_changed.sh`).
 - **Minimum iOS 26.0, not 27.1, for now.** GitHub's newest runner image has Xcode 26.6 (2026-12).

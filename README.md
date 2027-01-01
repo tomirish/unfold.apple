@@ -6,7 +6,7 @@ and Apple TV. Sign in to your own Audiobookshelf server and listen, with your pl
 server so every other app picks up where you stopped.
 
 AudioLibrary is an independent app for Audiobookshelf. It is not made by the Audiobookshelf project.
-In the code, and in the rest of these pages, it is still called Unfold.
+Until 2026-12-31 it was called Unfold, and the code still uses that name.
 
 ## Slice 1: your library and your place
 
@@ -50,13 +50,13 @@ In the code, and in the rest of these pages, it is still called Unfold.
 
 ## Slice 3: downloads and listening offline
 
-- Download a book from its page: it keeps coming with the phone locked or Unfold closed, and the
+- Download a book from its page: it keeps coming with the phone locked or AudioLibrary closed, and the
   cover comes with it. Cancel, or remove a download. A file that fails is asked for again by
   itself; the files already here stay, and Try Again fetches only the rest.
 - A downloaded book plays from the phone. With a connection the server still gets a normal
   session, so progress syncs as usual.
 - With no connection, the library shows what is downloaded and those books play. Listening done
-  offline is kept on the phone and sent when Unfold next has a connection.
+  offline is kept on the phone and sent when AudioLibrary next has a connection.
 - A Downloaded filter in the library.
 - The PDFs that come with a book are downloaded with it.
 - Downloads belong to one account on one server: signing in as someone else clears them.
@@ -81,16 +81,16 @@ In the code, and in the rest of these pages, it is still called Unfold.
   Library, a tile for all books and for each list you have turned on in the app.
 - Choosing a book plays it and opens the system Now Playing screen, with a speed button that steps
   through 1x to 2x. Chapters skip with the car's next and previous buttons.
-- With no connection, Library is your downloaded books, New has only those, and Up Next says which books need one. Apple HomeView shows Unfold the same way.
+- With no connection, Library is your downloaded books, New has only those, and Up Next says which books need one. Apple HomeView shows AudioLibrary the same way.
 - The CarPlay audio entitlement is in `Unfold/Unfold.entitlements`; a signed build needs it on the
   App ID's provisioning profile.
 
 ## Widgets
 
 - Home Screen, small and medium: the book you're on, time left at its speed, and Play or
-  Pause without opening Unfold. The card takes the cover's colour, and the button the color picked under
+  Pause without opening AudioLibrary. The card takes the cover's colour, and the button the color picked under
   Appearance.
-- The large one has the next three books of Up Next below, or as many as fit. A tap on one shows it in Unfold.
+- The large one has the next three books of Up Next below, or as many as fit. A tap on one shows it in AudioLibrary.
 - Lock Screen: how much of the book was heard, and the title with time left. StandBy too.
 - The app leaves the widgets one small file, up to four covers and the picked color in an App Group. They
   never sign in or use the network, and Sign Out empties the file.
@@ -107,7 +107,7 @@ In the code, and in the rest of these pages, it is still called Unfold.
 - A year stands in its months and all time in its years: a tap on a bar goes there. Both have a few facts: the longest series and book, the biggest day and the most days in a row. One that would say
   little is left out. Those of a year are of what you heard, and those of all time of every book you marked finished.
 - It is your server's record, from every device and app.
-- A tap on the photo chooses one in Apple's picker, so Unfold sees that photo and no other. A small
+- A tap on the photo chooses one in Apple's picker, so AudioLibrary sees that photo and no other. A small
   copy without place or camera data stays in the app's own folder, for this account and on this device
   alone. It is never sent anywhere, and Sign Out removes it.
 - Users, for admins, under Server in Settings: who has an account and who is listening now (heard on the server in the last two minutes); add an account with a type
@@ -130,7 +130,7 @@ In the code, and in the rest of these pages, it is still called Unfold.
 - Library and Profile, where the system puts them: along the bottom of a phone
   and of an unfolded one held upright, down the side of a folded one and of an unfolded one held
   wide, along the top on iPad.
-- Library is one page and the first thing Unfold shows. On top the book in progress, with a wide button that
+- Library is one page and the first thing AudioLibrary shows. On top the book in progress, with a wide button that
   plays and pauses it there; with several, one card each, a swipe apart, the latest heard first. Then the
   search, a box for each list with how many are in it, and all books. The lists are Series, Authors, New (the books
   added last), Up Next and Downloads, and Narrators, Lists and Bookmarks for whoever turns them on.
@@ -146,7 +146,7 @@ In the code, and in the rest of these pages, it is still called Unfold.
 - A round play button starts and pauses its book where it is. The large button on a book's page opens the player.
 - The sign on top of the page says when your server hasn't got everything you heard: Syncing, Offline, Waiting or
   Not Synced. A tap tries again, and shows why, the books and the last sync. What waits is sent by itself, every three minutes
-  while Unfold is open.
+  while AudioLibrary is open.
 - A tapped book is pushed on a narrow screen, and opens beside the page on a wide one, lying or upright.
 - On a wide screen the list of the Library, beside the player and every page opened from it, and the rows of Settings
   can be put away with Hide List. The page beside them takes the whole width, and Show List brings them back where they were. Kept
@@ -179,7 +179,7 @@ In the code, and in the rest of these pages, it is still called Unfold.
 
 ## Appearance
 
-- A color for the buttons, bars and rows: Unfold's own (orange in dark mode, blue in light), six others, or
+- A color for the buttons, bars and rows: AudioLibrary's own (orange in dark mode, blue in light), six others, or
   Your Own, any color from Apple's color picker. The page shows it in both modes.
 - Each has a shade for dark mode and one for light, at least 4.5 to 1 against the pages and cards. Your Own
   keeps its hue, and is made lighter or darker only as far as that takes.
@@ -187,7 +187,7 @@ In the code, and in the rest of these pages, it is still called Unfold.
   time the icon changes.
 - Words Under the Player's Buttons: on at first. Off, the strip shows its symbols alone and the cover is larger.
   At the largest text sizes the words stay.
-- Kept on this device, also after Sign Out. The Mac and Apple TV apps keep Unfold's own color.
+- Kept on this device, also after Sign Out. The Mac and Apple TV apps keep AudioLibrary's own color.
 
 ## Playback settings
 
