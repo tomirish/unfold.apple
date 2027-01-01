@@ -195,6 +195,54 @@ struct AudioEngineTests {
         #expect(seen() == [.stopped])
         #expect(engine.state == .paused)
     }
+
+    /// The system's audio started anew: what was loaded is dead, and a book loaded after it plays.
+    @Test func anAudioResetStopsTheBookAndTheNextOnePlays() async throws {
+        let seen = events(), file = try audioFile(seconds: 20)
+        engine.load([file], at: TrackPosition(track: 0, offset: 0))
+        engine.setRate(1.5)
+        engine.play()
+        #expect(await becomesTrue { engine.position != nil })
+        interruption(.began)
+        NotificationCenter.default.post(name: AVAudioSession.mediaServicesWereResetNotification, object: AVAudioSession.sharedInstance())
+        #expect(await becomesTrue { seen() == [.stopped, .reset] })
+        #expect(engine.state == .paused && engine.position == nil && engine.isMuted)
+        #expect(AVAudioSession.sharedInstance().category == .playback && AVAudioSession.sharedInstance().mode == .spokenAudio)
+        interruption(.ended, .shouldResume)
+        engine.load([file], at: TrackPosition(track: 0, offset: 5))
+        engine.play()
+        #expect(await becomesTrue { (engine.position?.offset ?? 0) > 5.5 })
+        #expect(seen() == [.stopped, .reset])
+        // The new player is watched as the old one was.
+        interruption(.began)
+        #expect(await becomesTrue { seen() == [.stopped, .reset, .stopped] })
+    }
+
+    /// The whole way: the book is paused where it was, and plays on from there.
+    @Test func aBookGoesOnAfterAnAudioReset() async throws {
+        let store = DownloadStore(root: FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)"))
+        let track = AudioTrack(index: 1, duration: 20), name = "track-1.wav"
+        try FileManager.default.createDirectory(at: store.folder(for: "b1"), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(at: try audioFile(seconds: 20), to: store.fileURL(for: "b1", name: name))
+        try store.save(DownloadedBook(id: "b1", title: "Silence", author: "", duration: 20, chapters: [], files: [.init(track: track, name: name)], downloadedAt: Date()))
+        let client = ABSClient(server: person().server, keeper: TokenKeeper(store: InMemorySecretStore(person()), transport: NoSignal()), transport: NoSignal())
+        let player = Player(api: OfflinePlayback(remote: client, local: client, store: store), engine: engine, device: DeviceInfo(deviceId: "test", clientVersion: "0", model: "Test"))
+        await player.play("b1")
+        #expect(await becomesTrue { (engine.position?.offset ?? 0) > 1 })
+        await player.tick()
+        let place = player.elapsed
+        NotificationCenter.default.post(name: AVAudioSession.mediaServicesWereResetNotification, object: AVAudioSession.sharedInstance())
+        #expect(await becomesTrue { !player.isPlaying && engine.position != nil })
+        #expect(place > 0.9 && player.elapsed == place && engine.state == .paused && player.failure == nil)
+        #expect(abs(try #require(engine.position).offset - place) < 0.1)
+        await player.resume()
+        #expect(await becomesTrue { (engine.position?.offset ?? 0) > place + 0.3 })
+        await player.stop()
+    }
+}
+
+private struct NoSignal: HTTPTransport {
+    func send(_ request: URLRequest) async throws -> HTTPResponse { throw URLError(.notConnectedToInternet) }
 }
 
 @MainActor

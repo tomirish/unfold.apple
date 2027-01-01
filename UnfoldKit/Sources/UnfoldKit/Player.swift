@@ -11,6 +11,8 @@ public enum AudioEngineEvent: Equatable, Sendable {
     case stopped
     /// What stopped the sound is over, and it is fine to play on.
     case mayResume
+    /// The system's audio started anew: nothing is loaded any more, and only the listener may start the sound again.
+    case reset
 }
 
 /// Whether there is sound. `waiting` is asked to play, with nothing to play yet.
@@ -699,6 +701,10 @@ public final class Player {
             await halt(silent: true)
         case .mayResume:
             await goOn(isPressed: false)
+        case .reset:
+            // Of audio that failed nothing is loaded: playing again opens it anew.
+            if !isBroken { loadAudio() }
+            if isPlaying { await halt(silent: true) }
         }
     }
 

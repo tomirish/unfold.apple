@@ -250,6 +250,38 @@ struct PlayerTests {
         #expect(player.failure == "This book has no audio.")
     }
 
+    /// The system's audio started anew, and nothing that was loaded is there any more.
+    @Test func anAudioResetPausesAndKeepsThePlace() async {
+        let player = player()
+        await player.play("book")
+        player.setSpeed(1.5)
+        engine.place = TrackPosition(track: 1, offset: 20)
+        await rig.listen(player, 3)
+        (engine.playing, engine.hasAudio, engine.place) = (false, false, TrackPosition(track: 0, offset: 0))
+        await rig.listen(player, 1)
+        engine.hasAudio = true
+        await player.handle(.reset)
+        await player.settled()
+        #expect(!player.isPlaying && !player.isWaiting && !engine.playing && player.failure == nil && player.elapsed == 70)
+        #expect(engine.loads == 2 && engine.position == TrackPosition(track: 1, offset: 20) && engine.rate == 1.5)
+        #expect(api.reports.last?.currentTime == 70)
+        await player.resume()
+        #expect(player.isPlaying && engine.playing && player.elapsed == 70 && api.opens == 1)
+    }
+
+    @Test func anAudioResetWhilePausedLoadsTheBookAgain() async {
+        let player = player()
+        await player.handle(.reset)
+        #expect(engine.loads == 0)
+        api.startAt = 61.5
+        await player.play("book")
+        await player.pause()
+        player.seek(to: 120)
+        engine.place = TrackPosition(track: 0, offset: 0)
+        await player.handle(.reset)
+        #expect(!player.isPlaying && !engine.playing && engine.loads == 2 && engine.position == TrackPosition(track: 2, offset: 10))
+    }
+
     @Test func syncsEvery15SecondsWhilePlaying() async {
         let player = player()
         await player.play("book")
