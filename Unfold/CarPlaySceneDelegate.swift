@@ -226,12 +226,11 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     private func sections(_ listing: [CarSection], _ tap: @escaping (String) async -> Void) -> [CPListSection] {
         listing.map { section in
             let items = section.rows.map { item($0, tap) }
-            // Up Next has the app's symbol. A letter is for the index at the side.
+            // Up Next has the large heading, without its symbol: the car draws that black and cuts it. A letter is for the index at the side.
             guard let header = section.header, header == PlayerPanel.upNext.title else {
                 return CPListSection(items: items, header: section.header, sectionIndexTitle: section.header.flatMap { $0.count == 1 ? $0 : nil })
             }
-            return CPListSection(items: items, header: header, headerSubtitle: nil, headerImage: UIImage(systemName: PlayerPanel.upNext.symbol),
-                                 headerButton: nil, sectionIndexTitle: nil)
+            return CPListSection(items: items, header: header, headerSubtitle: nil, headerImage: nil, headerButton: nil, sectionIndexTitle: nil)
         }
     }
 
