@@ -27,7 +27,6 @@ struct DownloadsView: View {
             if let ahead = app.ahead, !ahead.waiting.isEmpty { waiting(ahead) }
         }
         .listStyle(.plain)
-        .navigationTitle("Downloads")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: downloads.downloaded.map(\.id)) { await measure() }
         .confirmationDialog("Remove these downloads?", isPresented: Binding(get: { leaving != nil }, set: { if !$0 { leaving = nil } }),

@@ -24,6 +24,9 @@ final class Navigation {
     var libraryPage = BookLayouts.Screen.books
     /// The search is open, in the place of the page.
     var isSearching = false
+    /// A list, or the search, on top of the Library's main page. Going from one list to the next stays one step from there.
+    enum LibraryTop: Hashable { case search, list(BookLayouts.Screen) }
+    var libraryTop: LibraryTop? { isSearching ? .search : libraryPage == .books ? nil : .list(libraryPage) }
     /// Which lists the Library shows, and in which order.
     var lists: ListLayout {
         didSet {

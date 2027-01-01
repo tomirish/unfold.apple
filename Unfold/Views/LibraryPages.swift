@@ -2,8 +2,8 @@ import SwiftUI
 import UnfoldKit
 
 /// The whole library on one page: the books, with what is being heard, the search and a box for each list above
-/// them. Scrolled down, search and boxes become one line on top, and a list stands in the place of the books
-/// with that line above it. Beside the player only the other books in progress are there.
+/// them. Scrolled down, search and boxes become one line on top. A list opens on top of it, with that line too
+/// (`LibraryTopPage`). Beside the player only the other books in progress are there.
 struct LibraryPages: View {
     let tools: LibraryTools
     @Bindable var navigation: Navigation
@@ -16,26 +16,12 @@ struct LibraryPages: View {
     @State private var showsSync = false
     @State private var isCustomizing = false
 
-    private var page: BookLayouts.Screen { navigation.libraryPage }
-
     var body: some View {
-        Group {
-            if navigation.isSearching {
-                SearchView(browse: tools.browse, tools: tools) { navigation.isSearching = false }
-            } else if page == .books {
-                BooksPage(tools: tools, navigation: navigation, isBesidePage: isBesidePage, chosen: chosen) {
-                    LibraryHead(tools: tools, navigation: navigation, sign: sign, isSignLeaving: isSignLeaving, showsSync: $showsSync, isCustomizing: $isCustomizing)
-                }
-            } else {
-                // Not a bar over the page: with one the system hid the line and the top of the page behind its blur.
-                VStack(spacing: 0) {
-                    ListLine(navigation: navigation)
-                    list
-                }
-            }
+        BooksPage(tools: tools, navigation: navigation, isBesidePage: isBesidePage, chosen: chosen) {
+            LibraryHead(tools: tools, navigation: navigation, sign: sign, isSignLeaving: isSignLeaving, showsSync: $showsSync, isCustomizing: $isCustomizing)
         }
-        // What the page is called when a book is on top of it. Its own title scrolls away with it.
-        .navigationTitle(tools.library.current?.name ?? "Library")
+        // What the button on the page above it is called: a book's names the library. Its own title scrolls away with it.
+        .navigationTitle(navigation.libraryTop == nil ? tools.library.current?.name ?? "Library" : "Back")
         .toolbar(.hidden, for: .navigationBar)
         .background { SyncWatch(library: tools.library, shown: $sign, isLeaving: $isSignLeaving) }
         // For the number on their box: the server has no shorter answer.
@@ -48,8 +34,53 @@ struct LibraryPages: View {
         }
         .sheet(isPresented: $isCustomizing) { CustomizeLists(navigation: navigation) }
     }
+}
 
-    @ViewBuilder private var list: some View {
+/// A list of the Library or its search, one step from the main page: the system's Back, its swipe and a tap on the tab go there.
+struct LibraryTopPage: View {
+    let tools: LibraryTools
+    let navigation: Navigation
+    let isWide: Bool
+    /// What is open beside the page.
+    let chosen: LibraryStop?
+    /// What it shows while it slides away.
+    @State private var last: Navigation.LibraryTop
+    /// A closed Duo held upright has Back at its side, under the clock: nothing is left in the bar, and the line takes its place.
+    private var isBarAtSide: Bool { hasRoomAtSide && !isWide && height == .regular }
+    @State private var hasRoomAtSide = false
+    @Environment(\.verticalSizeClass) private var height
+
+    init(tools: LibraryTools, navigation: Navigation, isWide: Bool, chosen: LibraryStop?) {
+        self.tools = tools
+        self.navigation = navigation
+        self.isWide = isWide
+        self.chosen = chosen
+        _last = State(initialValue: navigation.libraryTop ?? .list(.books))
+    }
+
+    var body: some View {
+        Group {
+            switch navigation.libraryTop ?? last {
+            case .search: SearchView(browse: tools.browse, tools: tools) { navigation.isSearching = false }
+            case .list(let page):
+                // Not a bar over the page: with one the system hid the line and the top of the page behind its blur.
+                VStack(spacing: 0) {
+                    ListLine(navigation: navigation)
+                    list(page)
+                }
+            }
+        }
+        .onChange(of: navigation.libraryTop) { _, now in if let now { last = now } }
+        .ignoresSafeArea(.container, edges: isBarAtSide ? .top : [])
+        // Nothing that this or the keyboard changes: the page would never come to rest.
+        .onGeometryChange(for: Bool.self) { $0.safeAreaInsets.trailing > $0.safeAreaInsets.leading + 30 } action: { hasRoomAtSide = $0 }
+        // The line says which list it is.
+        .navigationTitle("")
+        .inlineTitle()
+        .toolbarBackgroundVisibility(isBarAtSide ? .hidden : .automatic, for: .navigationBar)
+    }
+
+    @ViewBuilder private func list(_ page: BookLayouts.Screen) -> some View {
         switch page {
         case .books, .series, .authors, .narrators:
             ShelvesPage(page: page, tools: tools, navigation: navigation, chosen: chosen).refreshable { await tools.library.load() }
@@ -255,7 +286,7 @@ private struct ListLine: View {
                 ScrollViewReader { line in
                     ScrollView(.horizontal) {
                         HStack(spacing: 20) {
-                            ForEach([.books] + navigation.lists.shown, id: \.self) { word($0) }
+                            ForEach(words, id: \.self) { word($0) }
                         }
                     }
                     .contentMargins(.leading, 8, for: .scrollContent)
@@ -271,7 +302,10 @@ private struct ListLine: View {
                     // It would go on into the margin where the system puts the tabs at the side. It ends where the covers do.
                     .clipped()
                     .padding(.trailing)
-                    .onAppear { line.scrollTo(navigation.libraryPage, anchor: .center) }
+                    // Not `scrollTo` as it appears: a page that slides in does nothing of it yet.
+                    .defaultScrollAnchor(UnitPoint(x: share, y: 0.5), for: .initialOffset)
+                    // The room at a Duo's side is taken from it later.
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in line.scrollTo(navigation.libraryPage, anchor: .center) }
                     .onChange(of: navigation.libraryPage) { _, page in
                         withAnimation(reduceMotion ? nil : .smooth) { line.scrollTo(page, anchor: .center) }
                     }
@@ -283,6 +317,11 @@ private struct ListLine: View {
         .background { Rectangle().fill(.background).ignoresSafeArea(edges: .top) }
         .sensoryFeedback(.selection, trigger: navigation.libraryPage)
     }
+
+    private var words: [BookLayouts.Screen] { [.books] + navigation.lists.shown }
+
+    /// How far along the line the chosen word is, from 0 to 1.
+    private var share: Double { Double(words.firstIndex(of: navigation.libraryPage) ?? 0) / Double(max(1, words.count - 1)) }
 
     private func word(_ page: BookLayouts.Screen) -> some View {
         let isChosen = page == navigation.libraryPage

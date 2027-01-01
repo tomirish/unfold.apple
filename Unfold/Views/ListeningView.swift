@@ -18,7 +18,9 @@ struct CurrentBooks: View {
     }
 
     /// Scrolled away, or behind a page or another tab, the card of a playing book needs no new time each second.
-    private var isSeen: Bool { navigation.tab == .library && navigation.areCardsInView && navigation.libraryPath.isEmpty }
+    private var isSeen: Bool {
+        navigation.tab == .library && navigation.areCardsInView && navigation.libraryTop == nil && navigation.libraryPath.isEmpty
+    }
 
     var body: some View {
         let _ = Redraws.count("CurrentBooks")
@@ -132,20 +134,23 @@ private struct CurrentCard: View {
     }
 
     /// The series and the number in it, or who wrote it.
-    private var line: (name: String, number: String) {
-        if let entry = tools.browse.series(of: id).first, let name = entry.series { return (name, entry.number.map { " · Book \($0)" } ?? "") }
-        return (tools.library.continueListening.first { $0.id == id }?.author ?? tools.player.session?.displayAuthor ?? "", "")
+    private var line: (name: String, number: String?) {
+        if let entry = tools.browse.series(of: id).first, let name = entry.series { return (name, entry.number.map { "Book \($0)" }) }
+        return (tools.library.continueListening.first { $0.id == id }?.author ?? tools.player.session?.displayAuthor ?? "", nil)
     }
 
-    /// In one line a long name gives way, and never the number. The largest text has two lines for both.
+    /// A long name gives way, and never the number. The largest text has a line for each.
     @ViewBuilder private var lineView: some View {
         let (name, number) = line
-        if type.isAccessibilitySize {
-            Text(name + number)
+        if type.isAccessibilitySize, let number {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(name).lineLimit(1)
+                Text(number)
+            }
         } else {
             HStack(spacing: 0) {
                 Text(name)
-                Text(number).fixedSize()
+                if let number { Text(" · \(number)").fixedSize() }
             }
         }
     }

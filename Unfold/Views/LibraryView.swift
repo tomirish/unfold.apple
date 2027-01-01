@@ -16,8 +16,19 @@ struct LibraryView: View {
 
     private var isListAway: Bool { isWide && navigation.isListHidden }
 
-    private var path: Binding<[LibraryStop]> {
-        Binding(get: { isWide ? [] : navigation.libraryPath }, set: { if !isWide { navigation.libraryPath = $0 } })
+    /// What lies on the main page: a list or the search, and in a narrow window what was opened.
+    private enum Place: Hashable { case top, stop(LibraryStop) }
+
+    private var path: Binding<[Place]> {
+        Binding(get: { (navigation.libraryTop == nil ? [] : [.top]) + (isWide ? [] : navigation.libraryPath.map(Place.stop)) }, set: { places in
+            if !isWide {
+                navigation.libraryPath = places.compactMap { if case .stop(let stop) = $0 { stop } else { nil } }
+            }
+            if !places.contains(.top), navigation.libraryTop != nil {
+                if navigation.isSearching { browse.query = "" }
+                navigation.go(to: .books)
+            }
+        })
     }
 
     /// Beside the page: what stands on the first thing opened.
@@ -37,7 +48,15 @@ struct LibraryView: View {
                          isBesidePage: isWide, chosen: isWide ? navigation.libraryPath.first : nil)
                 // The system keeps the room of the menu at the side free in every list, this one in the middle too.
                 .ignoresSafeArea(isWide ? .container : [], edges: .trailing)
-                .navigationDestination(for: LibraryStop.self) { page($0) }
+                .navigationDestination(for: Place.self) { place in
+                    switch place {
+                    case .top:
+                        LibraryTopPage(tools: tools { navigation.libraryPath = [$0] }, navigation: navigation, isWide: isWide,
+                                       chosen: isWide ? navigation.libraryPath.first : nil)
+                            .ignoresSafeArea(isWide ? .container : [], edges: .trailing)
+                    case .stop(let stop): page(stop)
+                    }
+                }
         }
     }
 

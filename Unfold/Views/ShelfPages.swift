@@ -12,7 +12,7 @@ struct LibraryStopPage: View {
 
     var body: some View {
         switch stop {
-        case .downloads: DownloadsView(tools: tools)
+        case .downloads: DownloadsView(tools: tools).navigationTitle("Downloads")
         case .upNext:
             UpNextPage(tools: tools)
                 .navigationTitle(PlayerPanel.upNext.title)

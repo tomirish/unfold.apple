@@ -210,6 +210,40 @@ struct LibraryPagesTests {
         #expect(bars.contains { $0.topItem?.title == "Downloads" })
     }
 
+    /// A list had no way back but the word Books in its line. From any of them, and the search, Back goes to the main page.
+    @Test(arguments: [false, true]) func aListHasABackButtonToTheMainPage(isWide: Bool) async throws {
+        let shown = try await show(BigServer(20))
+        defer { shown.window.isHidden = true }
+        if isWide { shown.window.open() } else { shown.window.closed() }
+        func stack() -> UINavigationController? {
+            func all(_ controller: UIViewController) -> [UIViewController] { [controller] + controller.children.flatMap(all) }
+            return shown.window.rootViewController.map(all)?.compactMap { $0 as? UINavigationController }.first { $0.viewIfLoaded?.window != nil }
+        }
+        #expect(stack()?.viewControllers.count == 1)
+        for go in [{ $0.go(to: .series) }, { $0.isSearching = true }] as [(Navigation) -> Void] {
+            go(shown.navigation)
+            #expect(try await becomes { stack()?.viewControllers.count == 2 })
+            // Another list is no further away.
+            if !shown.navigation.isSearching { shown.navigation.go(to: .authors) }
+            try await Task.sleep(for: .seconds(1))
+            let stack = try #require(stack())
+            #expect(stack.viewControllers.count == 2 && !stack.isNavigationBarHidden && stack.topViewController?.navigationItem.hidesBackButton == false)
+            stack.popViewController(animated: true)
+            #expect(try await becomes { shown.navigation.libraryTop == nil })
+            #expect(shown.navigation.libraryPage == .books && !shown.navigation.isSearching)
+            try await expect(shown.window, says: ["All Books"])
+        }
+        // A book opened from a list goes back to the list.
+        guard !isWide else { return }
+        shown.navigation.go(to: .series)
+        shown.navigation.libraryPath = [.book("n1")]
+        #expect(try await becomes { stack()?.viewControllers.count == 3 })
+        try await Task.sleep(for: .seconds(1))
+        stack()?.popViewController(animated: true)
+        #expect(try await becomes { shown.navigation.libraryPath.isEmpty })
+        #expect(shown.navigation.libraryPage == .series)
+    }
+
     private func subviews<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
         view.subviews.flatMap { (($0 as? T).map { [$0] } ?? []) + subviews(type, in: $0) }
     }
