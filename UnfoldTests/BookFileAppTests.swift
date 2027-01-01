@@ -113,6 +113,21 @@ struct BookFileAppTests {
         try await expect(world.window, says: wanted, not: unwanted, at: place)
     }
 
+    /// Another app got an ebook as "extra-18488.epub", the name it has on the device.
+    @Test func anotherAppGetsAnEbookUnderTheBooksTitle() throws {
+        let folder = FileManager.default.temporaryDirectory.appending(path: "Unfold tests \(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appending(path: "extra-7.epub")
+        try Data([1, 2, 3]).write(to: url)
+        let shared = SharedFile(url: url, name: "Three Parts.epub")
+        // Twice: a sheet may ask again.
+        for _ in 1...2 {
+            #expect(shared.named.lastPathComponent == "Three Parts.epub")
+            #expect(try Data(contentsOf: shared.named) == Data([1, 2, 3]))
+        }
+    }
+
     @Test func aBooksPageHasARowForEachFile() async throws {
         try await bookPage(says: ["Three Parts", "Mark as Finished"], not: ["Comes with"])
         try await bookPage(("77", "Map.pdf"), says: ["Comes with this book", "PDF · 4 MB"], not: ["Map.pdf"])

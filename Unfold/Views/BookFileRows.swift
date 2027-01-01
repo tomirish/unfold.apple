@@ -133,9 +133,16 @@ struct SharedFile: Identifiable {
     let name: String
     var id: URL { url }
 
+    /// The file under that name, beside itself: some apps take the file's own and not the one suggested.
+    var named: URL {
+        let place = url.deletingLastPathComponent().appending(path: name, directoryHint: .notDirectory)
+        try? FileManager.default.linkItem(at: url, to: place)
+        return FileManager.default.fileExists(atPath: place.path(percentEncoded: false)) ? place : url
+    }
+
     /// The system adds the ending to the name.
     var provider: NSItemProvider? {
-        let provider = NSItemProvider(contentsOf: url)
+        let provider = NSItemProvider(contentsOf: named)
         provider?.suggestedName = (name as NSString).deletingPathExtension
         return provider
     }

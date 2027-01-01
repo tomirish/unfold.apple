@@ -8,6 +8,8 @@ struct SearchView: View {
     static let prompt = "Books, series, authors, narrators"
     @Bindable var browse: BrowseModel
     let tools: LibraryTools
+    /// What was opened from it, which lies beside it on a wide screen.
+    let stops: [LibraryStop]
     let close: () -> Void
     /// The groups shown in full.
     @State private var opened: Set<String> = []
@@ -43,6 +45,8 @@ struct SearchView: View {
         }
         // Back from a book, what was found is there, and no keyboard over it.
         .onAppear { if isBlank { isTyping = true } }
+        // Beside a page the field stays on the screen, and would keep the keyboard over what was opened.
+        .onChange(of: stops) { isTyping = false }
         .onChange(of: browse.query) { opened = [] }
     }
 

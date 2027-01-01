@@ -61,7 +61,7 @@ struct LibraryTopPage: View {
     var body: some View {
         Group {
             switch navigation.libraryTop ?? last {
-            case .search: SearchView(browse: tools.browse, tools: tools) { navigation.isSearching = false }
+            case .search: SearchView(browse: tools.browse, tools: tools, stops: navigation.libraryPath) { navigation.isSearching = false }
             case .list(let page):
                 // Not a bar over the page: with one the system hid the line and the top of the page behind its blur.
                 VStack(spacing: 0) {

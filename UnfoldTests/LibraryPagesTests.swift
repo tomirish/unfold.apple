@@ -258,6 +258,29 @@ struct LibraryPagesTests {
         #expect(shown.navigation.libraryPage == .series)
     }
 
+    /// The keyboard stood over the page of a book found by the search, above all after a sheet of that page had closed.
+    @Test(arguments: [false, true]) func aBookFromTheSearchHasNoKeyboardOverIt(isWide: Bool) async throws {
+        let shown = try await show(BigServer(20))
+        defer { shown.window.isHidden = true }
+        if isWide { shown.window.open() } else { shown.window.closed() }
+        func isTyping() -> Bool { subviews(UITextField.self, in: shown.window).contains { $0.isFirstResponder } }
+        shown.navigation.isSearching = true
+        #expect(try await becomes { isTyping() })
+        shown.app.browse?.query = "n"
+        try await Task.sleep(for: .seconds(1))
+        shown.navigation.libraryPath = [.book("n1")]
+        #expect(try await becomes { !isTyping() }, "the keyboard stays")
+        try await Task.sleep(for: .seconds(1))
+        let root = try #require(shown.window.rootViewController)
+        let sheet = UIActivityViewController(activityItems: ["A book"], applicationActivities: nil)
+        sheet.popoverPresentationController?.sourceView = root.view
+        root.present(sheet, animated: false)
+        try await Task.sleep(for: .seconds(1))
+        sheet.dismiss(animated: false)
+        try await Task.sleep(for: .seconds(1))
+        #expect(!isTyping(), "the keyboard came back after the sheet")
+    }
+
     private func subviews<T: UIView>(_ type: T.Type, in view: UIView) -> [T] {
         view.subviews.flatMap { (($0 as? T).map { [$0] } ?? []) + subviews(type, in: $0) }
     }
