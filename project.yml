@@ -117,10 +117,16 @@ targets:
       - Unfold/Views/CoverStrip.swift
       - Unfold/Views/CoverView.swift
       - Unfold/Views/DayDetail.swift
+      - Unfold/Views/EbookPages.swift
+      - Unfold/Views/EbookPanels.swift
+      - Unfold/Views/EbookReader.swift
+      - Unfold/Views/EbookScreen.swift
+      - Unfold/Views/EbookScript.swift
       - Unfold/Views/FinishButton.swift
       - Unfold/Views/FinishedBooksPage.swift
       - Unfold/Views/HistoryView.swift
       - Unfold/Views/MiniPlayerBar.swift
+      - Unfold/Views/OpenedFileParts.swift
       - Unfold/Views/PDFPages.swift
       - Unfold/Views/PDFScreen.swift
       - Unfold/Views/PageParts.swift
@@ -215,6 +221,7 @@ targets:
       - path: UnfoldWidgets
         excludes: [UnfoldWidgets.swift, "*.entitlements", Info.plist]
       - Unfold/PlaybackIntents.swift
+      - UnfoldKit/Tests/UnfoldKitTests/MadeUpEbook.swift
     dependencies:
       - target: Unfold
     settings:

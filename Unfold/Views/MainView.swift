@@ -23,7 +23,7 @@ struct MainView: View {
         tabs
             .fullScreenCover(item: $navigation.nowPlaying, onDismiss: { navigation.playerClosed(isWide: isWide) }) { _ in
                 NowPlayingView(player: player, client: client)
-                    .modifier(pdf(over: .player))
+                    .modifier(file(over: .player))
                     .navigationTransition(.zoom(sourceID: "player", in: playerZoom))
             }
             .sheet(item: $navigation.bookPage, onDismiss: { navigation.bookPageClosed(isWide: isWide) }) { page in
@@ -33,11 +33,11 @@ struct MainView: View {
                         // The one over the tabs is under this page.
                         .safeAreaInset(edge: .bottom, spacing: 0) { PlayerNotice() }
                 }
-                .modifier(pdf(over: .bookPage))
+                .modifier(file(over: .bookPage))
             }
-            .modifier(pdf(over: .tabs))
+            .modifier(file(over: .tabs))
             .environment(\.openSeries) { navigation.openSeries($0) }
-            .environment(\.openPDF) { navigation.open($0) }
+            .environment(\.openFile) { navigation.open($0) }
             .environment(navigation)
             .onChange(of: tappedBook, initial: true) { showTappedBook() }
             .onChange(of: app.isSigningOut) { navigation.closeEverything() }
@@ -93,8 +93,8 @@ struct MainView: View {
 
     private var currentBook: String? { CurrentBook.id(player: player, library: library) }
 
-    private func pdf(over under: Navigation.Under) -> PDFCover {
-        PDFCover(under: under, navigation: navigation, library: library, player: player, client: client, isWide: isWide)
+    private func file(over under: Navigation.Under) -> FileCover {
+        FileCover(under: under, navigation: navigation, library: library, player: player, client: client, isWide: isWide)
     }
 
     private func openPlayer() { navigation.openPlayer(isWide: isWide) }
@@ -149,9 +149,9 @@ struct ProfileTab: View {
     }
 }
 
-/// Shows the PDF that was opened from here. Over a page or the player it has to come from that: what lies under
+/// Shows the PDF or the ebook that was opened from here. Over a page or the player it has to come from that: what lies under
 /// them can show nothing more.
-private struct PDFCover: ViewModifier {
+private struct FileCover: ViewModifier {
     let under: Navigation.Under
     let navigation: Navigation
     let library: LibraryModel
@@ -161,8 +161,8 @@ private struct PDFCover: ViewModifier {
     @Environment(AppModel.self) private var app
 
     func body(content: Content) -> some View {
-        content.fullScreenCover(item: navigation.pdf(over: under), onDismiss: { navigation.pdfClosed(isWide: isWide) }) { pdf in
-            PDFScreen(pdf: pdf, library: library, player: player, client: client, store: app.downloadStore) { navigation.openPlayer(isWide: isWide) }
+        content.fullScreenCover(item: navigation.file(over: under), onDismiss: { navigation.fileClosed(isWide: isWide) }) { file in
+            BookFileScreen(file: file, library: library, player: player, client: client, app: app) { navigation.openPlayer(isWide: isWide) }
         }
     }
 }

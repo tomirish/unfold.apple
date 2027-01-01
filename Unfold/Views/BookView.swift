@@ -38,7 +38,7 @@ struct BookView: View {
     let client: ABSClient
     let openPlayer: () -> Void
     @Environment(AppModel.self) private var app
-    @Environment(\.openPDF) private var openPDF
+    @Environment(\.openFile) private var openFile
     @Environment(\.dynamicTypeSize) private var type
     @State private var page = BookPage()
     @State private var asksToFinish = false
@@ -93,7 +93,7 @@ struct BookView: View {
             Text(byline.dotted(type)).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
             if let pdf {
                 Text((progress?.isFinished == true ? "\(pdf.detail) · Finished" : pdf.detail).dotted(type)).font(.subheadline).foregroundStyle(.secondary)
-                mainButton("Read") { openPDF(OpenedPDF(bookID: bookID, title: title, file: pdf, among: extras)) }
+                mainButton("Read") { openFile(OpenedBookFile(bookID: bookID, title: title, file: pdf, among: extras)) }
             } else {
                 Text((kind == .other ? BookSummary.noAudio
                       : DurationText.lengthAndLeft(duration: length, progress: progress, speed: app.library?.speed(of: bookID) ?? 1)).dotted(type)).font(.subheadline).foregroundStyle(.secondary)

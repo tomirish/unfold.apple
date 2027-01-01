@@ -47,15 +47,17 @@ final class PDFLinks: NSObject, PDFViewDelegate {
     static func mayOpen(_ url: URL) -> Bool { ["http", "https"].contains(url.scheme?.lowercased()) && url.host() != nil }
 
     func pdfViewWillClick(onLink sender: PDFView, with url: URL) {
-        guard Self.mayOpen(url) else { return }
         // A tap comes on the main thread.
-        MainActor.assumeIsolated {
-            #if canImport(UIKit)
-            UIApplication.shared.open(url)
-            #else
-            _ = NSWorkspace.shared.open(url)
-            #endif
-        }
+        MainActor.assumeIsolated { Self.open(url) }
+    }
+
+    @MainActor static func open(_ url: URL) {
+        guard mayOpen(url) else { return }
+        #if canImport(UIKit)
+        UIApplication.shared.open(url)
+        #else
+        NSWorkspace.shared.open(url)
+        #endif
     }
 }
 

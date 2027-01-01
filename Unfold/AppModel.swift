@@ -53,6 +53,8 @@ final class AppModel {
     /// Of this device, whoever is signed in.
     let playback: PlaybackSettings
     let appearance: AppearanceSettings
+    /// How the text of ebooks looks.
+    let ebooks: EbookSettings
 
     private let transport: any HTTPTransport
     private let keeper: TokenKeeper
@@ -64,6 +66,7 @@ final class AppModel {
 
     init(store: any SecretStore = KeychainSecretStore(), transport: any HTTPTransport = URLSessionTransport(),
          downloadStore: DownloadStore? = nil, playback: PlaybackSettings = PlaybackSettings(), appearance: AppearanceSettings = AppearanceSettings(),
+         ebooks: EbookSettings = EbookSettings(),
          engine: @escaping @MainActor () -> any AudioEngine = { AVQueueAudioEngine() }) {
         #if os(iOS)
         // Before a sign-in gives this device its id.
@@ -73,6 +76,7 @@ final class AppModel {
         self.makeEngine = engine
         self.playback = playback
         self.appearance = appearance
+        self.ebooks = ebooks
         let keeper = TokenKeeper(store: store, transport: transport)
         self.keeper = keeper
         self.signIn = SignInModel(transport: transport)
@@ -227,6 +231,7 @@ final class AppModel {
         SleepSettings().forgetSleep()
         player?.history?.forgetAll()
         PDFPlaces(store: downloadStore).forgetAll()
+        EbookPlaces(store: downloadStore).forgetAll()
         downloadStore.clearOpened()
         await photo?.remove()
         bridge = nil

@@ -31,7 +31,7 @@ struct MacLibraryView: View {
                 MacPlayerBar(player: player, client: client)
             }
         }
-        .environment(\.openPDF) { openWindow(value: $0) }
+        .environment(\.openFile) { openWindow(value: $0) }
         .onChange(of: section) { path = [] }
         .task {
             await library.load()

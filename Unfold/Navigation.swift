@@ -53,7 +53,7 @@ final class Navigation {
     /// The second has the name from when Settings was Profile: a choice made then stays.
     static let listKey = "libraryListHidden", rowsKey = "profileRowsHidden"
     /// Now Playing, over everything. This and `bookPage` are the only two things opened over the tabs,
-    /// for the bar, a book's page and a tap on a widget alike, and never both at once. A PDF lies over either.
+    /// for the bar, a book's page and a tap on a widget alike, and never both at once. A PDF or an ebook lies over either.
     var nowPlaying: NowPlayingRequest? {
         didSet { if nowPlaying != nil { isCovered = true } }
     }
@@ -61,11 +61,11 @@ final class Navigation {
     private(set) var isCovered = false
     /// A book's own page over the tabs, for a book that isn't loaded.
     var bookPage: BookPageRequest?
-    /// What a PDF was opened from, and lies over until it is closed.
+    /// What a PDF or an ebook was opened from, and lies over until it is closed.
     enum Under { case tabs, player, bookPage }
-    private(set) var pdf: OpenedPDF?
+    private(set) var file: OpenedBookFile?
     private(set) var under = Under.tabs
-    /// The player opens once the page or the PDF over the tabs has gone.
+    /// The player opens once the page or the file over the tabs has gone.
     private var playerIsNext = false
 
     init(defaults: UserDefaults = .standard) {
@@ -116,9 +116,9 @@ final class Navigation {
     /// Shows the player: in a wide Library beside the list, where what was opened makes room for it, and over
     /// everything elsewhere. A page over the tabs goes first.
     func openPlayer(isWide: Bool) {
-        if pdf != nil {
+        if file != nil {
             playerIsNext = true
-            pdf = nil
+            file = nil
         } else if bookPage != nil {
             playerIsNext = true
             bookPage = nil
@@ -143,20 +143,20 @@ final class Navigation {
         openPlayer(isWide: isWide)
     }
 
-    /// Shows a PDF over all that is open.
-    func open(_ pdf: OpenedPDF) {
+    /// Shows a PDF or an ebook over all that is open.
+    func open(_ file: OpenedBookFile) {
         under = nowPlaying != nil ? .player : bookPage != nil ? .bookPage : .tabs
         if under == .tabs { isCovered = true }
-        self.pdf = pdf
+        self.file = file
     }
 
-    /// The PDF, for what it lies over.
-    func pdf(over under: Under) -> Binding<OpenedPDF?> {
-        Binding { self.under == under ? self.pdf : nil } set: { self.pdf = $0 }
+    /// The file, for what it lies over.
+    func file(over under: Under) -> Binding<OpenedBookFile?> {
+        Binding { self.under == under ? self.file : nil } set: { self.file = $0 }
     }
 
-    /// The PDF has gone.
-    func pdfClosed(isWide: Bool) {
+    /// The file has gone.
+    func fileClosed(isWide: Bool) {
         if under == .tabs { isCovered = false }
         guard playerIsNext else { return }
         playerIsNext = false
@@ -201,7 +201,7 @@ final class Navigation {
 
     func closeEverything() {
         playerIsNext = false
-        pdf = nil
+        file = nil
         nowPlaying = nil
         bookPage = nil
     }

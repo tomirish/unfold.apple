@@ -1,7 +1,8 @@
 import SwiftUI
 import UnfoldKit
 
-/// What comes with a book beside the audio, on its page. A PDF opens here; an ebook is for another app, Apple Books say.
+/// What comes with a book beside the audio, on its page. A PDF and an EPUB open here; any other ebook is for
+/// another app.
 struct BookFileRows: View {
     let bookID: String
     let title: String
@@ -18,10 +19,10 @@ struct BookFileRows: View {
                 ForEach(files) { file in
                     if file != files.first { Divider().padding(.leading, 14) }
                     let name = files.count > 1 ? file.name : "Comes with this book"
-                    if file.isPDF {
-                        PDFRow(name: name, pdf: OpenedPDF(bookID: bookID, title: title, file: file, among: files))
+                    if file.opensHere {
+                        ReadRow(name: name, opened: OpenedBookFile(bookID: bookID, title: title, file: file, among: files))
                     } else {
-                        EbookRow(name: name, sharedName: file.sharedName(title: title, isOnly: files.count == 1), bookID: bookID, file: file, client: client)
+                        SharedRow(name: name, sharedName: file.sharedName(title: title, isOnly: files.count == 1), bookID: bookID, file: file, client: client)
                     }
                 }
             }
@@ -31,22 +32,22 @@ struct BookFileRows: View {
     }
 }
 
-private struct PDFRow: View {
+private struct ReadRow: View {
     let name: String
-    let pdf: OpenedPDF
-    @Environment(\.openPDF) private var openPDF
+    let opened: OpenedBookFile
+    @Environment(\.openFile) private var openFile
 
     var body: some View {
-        Button { openPDF(pdf) } label: {
-            BookFileLabel(name: name, format: pdf.file.format, detail: pdf.file.detail) { Image(systemName: "chevron.forward") }
+        Button { openFile(opened) } label: {
+            BookFileLabel(name: name, format: opened.file.format, detail: opened.file.detail) { Image(systemName: "chevron.forward") }
         }
         .buttonStyle(.plain)
-        .accessibilityHint("Opens the PDF")
+        .accessibilityHint(opened.file.isPDF ? "Opens the PDF" : "Opens the ebook")
     }
 }
 
 /// A tap fetches the ebook, unless it is here, and then offers it to other apps.
-private struct EbookRow: View {
+private struct SharedRow: View {
     let name: String
     let sharedName: String
     let bookID: String
@@ -148,7 +149,7 @@ struct SharedFile: Identifiable {
     }
 }
 
-private extension View {
+extension View {
     /// The system's sheet to give a file to another app. `done` once that is over.
     @ViewBuilder func shareSheet(_ file: Binding<SharedFile?>, done: @escaping () -> Void) -> some View {
         #if os(macOS)

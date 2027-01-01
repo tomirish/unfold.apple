@@ -2,46 +2,21 @@ import PDFKit
 import SwiftUI
 import UnfoldKit
 
-/// A PDF of a book, asked for from its page or its player.
-struct OpenedPDF: Codable, Hashable, Identifiable {
-    let bookID: String
-    /// The book's.
-    let title: String
-    let file: BookFile
-    /// What another app gets it as.
-    let sharedName: String
-
-    /// `files` are all that come with the book.
-    init(bookID: String, title: String, file: BookFile, among files: [BookFile]) {
-        self.bookID = bookID
-        self.title = title
-        self.file = file
-        sharedName = file.sharedName(title: title, isOnly: files.count == 1)
-    }
-
-    var id: String { "\(bookID)|\(file.id)" }
-}
-
-extension EnvironmentValues {
-    /// Shows a PDF over everything, on the Mac in a window of its own.
-    @Entry var openPDF: @MainActor (OpenedPDF) -> Void = { _ in }
-}
-
 /// The way to the PDF of the book in the player, or to each of several. Nothing without one.
 struct PDFButton: View {
     let player: Player
-    @Environment(\.openPDF) private var openPDF
+    @Environment(\.openFile) private var openFile
 
     var body: some View {
         if let session = player.session {
             let all = session.extras.filter(\.isPDF).map {
-                OpenedPDF(bookID: session.libraryItemId, title: session.displayTitle ?? "", file: $0, among: session.extras)
+                OpenedBookFile(bookID: session.libraryItemId, title: session.displayTitle ?? "", file: $0, among: session.extras)
             }
             if all.count == 1 {
-                Button("Open the PDF", systemImage: "doc.richtext") { openPDF(all[0]) }
+                Button("Open the PDF", systemImage: "doc.richtext") { openFile(all[0]) }
             } else if !all.isEmpty {
                 Menu("Open a PDF", systemImage: "doc.richtext") {
-                    ForEach(all) { pdf in Button(pdf.file.name) { openPDF(pdf) } }
+                    ForEach(all) { pdf in Button(pdf.file.name) { openFile(pdf) } }
                 }
             }
         }
@@ -51,7 +26,7 @@ struct PDFButton: View {
 /// A PDF over all of the window, for looking at while the book plays on: the small player is at its foot. It opens
 /// at the page it was left at.
 struct PDFScreen: View {
-    let pdf: OpenedPDF
+    let pdf: OpenedBookFile
     let library: LibraryModel
     let player: Player
     let client: ABSClient
@@ -68,7 +43,7 @@ struct PDFScreen: View {
     #endif
     @Environment(\.dismiss) private var dismiss
 
-    init(pdf: OpenedPDF, library: LibraryModel, player: Player, client: ABSClient, store: DownloadStore, openPlayer: (() -> Void)?) {
+    init(pdf: OpenedBookFile, library: LibraryModel, player: Player, client: ABSClient, store: DownloadStore, openPlayer: (() -> Void)?) {
         self.pdf = pdf
         self.library = library
         self.player = player
@@ -83,7 +58,7 @@ struct PDFScreen: View {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .safeAreaInset(edge: .bottom, spacing: 0) {
-                    PDFPlayerBar(library: library, player: player, client: client, open: openPlayer)
+                    FilePlayerBar(library: library, player: player, client: client, open: openPlayer)
                         #if os(iOS)
                         // Its place stays, or the pages would be fitted anew.
                         .opacity(tools.isSearching ? 0 : 1)
@@ -123,7 +98,7 @@ struct PDFScreen: View {
                 ProgressView()
             }
         case .fetching(let part):
-            FetchingPDF(file: pdf.file, part: part) { dismiss() }
+            FetchingFile(file: pdf.file, part: part) { dismiss() }
         case .failed(let reason):
             ContentUnavailableView {
                 Label("Can't Open the PDF", systemImage: "exclamationmark.triangle")
@@ -162,50 +137,6 @@ struct PDFScreen: View {
         let found = await Task.detached { Found(document: PDFDocument(url: url)) }.value.document
         guard !Task.isCancelled else { return }
         if let found, found.isLocked || found.pageCount > 0 { document = found } else { file.couldNotRead() }
-    }
-}
-
-/// A PDF on its way from the server: how far it is, and a way out.
-private struct FetchingPDF: View {
-    let file: BookFile
-    let part: Double
-    let cancel: () -> Void
-
-    var body: some View {
-        VStack(spacing: 14) {
-            ProgressView(value: part) { Text("Getting the PDF") }
-                .frame(maxWidth: 280)
-            Text(detail).font(.footnote.monospacedDigit()).foregroundStyle(.secondary)
-            Button("Cancel", role: .cancel, action: cancel).buttonStyle(.bordered)
-        }
-        .padding()
-    }
-
-    private var detail: String {
-        guard file.size > 0 else { return part.formatted(.percent.precision(.fractionLength(0))) }
-        return "\(Int64(Double(file.size) * part).formatted(.byteCount(style: .file))) of \(file.size.formatted(.byteCount(style: .file)))"
-    }
-}
-
-/// The book in the player, below the pages. Nothing before a book is loaded. A view of its own: it follows the time.
-private struct PDFPlayerBar: View {
-    let library: LibraryModel
-    let player: Player
-    let client: ABSClient
-    let open: (() -> Void)?
-
-    var body: some View {
-        if player.session != nil, let book = CurrentBook(player: player, library: library) {
-            MiniPlayerBar(book: book, player: player, client: client, open: open)
-                #if os(macOS)
-                .buttonStyle(.borderless)
-                #endif
-                .frame(height: 56)
-                .frame(maxWidth: 560)
-                .glassEffect(.regular, in: .capsule)
-                .padding(.horizontal)
-                .padding(.vertical, 8)
-        }
     }
 }
 

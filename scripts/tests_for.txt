@@ -57,11 +57,16 @@ Unfold/Preview/ : AppearanceApp | -
 
 # The app: pages
 Unfold/Views/AppearancePage.swift : AppearanceApp Settings | -
-Unfold/Views/BookFileRows.swift : BookFileApp BookPage | -
+Unfold/Views/BookFileRows.swift : BookFileApp BookPage EbookApp | -
 Unfold/Views/BookView.swift : @player BookFileApp BookPage FinishApp | -
 Unfold/Views/CoverPlace.swift : @library AppearanceApp ProfilePage | -
 Unfold/Views/CustomizeLists.swift : OnePage | -
 Unfold/Views/DownloadsView.swift : LibraryPages Settings UpNextApp | -
+Unfold/Views/EbookPages.swift : EbookApp | -
+Unfold/Views/EbookPanels.swift : EbookApp | -
+Unfold/Views/EbookReader.swift : EbookApp | -
+Unfold/Views/EbookScreen.swift : EbookApp | -
+Unfold/Views/EbookScript.swift : EbookApp | -
 Unfold/Views/FinishButton.swift : BookPage FinishApp Menu OpenList SeriesApp UpNextApp | -
 Unfold/Views/HistoryView.swift : OpenList SleepAndHistory | -
 Unfold/Views/KeptList.swift : KeptList OpenList | -
@@ -74,7 +79,8 @@ Unfold/Views/MiniPlayerBar.swift : AccountApp BookFileApp OnePage Menu SeriesApp
 Unfold/Views/MoreMenu.swift : @player FinishApp | -
 Unfold/Views/NightTimer.swift : @player Settings | -
 Unfold/Views/NowPlayingView.swift : @player | -
-Unfold/Views/PDFPages.swift : BookFileApp | -
+Unfold/Views/OpenedFileParts.swift : BookFileApp EbookApp | -
+Unfold/Views/PDFPages.swift : BookFileApp EbookApp | -
 Unfold/Views/PDFScreen.swift : @player BookFileApp | -
 Unfold/Views/PageParts.swift : all | -
 Unfold/Views/PanelView.swift : KeptList OpenList Settings SleepAndHistory UpNextApp | -
@@ -110,7 +116,7 @@ UnfoldKit/Package.swift : all | all
 UnfoldKit/Sources/UnfoldKit/ABSClient.swift : all | -
 UnfoldKit/Sources/UnfoldKit/ABSError.swift : all | @slow
 UnfoldKit/Sources/UnfoldKit/Appearance.swift : all | -
-UnfoldKit/Sources/UnfoldKit/BookFiles.swift : BookFileApp BookPage | -
+UnfoldKit/Sources/UnfoldKit/BookFiles.swift : BookFileApp BookPage EbookApp | -
 UnfoldKit/Sources/UnfoldKit/BookTimeline.swift : all | @slow
 UnfoldKit/Sources/UnfoldKit/BookTitle.swift : all | -
 UnfoldKit/Sources/UnfoldKit/CoverShelf.swift : all | -
@@ -160,6 +166,10 @@ UnfoldKit/Sources/UnfoldKit/ContinueListening.swift : @library | -
 UnfoldKit/Sources/UnfoldKit/CoverTint.swift : @player AppearanceApp CarUpNext WidgetApp WidgetView | -
 UnfoldKit/Sources/UnfoldKit/DiscoverModel.swift : OnePage | -
 UnfoldKit/Sources/UnfoldKit/DownloadShelf.swift : LibraryPages Settings UpNextApp | -
+UnfoldKit/Sources/UnfoldKit/Ebook.swift : EbookApp | -
+UnfoldKit/Sources/UnfoldKit/EbookReading.swift : EbookApp | -
+UnfoldKit/Sources/UnfoldKit/EbookText.swift : EbookApp | -
+UnfoldKit/Sources/UnfoldKit/EbookXML.swift : EbookApp | -
 UnfoldKit/Sources/UnfoldKit/FinishModel.swift : BookPage FinishApp OnePage SeriesApp UpNextApp | -
 UnfoldKit/Sources/UnfoldKit/LibrarySearch.swift : @library | -
 UnfoldKit/Sources/UnfoldKit/ListLayout.swift : @library | -
@@ -173,3 +183,4 @@ UnfoldKit/Sources/UnfoldKit/Sync.swift : @library Settings | -
 UnfoldKit/Sources/UnfoldKit/UpNext.swift : CarUpNext FinishApp OnePage OpenList Settings SeriesApp UpNextApp | -
 UnfoldKit/Sources/UnfoldKit/UpNextModel.swift : CarUpNext FinishApp OnePage OpenList Settings SeriesApp UpNextApp | -
 UnfoldKit/Sources/UnfoldKit/WidgetContent.swift : AppearanceApp CarUpNext WidgetApp WidgetView | -
+UnfoldKit/Sources/UnfoldKit/ZipArchive.swift : EbookApp | -

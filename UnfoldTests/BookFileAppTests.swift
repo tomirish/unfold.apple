@@ -18,7 +18,7 @@ private func madeUpPDF() -> Data {
 }
 
 /// One book, with what comes beside its audio.
-private final class FilesServer: HTTPTransport, @unchecked Sendable {
+final class FilesServer: HTTPTransport, @unchecked Sendable {
     enum Answer { case file(Data), refused, offline }
     private let lock = NSLock()
     private var files: [(ino: String, name: String)]
@@ -69,7 +69,7 @@ struct BookFileAppTests {
         }
 
         func showPDF(_ ino: String = "77") {
-            let pdf = OpenedPDF(bookID: "b1", title: "Three Parts", file: BookFile(id: ino, name: "Map.pdf", format: .pdf, size: 4_000_000), among: [])
+            let pdf = OpenedBookFile(bookID: "b1", title: "Three Parts", file: BookFile(id: ino, name: "Map.pdf", format: .pdf, size: 4_000_000), among: [])
             show(PDFScreen(pdf: pdf, library: library, player: player, client: client, store: app.downloadStore) {})
         }
 
@@ -258,25 +258,25 @@ struct BookFileAppTests {
     /// It lies over what it was opened from, and only there.
     @Test func itHasOnePlaceOverThePagesAndThePlayer() {
         let navigation = Navigation(defaults: UserDefaults(suiteName: "unfold-pdf-\(UUID().uuidString)")!)
-        let pdf = OpenedPDF(bookID: "b1", title: "Three Parts", file: BookFile(id: "77", name: "Map.pdf", format: .pdf, size: 0), among: [])
+        let pdf = OpenedBookFile(bookID: "b1", title: "Three Parts", file: BookFile(id: "77", name: "Map.pdf", format: .pdf, size: 0), among: [])
         navigation.open(pdf)
-        #expect(navigation.pdf(over: .tabs).wrappedValue == pdf && navigation.pdf(over: .player).wrappedValue == nil && navigation.isCovered)
+        #expect(navigation.file(over: .tabs).wrappedValue == pdf && navigation.file(over: .player).wrappedValue == nil && navigation.isCovered)
         // The bar at its foot leads to the player, once the PDF is gone.
         navigation.openPlayer(isWide: false)
-        #expect(navigation.pdf == nil && navigation.nowPlaying == nil)
-        navigation.pdfClosed(isWide: false)
+        #expect(navigation.file == nil && navigation.nowPlaying == nil)
+        navigation.fileClosed(isWide: false)
         #expect(navigation.nowPlaying != nil)
         navigation.open(pdf)
-        #expect(navigation.pdf(over: .player).wrappedValue == pdf && navigation.pdf(over: .tabs).wrappedValue == nil)
+        #expect(navigation.file(over: .player).wrappedValue == pdf && navigation.file(over: .tabs).wrappedValue == nil)
         let first = navigation.nowPlaying?.id
         navigation.openPlayer(isWide: false)
-        navigation.pdfClosed(isWide: false)
+        navigation.fileClosed(isWide: false)
         #expect(navigation.nowPlaying?.id == first)
         navigation.closeEverything()
         navigation.show("b1", isLoaded: false, isWide: false)
         navigation.open(pdf)
-        #expect(navigation.pdf(over: .bookPage).wrappedValue == pdf)
+        #expect(navigation.file(over: .bookPage).wrappedValue == pdf)
         navigation.closeEverything()
-        #expect(navigation.pdf == nil && navigation.bookPage == nil)
+        #expect(navigation.file == nil && navigation.bookPage == nil)
     }
 }
