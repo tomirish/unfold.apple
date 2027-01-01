@@ -161,9 +161,30 @@ struct CarUpNextTests {
         #expect(await wait { rows(car.libraryTab).map(\.text) == ["Book n3"] && rows(car.newTab).map(\.text) == ["Book n3"] })
         await app.serverMayBeGone()
         #expect(closed == 1)
+        // A list that lay under the player, or under a message, and is there again.
+        car.templateDidAppear(CPListTemplate(title: "All Books", sections: []), animated: true)
+        #expect(closed == 2)
         server.loseSignal(false)
         await app.serverMayBeBack()
-        #expect(await wait { tiles(car) != nil } && closed == 1)
+        #expect(await wait { tiles(car) != nil } && closed == 2)
+        car.templateDidAppear(CPListTemplate(title: "All Books", sections: []), animated: true)
+        #expect(closed == 2)
+    }
+
+    /// From Wi-Fi to cellular, with a server that answers a moment later than the network is there: the lists stay. Only a gap that lasts is a loss.
+    @Test func aShortGapIsNoLoss() async throws {
+        let app = seriesApp(server), car = await car(app)
+        #expect(await wait { tiles(car) != nil })
+        server.loseSignal()
+        async let gap: Void = app.networkChanged(isThere: false)
+        try await Task.sleep(for: .milliseconds(100))
+        await app.networkChanged(isThere: true)
+        await gap
+        try await Task.sleep(for: .seconds(3.5))
+        #expect(app.library?.error == nil && tiles(car) != nil)
+        await app.networkChanged(isThere: false)
+        #expect(app.library?.error == nil)
+        #expect(await wait { app.library?.error == .offline && tiles(car) == nil })
     }
 
     /// Opened by the car with no signal and no window on the phone: a downloaded book outside any series that was begun.

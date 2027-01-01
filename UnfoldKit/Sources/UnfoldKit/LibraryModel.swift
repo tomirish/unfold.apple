@@ -175,9 +175,9 @@ public final class LibraryModel {
         }
     }
 
-    /// Loads again only when the last answer is older than this: the car asks on every tap of a tab.
+    /// Loads again only when the last answer is older than this, or the last load failed: the car asks on every tap of a tab.
     public func load(ifOlderThan age: TimeInterval, now: Date = Date()) async {
-        if let loadedAt, !books.isEmpty, now.timeIntervalSince(loadedAt) < age { return }
+        if let loadedAt, error == nil, !books.isEmpty, now.timeIntervalSince(loadedAt) < age { return }
         await load()
     }
 

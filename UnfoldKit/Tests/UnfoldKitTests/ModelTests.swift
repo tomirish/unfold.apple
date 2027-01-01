@@ -320,6 +320,19 @@ struct LibraryModelTests {
         #expect(api.librariesAsked.count == 2)
     }
 
+    /// The car asks on every tap of a tab. With the last load failed the books it has are no answer.
+    @Test func aListIsLoadedAgainAfterALoadThatFailed() async {
+        let api = FakeLibraryAPI()
+        let model = LibraryModel(api: api, defaults: defaults())
+        await model.load()
+        api.fail("libraries", with: ABSError.offline)
+        await model.load()
+        #expect(model.isOffline && !model.books.isEmpty)
+        api.fail("libraries", with: nil)
+        await model.load(ifOlderThan: 300)
+        #expect(!model.isOffline)
+    }
+
     @Test func aCancelledLoadShowsNothing() async {
         let api = FakeLibraryAPI()
         api.fail("libraries", with: CancellationError())

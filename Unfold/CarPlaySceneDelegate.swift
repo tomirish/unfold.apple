@@ -4,7 +4,7 @@ import UnfoldKit
 /// Unfold in the car (and on HomeView): the book the listener is in with Up Next below it, what is new, the library,
 /// and the system Now Playing screen. Everything comes from the same models the phone uses.
 @MainActor
-final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPTabBarTemplateDelegate {
+final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegate, CPTabBarTemplateDelegate, CPInterfaceControllerDelegate {
     private var interface: CPInterfaceController?
     /// What each tab holds now.
     private var shown: [ObjectIdentifier: Shown] = [:]
@@ -17,25 +17,28 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     var defaults = UserDefaults.standard
     /// Opens a list over the tabs. Now Playing on top of the deepest, a series' books, is the fourth of the five
     /// templates CarPlay lets an audio app stack.
-    lazy var open: (CPListTemplate) -> Void = { [weak self] in self?.interface?.pushTemplate($0, animated: true, completion: nil) }
-    /// Back to the tabs from a list. The player stays where it is.
+    lazy var open: (CPListTemplate) -> Void = { [weak self] in self?.interface?.pushTemplate($0, animated: true, completion: Self.done) }
+    /// Back to the tabs from a list. The player and a message stay where they are: the list under them closes once it is there again.
     lazy var closeLists: () -> Void = { [weak self] in
-        guard let interface = self?.interface, interface.topTemplate is CPListTemplate else { return }
-        interface.popToRootTemplate(animated: true, completion: nil)
+        guard let interface = self?.interface, interface.presentedTemplate == nil, interface.topTemplate is CPListTemplate else { return }
+        interface.popToRootTemplate(animated: true, completion: Self.done)
     }
+    /// Without a completion the car ends Unfold over a template it can't show or take away now, such as a second message.
+    private static let done: (Bool, (any Error)?) -> Void = { _, _ in }
     let continueTab = CPListTemplate(title: "Continue", sections: [])
     let newTab = CPListTemplate(title: "New", sections: [])
     let libraryTab = CPListTemplate(title: "Library", sections: [])
 
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didConnect interfaceController: CPInterfaceController) {
         interface = interfaceController
+        interfaceController.delegate = self
         app.carSigns.insert(.screen)
         continueTab.tabImage = UIImage(systemName: "play.circle")
         newTab.tabImage = UIImage(systemName: BookLayouts.Screen.new.symbol)
         libraryTab.tabImage = UIImage(systemName: "books.vertical")
         let tabs = CPTabBarTemplate(templates: tabs(most: CPTabBarTemplate.maximumTabCount))
         tabs.delegate = self
-        interfaceController.setRootTemplate(tabs, animated: false, completion: nil)
+        interfaceController.setRootTemplate(tabs, animated: false, completion: Self.done)
         setUpNowPlaying()
         Task { await fillLists() }
     }
@@ -43,6 +46,12 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
     func templateApplicationScene(_ scene: CPTemplateApplicationScene, didDisconnectInterfaceController interfaceController: CPInterfaceController) {
         interface = nil
         app.carSigns.remove(.screen)
+    }
+
+    func templateDidAppear(_ template: CPTemplate, animated: Bool) { closeOldLists() }
+
+    private func closeOldLists() {
+        if app.library?.isOffline == true { closeLists() }
     }
 
     func tabBarTemplate(_ tabBarTemplate: CPTabBarTemplate, didSelect selectedTemplate: CPTemplate) {
@@ -283,16 +292,21 @@ final class CarPlaySceneDelegate: UIResponder, CPTemplateApplicationSceneDelegat
         guard let player = app.player else { return }
         await player.play(bookID)
         if player.session?.libraryItemId == bookID {
-            interface?.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: nil)
+            // The driver may have opened it while the book was on its way.
+            guard let interface, !interface.templates.contains(CPNowPlayingTemplate.shared) else { return }
+            interface.pushTemplate(CPNowPlayingTemplate.shared, animated: true, completion: Self.done)
         } else if let failure = player.failure {
             let alert = CPAlertTemplate(titleVariants: [failure], actions: [
                 CPAlertAction(title: "OK", style: .cancel) { [weak self] _ in
                     self?.interface?.dismissTemplate(animated: true) { _, _ in
-                        Task { @MainActor in await self?.app.serverMayBeGone() }
+                        Task { @MainActor in
+                            self?.closeOldLists()
+                            await self?.app.serverMayBeGone()
+                        }
                     }
                 },
             ])
-            interface?.presentTemplate(alert, animated: true, completion: nil)
+            interface?.presentTemplate(alert, animated: true, completion: Self.done)
         }
     }
 

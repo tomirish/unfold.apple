@@ -71,6 +71,8 @@ final class AppModel {
     private var ticker: Task<Void, Never>?
     private var offline: OfflinePlayback?
     private var starting: Task<Void, Never>?
+    /// The network went, and soon the server counts as gone.
+    private var losing: Task<Void, Never>?
 
     init(store: any SecretStore = KeychainSecretStore(), transport: any HTTPTransport = URLSessionTransport(),
          downloadStore: DownloadStore? = nil, playback: PlaybackSettings = PlaybackSettings(), appearance: AppearanceSettings = AppearanceSettings(),
@@ -102,15 +104,7 @@ final class AppModel {
         }
         Task { [weak self] in
             // The first is how things are now.
-            for await path in NWPathMonitor().dropFirst() {
-                if path.status == .satisfied {
-                    await self?.serverMayBeBack()
-                } else {
-                    // A short gap, such as from Wi-Fi to cellular, is no loss.
-                    try? await Task.sleep(for: .seconds(3))
-                    await self?.serverMayBeGone()
-                }
-            }
+            for await path in NWPathMonitor().dropFirst() { await self?.networkChanged(isThere: path.status == .satisfied) }
         }
         #if os(iOS)
         Task { [weak self] in
@@ -185,6 +179,20 @@ final class AppModel {
             library.downloaded = books
         } onChange: { [weak self] in
             Task { @MainActor in self?.followDownloads() }
+        }
+    }
+
+    /// A short gap, such as from Wi-Fi to cellular, is no loss: the network that is back ends the wait, and the question if it was asked.
+    func networkChanged(isThere: Bool) async {
+        losing?.cancel()
+        losing = nil
+        if isThere {
+            await serverMayBeBack()
+        } else {
+            losing = Task {
+                try? await Task.sleep(for: .seconds(3))
+                if !Task.isCancelled { await serverMayBeGone() }
+            }
         }
     }
 
