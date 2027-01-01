@@ -17,14 +17,15 @@ struct SignInScrollTests {
         view.subviews.flatMap { ($0 as? T).map { [$0] } ?? subviews(type, in: $0) }
     }
 
-    private func show(_ size: UIContentSizeCategory) async throws -> (UIWindow, UICollectionView) {
+    private func show(_ size: UIContentSizeCategory, address: String = "books.example.com", frame: CGRect? = nil) async throws -> (UIWindow, UICollectionView) {
         let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let model = SignInModel(transport: NoServer())
-        model.address = "books.example.com"
+        model.address = address
         let page = UIHostingController(rootView: SignInView(model: model)
             .environment(AppModel(store: InMemorySecretStore(), transport: NoServer())))
         page.traitOverrides.preferredContentSizeCategory = size
         let window = UIWindow(windowScene: scene)
+        if let frame { window.frame = frame }
         window.rootViewController = page
         window.makeKeyAndVisible()
         try await Task.sleep(for: .seconds(1))
@@ -64,6 +65,16 @@ struct SignInScrollTests {
             #expect(list.contentOffset.y >= top - 1 && list.contentOffset.y <= last + 1,
                     "fields \(order): at \(list.contentOffset.y), may be \(top) to \(last)")
         }
+    }
+
+    /// The name was broken in two, and the example of an address was a third of the size of the text beside it.
+    @Test func theLargestTextIsWholeAndLarge() async throws {
+        let (window, _) = try await show(.accessibilityExtraExtraExtraLarge, address: "", frame: CGRect(x: 0, y: 0, width: 382, height: 1800))
+        defer { window.isHidden = true }
+        try await expect(window, says: ["AudioLibrary", "https://", "books.example.com"])
+        let lines = try Screen.lines(of: window)
+        let scheme = try #require(lines.first { $0.text.hasPrefix("https") }?.place), example = try #require(lines.first { $0.text.hasPrefix("books.example.com") }?.place)
+        #expect(lines.contains { $0.text == "AudioLibrary" } && example.width > scheme.width, "\(scheme) \(example)")
     }
 
     /// On the whole app's page, signed out: the address is there to read, and the server has heard nothing.

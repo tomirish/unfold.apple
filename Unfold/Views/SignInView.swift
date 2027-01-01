@@ -39,7 +39,7 @@ struct SignInView: View {
                                         .frame(width: 88, height: 88)
                                         .clipShape(RoundedRectangle(cornerRadius: 20))
                                         .accessibilityHidden(true)
-                                    Text(AppName.name).font(.largeTitle.bold())
+                                    Text(AppName.name).font(.largeTitle.bold()).lineLimit(1).minimumScaleFactor(0.5)
                                 }
                                 Text(isAgain ? ABSError.signedOut.message : "Sign in to your Audiobookshelf account")
                                     .foregroundStyle(.secondary)
@@ -50,18 +50,21 @@ struct SignInView: View {
                         }
                     }
                     Section {
-                        HStack(spacing: 2) {
+                        // At the largest text the address has the whole width, or its example is tiny.
+                        RowStack(spacing: 2) {
                             Text("https://").foregroundStyle(.tint)
-                            TextField("books.example.com", text: $model.address)
-                                .textContentType(.URL)
-                                .keyboardType(.URL)
-                                .textInputAutocapitalization(.never)
-                                .autocorrectionDisabled()
-                                .focused($focus, equals: .address)
-                                .submitLabel(.next)
-                                .onSubmit { focus = .username }
-                                .accessibilityLabel("Server address")
-                            checkMark
+                            HStack(spacing: 2) {
+                                TextField("books.example.com", text: $model.address)
+                                    .textContentType(.URL)
+                                    .keyboardType(.URL)
+                                    .textInputAutocapitalization(.never)
+                                    .autocorrectionDisabled()
+                                    .focused($focus, equals: .address)
+                                    .submitLabel(.next)
+                                    .onSubmit { focus = .username }
+                                    .accessibilityLabel("Server address")
+                                checkMark
+                            }
                         }
                     } header: {
                         Text("Server Address")
