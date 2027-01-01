@@ -19,6 +19,7 @@ final class SmallServer: HTTPTransport, @unchecked Sendable {
     private var failing = false
     private var unreachable = false
     private var validToken = "access-1"
+    private var picture: Data?
 
     var requests: [URLRequest] { lock.withLock { log } }
     func count(_ suffix: String) -> Int { requests.filter { $0.url?.path().hasSuffix(suffix) == true }.count }
@@ -36,6 +37,11 @@ final class SmallServer: HTTPTransport, @unchecked Sendable {
     func hang() { lock.withLock { hanging = true } }
     /// Library calls answer 502.
     func failLibrary(_ fails: Bool = true) { lock.withLock { failing = fails } }
+    /// Every book's. Without one there is none to be had.
+    var cover: Data? {
+        get { lock.withLock { picture } }
+        set { lock.withLock { picture = newValue } }
+    }
     /// Nothing gets through.
     func loseSignal(_ lost: Bool = true) { lock.withLock { unreachable = lost } }
 
@@ -66,6 +72,7 @@ final class SmallServer: HTTPTransport, @unchecked Sendable {
             if let now = body?["currentTime"] as? Double { lock.withLock { place = now } }
             return ok("{}")
         }
+        if path.hasSuffix("/cover"), let cover { return HTTPResponse(status: 200, body: cover) }
         if path == "/api/session/local" { return ok("{}") }
         if path == "/api/libraries" { return ok(#"{"libraries":[{"id":"lib","name":"Audiobooks","mediaType":"book"}]}"#) }
         let item = #"{"id":"b1","media":{"metadata":{"title":"Three Parts","authorName":"Ben Example"},"duration":36000}}"#
