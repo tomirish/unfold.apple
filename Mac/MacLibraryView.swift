@@ -163,6 +163,7 @@ private struct MacSidebar: View {
         }
         .navigationSplitViewColumnWidth(min: 190, ideal: 220)
         .safeAreaBar(edge: .bottom) { account }
+        .scrollEdgeEffectStyle(.hard, for: .bottom)
     }
 
     private func row(_ list: BookLayouts.Screen, _ title: String) -> some View {
