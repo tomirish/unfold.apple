@@ -287,7 +287,7 @@ final class EbookReader: NSObject {
         let part = point.x / max(view.bounds.width, 1)
         guard isReady, part < 0.25 || part > 0.75 else { return }
         Task {
-            if try await call("return reader.isLink(x, y)", ["x": point.x, "y": point.y]) as? Bool == true { return }
+            guard (try? await call("return reader.isLink(x, y)", ["x": point.x, "y": point.y])) as? Bool == false else { return }
             if part < 0.25 { previous() } else { next() }
         }
     }

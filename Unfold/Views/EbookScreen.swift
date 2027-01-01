@@ -116,7 +116,7 @@ struct EbookScreen: View {
             Button("Close", systemImage: "xmark") { dismiss() }
         }
         #endif
-        if let reader, let search, !reader.hasFailed {
+        if let reader, !reader.hasFailed {
             ToolbarItemGroup(placement: .primaryAction) {
                 toggle(.text, "Text", "textformat.size")
                 toggle(.contents, "Chapters", "list.bullet")
