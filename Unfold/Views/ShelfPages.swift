@@ -115,6 +115,7 @@ struct BookmarksPage: View {
                 }
             }
         }
+        .fillsLate(isEmpty: groups.isEmpty)
         .listStyle(.plain)
         .overlay {
             if groups.isEmpty {

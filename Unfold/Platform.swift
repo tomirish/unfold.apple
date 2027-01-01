@@ -117,6 +117,15 @@ extension View {
         #endif
     }
 
+    /// A new list for the first rows: into one that stood there empty the Mac puts them with the height of one line, squashed.
+    @ViewBuilder func fillsLate(isEmpty: Bool) -> some View {
+        #if os(macOS)
+        id(isEmpty)
+        #else
+        self
+        #endif
+    }
+
     @ViewBuilder func inlineTitle() -> some View {
         #if os(iOS)
         navigationBarTitleDisplayMode(.inline)

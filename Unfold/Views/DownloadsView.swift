@@ -26,6 +26,7 @@ struct DownloadsView: View {
             ForEach(groups) { group in section(group) }
             if let ahead = app.ahead, !ahead.waiting.isEmpty { waiting(ahead) }
         }
+        .fillsLate(isEmpty: groups.isEmpty)
         .listStyle(.plain)
         .inlineTitle()
         .task(id: downloads.downloaded.map(\.id)) { await measure() }

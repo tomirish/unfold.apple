@@ -29,6 +29,7 @@ struct UsersView: View {
                 }
             }
         }
+        .fillsLate(isEmpty: model.users.isEmpty)
         .inPageColumn()
         .navigationTitle("Users")
         .toolbar {

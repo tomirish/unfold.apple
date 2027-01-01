@@ -32,11 +32,9 @@ struct UpNextPanel: View {
                 if tools != nil { UpNextSettingsRows(upNext: upNext).listSides(top: 8, bottom: 8) } else { UpNextSettingsRows(upNext: upNext) }
             }
         }
+        .fillsLate(isEmpty: upNext.books.isEmpty)
         #if os(iOS)
         .refreshable { await upNext.refresh() }
-        #else
-        // A new list for the first books: into one that stood there empty the Mac puts them as rows of one line, squashed.
-        .id(upNext.books.isEmpty)
         #endif
     }
 
