@@ -238,9 +238,11 @@ public final class BrowseModel {
 
     private var sorted: Shelves? { order == .mostBooks ? now?.byCount : now?.byName }
 
-    /// The last that was worked out, unless it is of another library.
+    /// The last that was worked out, unless it is of another library, or of none of the books there are by now.
     private var now: Worked? {
-        worked.flatMap { $0.source.library == library.current?.id && $0.source.isDownloads == showsDownloadsOnly ? $0 : nil }
+        worked.flatMap {
+            $0.source.library == library.current?.id && $0.source.isDownloads == showsDownloadsOnly && (!$0.source.books.isEmpty || books.isEmpty) ? $0 : nil
+        }
     }
 
     /// The books of the library by name with their shelves, for Discover. Nil while there are only downloads.
