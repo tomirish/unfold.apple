@@ -125,6 +125,17 @@ struct ProfilePageTests {
                          not: ["December", "Earlier", "Longest", "Biggest", "36 h", "marked", "Only Looked"])
     }
 
+    /// On a closed Duo the title under the strip lay behind the small player, with the text a little larger than usual.
+    @Test func theTitleUnderTheStripIsHighEnough() async throws {
+        let window = try show(try await start(.halfAYear()), width: 382, type: .extraExtraLarge)
+        defer { window.isHidden = true }
+        try await expect(window, says: ["Add Photo", "The Long Causeway"])
+        let lines = try Screen.lines(of: window)
+        // Counted from the window's foot.
+        let top = try #require(lines.first { $0.text == "Add Photo" }).place.maxY, title = try #require(lines.first { $0.text == "The Long Causeway" }).place.minY
+        #expect(top - title < 480, "\(top - title)")
+    }
+
     /// The strip of a series' page: another cover open, another title under it.
     @Test func theTitleIsOfTheOpenBook() async throws {
         let strip = StripPlace(), window = try show(try await start(.halfAYear()), strip: strip)

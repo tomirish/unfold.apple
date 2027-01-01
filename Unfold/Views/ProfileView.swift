@@ -35,7 +35,8 @@ struct ProfileView: View {
                         VStack(spacing: 12) { books }.padding(.leading, 24).padding(.top, 12)
                     }
                 } else {
-                    VStack(spacing: 22) {
+                    // On a closed Duo the title under the strip has to end above the small player.
+                    VStack(spacing: 16) {
                         person
                         statsRow
                         VStack(spacing: 12) { books }
@@ -64,7 +65,7 @@ struct ProfileView: View {
     private var name: String { app.credentials?.username ?? "" }
 
     private var person: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 0) {
             VStack(spacing: 4) {
                 if let photo = app.photo { PhotoButton(photo: photo, name: name) }
                 Text(name).font(.title2.bold()).padding(.top, 6).accessibilityAddTraits(.isHeader)
@@ -82,6 +83,7 @@ struct ProfileView: View {
                         .accessibilityElement(children: .combine)
                     }
                 }
+                .padding(.top, 14)
             }
             #if os(iOS)
             SyncNotice(library: library, client: client)
@@ -164,7 +166,7 @@ private struct RecentStrip: View {
     @Environment(\.dynamicTypeSize) private var type
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        VStack(alignment: .leading, spacing: 4) {
             CoverStrip(books: books.map { BookSummary(id: $0.id, title: $0.title, author: "", duration: $0.duration) }, client: client, next: 0, place: place,
                        staysInColumn: staysInColumn, open: open)
             // The strip tells VoiceOver.

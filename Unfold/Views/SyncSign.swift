@@ -92,6 +92,7 @@ struct SyncNotice: View {
                         .background(Color.card, in: .capsule)
                     }
                     .buttonStyle(.plain)
+                    .padding(.top, 14)
                     .accessibilityLabel(status.spoken)
                     .accessibilityHint("Shows more about it")
                 }
