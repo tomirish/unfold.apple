@@ -57,6 +57,12 @@ import Testing
         #expect(recap.years[2026]?.book?.duration == 36_000)
     }
 
+    /// One that is only marked and not in this library has no name here, and none is made up.
+    @Test func aFinishedBookOfAnotherLibraryHasNoMadeUpTitle() throws {
+        let recap = try recap([Heard(id: "a", hours: 4, finished: "2026-12-05")], marked: 1, hasLibrary: false)
+        #expect(recap.finished.map(\.title) == ["Book a", nil])
+    }
+
     @Test func aBookOfUnknownLengthIsNoFact() throws {
         let books = ["a", "b", "c"].map { Heard(id: $0, hours: 4, length: 0, finished: "2026-12-05") }
         let recap = try recap(books)

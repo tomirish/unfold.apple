@@ -36,7 +36,7 @@ struct FinishedBooksPage: View {
             }
             .contentShape(.rect)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(book.title + (book.day.map { ", finished \($0.year == today.year ? $0.wordsInYear : $0.wordsWithYear)" } ?? ""))
+            .accessibilityLabel((book.title ?? "A book that is not in this library") + (book.day.map { ", finished \($0.year == today.year ? $0.wordsInYear : $0.wordsWithYear)" } ?? ""))
         }
         .buttonStyle(.plain)
     }

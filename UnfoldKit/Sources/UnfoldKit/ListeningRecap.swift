@@ -20,7 +20,8 @@ public struct ListeningRecap: Sendable, Equatable {
     /// A book marked finished, heard or not.
     public struct Finished: Sendable, Equatable, Identifiable {
         public let id: String
-        public let title: String
+        /// Nil for one that was only marked and is not in this library: the server tells its mark alone.
+        public let title: String?
         /// Nil when the server doesn't say.
         public let day: CalendarDay?
     }
@@ -88,7 +89,7 @@ public struct ListeningRecap: Sendable, Equatable {
         finished = progress.filter { $0.value.isFinished && told[$0.key]?.isPodcast != true }
             .sorted { ($0.value.finishedAt ?? 0, $0.key) > ($1.value.finishedAt ?? 0, $1.key) }
             .map { id, place in
-                Finished(id: id, title: books(id)?.title ?? told[id]?.title ?? "Untitled",
+                Finished(id: id, title: books(id)?.title ?? told[id]?.title,
                          day: place.finishedAt.map { min(today, CalendarDay(Date(timeIntervalSince1970: $0 / 1000), in: timeZone)) })
             }
 
