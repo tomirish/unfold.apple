@@ -28,7 +28,7 @@ final class AppModel {
     private(set) var sync: SyncModel?
     /// The Library by series, author, narrator and list, and the search over all of it.
     private(set) var browse: BrowseModel?
-    /// What to listen to while no book is in progress. Nil on the Mac and Apple TV, which don't show it.
+    /// What to listen to while no book is in progress. Nil on the Apple TV, which doesn't show it.
     private(set) var discover: DiscoverModel?
     /// The listening record, for Stats and what was heard lately.
     private(set) var stats: StatsModel?
@@ -360,7 +360,7 @@ final class AppModel {
         self.upNext = upNext
         self.ahead = ahead
         self.browse = browse
-        #if os(iOS)
+        #if !os(tvOS)
         discover = DiscoverModel(library: library, browse: browse, upNext: upNext)
         #endif
         self.stats = StatsModel(api: client)

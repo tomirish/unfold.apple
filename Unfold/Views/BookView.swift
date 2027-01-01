@@ -84,13 +84,11 @@ struct BookView: View {
                          extras: [BookFile], @ViewBuilder download: () -> some View) -> some View {
         // All there is of a book without audio. The first is the server's main one.
         let pdf = kind == .pdf ? extras.first(where: \.isPDF) : nil, beside = extras.filter { $0 != pdf }
-        return VStack(spacing: 10) {
-            CoverView(bookID: bookID, client: client, size: 260)
-                .shadow(radius: 12, y: 8)
-                .padding(.bottom, 8)
-            Text(title).font(.title2.bold()).multilineTextAlignment(.center)
-            SeriesLine(bookID: bookID).multilineTextAlignment(.center)
-            Text(byline.dotted(type)).font(.subheadline).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        let cover = CoverView(bookID: bookID, client: client, size: Self.cover).shadow(radius: 12, y: 8)
+        let words = Group {
+            Text(title).font(Self.titleFont.bold())
+            SeriesLine(bookID: bookID)
+            Text(byline.dotted(type)).font(.subheadline).foregroundStyle(.secondary)
             if let pdf {
                 Text((progress?.isFinished == true ? "\(pdf.detail) · Finished" : pdf.detail).dotted(type)).font(.subheadline).foregroundStyle(.secondary)
                 mainButton("Read") { openFile(OpenedBookFile(bookID: bookID, title: title, file: pdf, among: extras)) }
@@ -117,7 +115,11 @@ struct BookView: View {
                 if pdf == nil, let upNext = app.upNext { UpNextButton(bookID: bookID, upNext: upNext) }
             }
             BookButtonsNote(bookID: bookID)
+        }
+        let files = Group {
             if !beside.isEmpty { BookFileRows(bookID: bookID, title: title, files: beside, client: client) }
+        }
+        let finish = Group {
             FinishButton(bookID: bookID, asksToFinish: $asksToFinish,
                          book: MarkedBook(id: bookID, title: title, author: author, duration: length))
                 .font(.subheadline)
@@ -125,14 +127,49 @@ struct BookView: View {
             if let failure = player.failure(of: bookID) {
                 Text(failure).font(.footnote).foregroundStyle(.red)
             }
+        }
+        let about = Group {
             if !summary.isEmpty {
                 Text(summary).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
             }
         }
+        #if os(macOS)
+        // A window has the width for the words beside the cover.
+        return VStack(alignment: .leading, spacing: 10) {
+            HStack(alignment: .top, spacing: 28) {
+                cover
+                VStack(alignment: .leading, spacing: 10) {
+                    words
+                    finish.tintedButtons().frame(maxWidth: .infinity)
+                }
+                .frame(maxWidth: 420)
+            }
+            .padding(.bottom, 8)
+            files
+            about
+        }
+        .padding()
+        .frame(maxWidth: 900, alignment: .leading)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        #else
+        return VStack(spacing: 10) {
+            cover.padding(.bottom, 8)
+            words.multilineTextAlignment(.center)
+            files
+            finish
+            about
+        }
         .padding()
         .frame(maxWidth: 560)
         .frame(maxWidth: .infinity)
+        #endif
     }
+
+    #if os(macOS)
+    private static let cover: CGFloat = 240, titleFont = Font.title
+    #else
+    private static let cover: CGFloat = 260, titleFont = Font.title2
+    #endif
 
     private func mainButton(_ words: String, symbol: String? = nil, action: @escaping () -> Void) -> some View {
         Button(action: action) {

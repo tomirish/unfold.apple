@@ -2,13 +2,16 @@ import SwiftUI
 import UnfoldKit
 
 /// The books in progress, one card on the screen and the others a swipe away. With nothing in
-/// progress, books to begin. On a narrow page this is above the books; a wide one has the player beside them.
+/// progress, books to begin. On a narrow page this is above the books; a wide one has the player beside them. On the Mac
+/// it is above them too, with as many cards beside each other as fit.
 struct CurrentBooks: View {
     let tools: LibraryTools
     @Bindable var navigation: Navigation
     @Environment(AppModel.self) private var app
     @Environment(\.scenePhase) private var phase
+    #if os(iOS)
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    #endif
 
     /// The latest heard first. That is the one in the player, before anything of it was heard too.
     private var ids: [String] {
@@ -32,10 +35,12 @@ struct CurrentBooks: View {
                     strip(cards).onGeometryChange(for: InView.self) { InView(bottom: $0.frame(in: .scrollView(axis: .vertical)).maxY) } action: {
                         if $0 != .edge { navigation.areCardsInView = $0 == .shown }
                     }
+                    #if os(iOS)
                     if cards.count > 1 {
                         PageDots(count: cards.count, page: Binding(get: { cards.firstIndex(of: navigation.deck.chosen ?? "") ?? 0 },
                                                                     set: { page in withAnimation(reduceMotion ? nil : .smooth) { navigation.deck.show(cards[page]) } }))
                     }
+                    #endif
                 }
             } else if let books = app.discover?.books, !books.isEmpty {
                 DiscoverRow(books: Array(books.prefix(12)), tools: tools)
@@ -53,19 +58,41 @@ struct CurrentBooks: View {
         init(bottom: CGFloat) { self = bottom <= 0 ? .gone : bottom < 30 ? .edge : .shown }
     }
 
+    #if os(macOS)
+    private static let gap: CGFloat = 16
+
+    /// As many as have room beside each other, and the edge of the next one where there are more.
+    private static func cardWidth(of count: Int, in width: CGFloat) -> CGFloat {
+        let fitting = max(1, (width / 380).rounded(.down)), next: CGFloat = CGFloat(count) > fitting ? gap + 24 : 0
+        return (width - gap * (fitting - 1) - next) / fitting
+    }
+    #else
+    private static let gap: CGFloat = 0
+    #endif
+
     private func strip(_ cards: [String]) -> some View {
         ScrollView(.horizontal) {
-            LazyHStack(alignment: .top, spacing: 0) {
+            LazyHStack(alignment: .top, spacing: Self.gap) {
                 ForEach(Array(cards.enumerated()), id: \.element.asCard) { place, id in
-                    CurrentCard(id: id, place: cards.count > 1 ? "\(place + 1) of \(cards.count)" : nil, isSeen: isSeen, tools: tools, navigation: navigation)
-                        .padding(.horizontal)
+                    let card = CurrentCard(id: id, place: cards.count > 1 ? "\(place + 1) of \(cards.count)" : nil, isSeen: isSeen, tools: tools, navigation: navigation)
+                    #if os(macOS)
+                    card.padding(14)
+                        .background(.fill.tertiary, in: .rect(cornerRadius: 20))
+                        .containerRelativeFrame(.horizontal) { width, _ in Self.cardWidth(of: cards.count, in: width) }
+                        .padding(.vertical, 8)
+                    #else
+                    card.padding(.horizontal)
                         // Room for the cover's shadow.
                         .padding(.vertical, 8)
                         .containerRelativeFrame(.horizontal)
+                    #endif
                 }
             }
             .scrollTargetLayout()
         }
+        #if os(macOS)
+        .contentMargins(.horizontal, Self.gap, for: .scrollContent)
+        #endif
         .scrollPosition(id: Binding(get: { navigation.deck.chosen?.asCard }, set: { if let card = $0 { navigation.deck.show(card.book) } }))
         .scrollTargetBehavior(.viewAligned(limitBehavior: .alwaysByOne))
         .scrollIndicators(.hidden)
@@ -85,6 +112,7 @@ private extension String {
     var asCard: CardID { CardID(book: self) }
 }
 
+#if os(iOS)
 /// The system's dots. Of many books it draws as many as fit, and VoiceOver goes from one to the other with them.
 private struct PageDots: UIViewRepresentable {
     let count: Int
@@ -116,6 +144,7 @@ private struct PageDots: UIViewRepresentable {
         @objc func moved(_ dots: UIPageControl) { move?(dots.currentPage) }
     }
 }
+#endif
 
 /// A book in progress. The cover and the words open its page; the wide button plays it, and the page stays.
 private struct CurrentCard: View {
@@ -126,7 +155,11 @@ private struct CurrentCard: View {
     let tools: LibraryTools
     let navigation: Navigation
     @Environment(\.dynamicTypeSize) private var type
+    #if os(macOS)
+    @ScaledMetric(relativeTo: .title3) private var scaled: CGFloat = 120
+    #else
     @ScaledMetric(relativeTo: .title3) private var scaled: CGFloat = 146
+    #endif
     private var cover: CGFloat { min(scaled, 190) }
 
     private var title: String {
@@ -296,6 +329,7 @@ private struct DiscoverRow: View {
     }
 }
 
+#if os(iOS)
 /// The right half of a wide Library while nothing is opened there: the player, with the book heard last when none is
 /// loaded. Before any was begun, books to begin.
 struct PlayerHalf: View {
@@ -392,3 +426,4 @@ private struct StartedTile: View {
         .background(Color(.secondarySystemBackground), in: .rect(cornerRadius: 14))
     }
 }
+#endif

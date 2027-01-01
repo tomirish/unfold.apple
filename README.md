@@ -245,10 +245,13 @@ Until 2026-12-31 it was called Unfold, and the code still uses that name.
 
 ## Mac
 
-- A native Mac app on the same code, with the iPad's own pages in a window of the Mac's: in the sidebar Continue
-  Listening, All Books and every list (Series, Authors, Narrators, Lists, Up Next, Downloads, Bookmarks, New, Ebooks)
+- A native Mac app on the same code, with the iPad's own pages in a window of the Mac's: in the sidebar
+  All Books and every list (Series, Authors, Narrators, Lists, Up Next, Downloads, Bookmarks, New, Ebooks)
   with how many there are, then Profile. The order and the hidden lists of an iPhone stay on
   that iPhone: here all of them show, in this order.
+- Above All Books is what you are hearing, a card for each book in progress with Resume on it, and Discover when nothing
+  is begun. In Progress under Filter and Sort has them one below the other.
+- A book's page has the cover at the left and the words at the right.
 - All Books starts as covers, with who wrote each and what is left of it. Point at a cover to play it; a right click
   has what holding it has on the iPhone. What is opened from a page lies on top of it, with Back.
 - In the toolbar: list or covers, Filter and Sort, Refresh, and a search over books, series, authors and narrators.

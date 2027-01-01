@@ -69,20 +69,9 @@ struct MacLibraryView: View {
             stack { SearchView(browse: browse, tools: tools).navigationTitle("Search") }
         } else {
             switch navigation.sidebarPage {
-            case .started:
-                stack {
-                    BookRows(books: library.continueListening, tools: tools)
-                        .overlay {
-                            if library.continueListening.isEmpty {
-                                ContentUnavailableView("No Books Started", systemImage: "play.circle", description: Text("A book you listen to shows up here."))
-                            }
-                        }
-                        .navigationTitle("Continue Listening")
-                        .toolbar { refresh(.books) }
-                }
             case .list(.books):
                 stack {
-                    BooksWall(tools: tools, navigation: navigation, chosen: nil) {} buttons: {}
+                    BooksWall(tools: tools, navigation: navigation, chosen: nil) { CurrentBooks(tools: tools, navigation: navigation) } buttons: {}
                         .navigationTitle(library.current?.name ?? "Library")
                         .toolbar(removing: library.libraries.count > 1 ? .title : nil)
                         .toolbar { booksToolbar }
@@ -171,8 +160,6 @@ private struct MacSidebar: View {
     var body: some View {
         List(selection: $navigation.sidebarRow) {
             Section("Library") {
-                // Until what is being heard stands above the books.
-                Label("Continue Listening", systemImage: "play.circle").tag(SidebarPage.started)
                 row(.books, "All Books")
                 ForEach(ListLayout.sidebar, id: \.self) { row($0, $0.title) }
             }

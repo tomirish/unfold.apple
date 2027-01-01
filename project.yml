@@ -132,6 +132,7 @@ targets:
       - Unfold/Views/KeptList.swift
       - Unfold/Views/LibraryPages.swift
       - Unfold/Views/LibraryRows.swift
+      - Unfold/Views/ListeningView.swift
       - Unfold/Views/MiniPlayerBar.swift
       - Unfold/Views/MoreMenu.swift
       - Unfold/Views/NightTimer.swift
