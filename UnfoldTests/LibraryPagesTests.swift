@@ -28,6 +28,20 @@ struct LibraryPlaceTests {
         #expect(navigation.libraryPage == .books)
     }
 
+    /// In a wide window the system leaves a list open. Coming from another tab the list is still there.
+    @Test func aTapOnTheOpenLibraryGoesToItsMainPage() {
+        let navigation = Navigation(defaults: defaults)
+        navigation.go(to: .series)
+        navigation.tapped(.profile, isWide: true)
+        navigation.tapped(.library, isWide: true)
+        #expect(navigation.tab == .library && navigation.libraryPage == .series)
+        navigation.tapped(.library, isWide: true)
+        #expect(navigation.libraryTop == nil)
+        navigation.isSearching = true
+        navigation.tapped(.library, isWide: true)
+        #expect(navigation.libraryTop == nil)
+    }
+
     /// One choice for the boxes and the line, kept on the device. A list put away while it is shown gives way to the books.
     @Test func aHiddenListIsNoPageUntilItIsBack() {
         let navigation = Navigation(defaults: defaults)

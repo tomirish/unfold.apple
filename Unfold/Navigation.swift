@@ -82,6 +82,13 @@ final class Navigation {
         libraryPage = page
     }
 
+    /// A tab was tapped. The one that is open goes back to its main page: the system sees to that, but not in the half of
+    /// a wide Library.
+    func tapped(_ tapped: MainTab, isWide: Bool) {
+        if isWide, tab == .library, tapped == .library { go(to: .books) }
+        tab = tapped
+    }
+
     /// The downloaded books, from Settings: a list of the Library, or a page of its own where that list is hidden.
     func showDownloads() {
         tab = .library

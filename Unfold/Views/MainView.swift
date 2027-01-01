@@ -48,7 +48,7 @@ struct MainView: View {
     }
 
     private var tabs: some View {
-        TabView(selection: $navigation.tab) {
+        TabView(selection: tab) {
             Tab("Library", systemImage: "books.vertical", value: MainTab.library) {
                 noticed(.library) {
                     if let browse = app.browse {
@@ -73,6 +73,14 @@ struct MainView: View {
             CurrentBookBar(library: library, player: player, client: client) { show($0) }
                 .environment(\.isBarCovered, navigation.isCovered)
                 .matchedTransitionSource(id: "player", in: playerZoom)
+        }
+    }
+
+    private var tab: Binding<MainTab> {
+        Binding { navigation.tab } set: { tapped in
+            let wasSearching = navigation.isSearching
+            navigation.tapped(tapped, isWide: isWide)
+            if wasSearching, !navigation.isSearching { app.browse?.query = "" }
         }
     }
 
