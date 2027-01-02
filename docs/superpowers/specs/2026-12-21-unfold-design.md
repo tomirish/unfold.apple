@@ -20,7 +20,8 @@ Status: all built but slice 6 and what is marked as waiting on a yes.
 3. **Downloads and offline**, with progress synced on reconnect.
 4. **CarPlay and HomeView.** Widgets for the Home Screen and Lock Screen.
 5. **Profile, with what was listened to, and Audiobookshelf's admin tools:** users (list, add, edit type and
-   download permission, reset a password, turn off, delete) and who is listening now; admin only. Planned
+   download permission, reset a password, turn off, delete), who listened last and to what, and a page for each
+   with their numbers and books, where a pencil opens the changes; admin only. Planned
    and waiting on a yes: server backups.
 6. **App Store readiness:** privacy policy and support pages, a review server, the listing. More
    servers and accounts, OpenID sign-in and custom headers for a reverse proxy before publishing.

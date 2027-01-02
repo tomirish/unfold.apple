@@ -116,9 +116,11 @@ Until 2026-12-31 it was called Unfold, and the code still uses that name.
 - A tap on the photo chooses one in Apple's picker, so AudioLibrary sees that photo and no other. A small
   copy without place or camera data stays in the app's own folder, for this account and on this device
   alone. It is never sent anywhere, and Sign Out removes it.
-- Users, for admins, under Server in Settings: who has an account and who is listening now (heard on the server in the last two minutes); add an account with a type
-  and download permission; switch an account off or on, change its type or download permission,
-  reset its password, or delete it after a confirmation. Root can only be changed by root and is
+- Users, for admins, under Server in Settings: who listened last and to what, with who is listening now on top (heard on the
+  server in the last two minutes). A tap shows how many books somebody finished and has in progress, the hours they
+  listened, and their books, the latest first. None of it is kept on the device.
+- Add an account there with a type and download permission. The pencil on somebody's page switches their account off or on,
+  changes its type or download permission, resets its password, or deletes it after a confirmation. Root can only be changed by root and is
   never deleted, and nobody deletes or switches off their own account.
 
 ## Duo polish

@@ -113,7 +113,7 @@ private struct ServerPage: View {
                     #if os(macOS)
                     LabeledContent("Users") { Button("Manage Users…") { openWindow(id: MacUsersWindow.id) } }
                     #else
-                    NavigationLink { UsersView(model: users) } label: {
+                    NavigationLink { UsersView(model: users, client: client) } label: {
                         LabeledContent("Users") { if !users.users.isEmpty { Text("\(users.users.count)") } }
                     }
                     #endif

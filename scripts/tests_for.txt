@@ -60,7 +60,7 @@ Unfold/Views/AppearancePage.swift : AppearanceApp Settings | -
 Unfold/Views/BookFileRows.swift : BookFileApp BookPage EbookApp | -
 Unfold/Views/BookView.swift : @player BookFileApp BookPage FinishApp | -
 Unfold/Views/ChapterSlider.swift : @player | -
-Unfold/Views/CoverPlace.swift : @library AppearanceApp ProfilePage | -
+Unfold/Views/CoverPlace.swift : @library AppearanceApp ProfilePage UsersPage | -
 Unfold/Views/CustomizeLists.swift : OnePage | -
 Unfold/Views/DownloadsView.swift : LibraryPages Settings UpNextApp | -
 Unfold/Views/EbookPages.swift : EbookApp | -
@@ -95,11 +95,11 @@ Unfold/Views/ShelfPages.swift : @library Settings StatsPage | -
 Unfold/Views/SignInView.swift : AccountApp SignInScroll | -
 Unfold/Views/SleepSheet.swift : OpenList PlayerStrip Settings SleepAndHistory | -
 Unfold/Views/StatsBookView.swift : StatsPage | -
-Unfold/Views/StatsParts.swift : StatsPage | -
+Unfold/Views/StatsParts.swift : StatsPage UsersPage | -
 Unfold/Views/StatsView.swift : Menu StatsPage | -
 Unfold/Views/SyncSign.swift : @library ProfilePage Settings | -
 Unfold/Views/UpNextView.swift : KeptList OpenList Settings UpNextApp | -
-Unfold/Views/UsersView.swift : Settings | -
+Unfold/Views/UsersView.swift : Settings UsersPage | -
 
 # Tested by nothing here: the Mac and Apple TV apps' own screens are built by CI, and the rough run is its own test.
 Mac/ : - | -
@@ -158,7 +158,7 @@ UnfoldKit/Sources/UnfoldKit/SleepWatch.swift : @player | @slow
 UnfoldKit/Sources/UnfoldKit/VoiceBoost.swift : ManyFiles PlayerStrip VoiceBoostTap | -
 
 # The package: what a page or two are made of
-UnfoldKit/Sources/UnfoldKit/Admin.swift : Settings | -
+UnfoldKit/Sources/UnfoldKit/Admin.swift : Settings UsersPage | -
 UnfoldKit/Sources/UnfoldKit/AheadDownloads.swift : LibraryPages Settings UpNextApp | -
 UnfoldKit/Sources/UnfoldKit/AllBookmarks.swift : Settings | -
 UnfoldKit/Sources/UnfoldKit/BookmarksModel.swift : LibraryPages OpenList Settings | -

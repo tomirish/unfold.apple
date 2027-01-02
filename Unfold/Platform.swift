@@ -126,6 +126,15 @@ extension View {
         #endif
     }
 
+    /// A large one, also on top of a page with a small one.
+    @ViewBuilder func largeTitle() -> some View {
+        #if os(iOS)
+        navigationBarTitleDisplayMode(.large)
+        #else
+        self
+        #endif
+    }
+
     @ViewBuilder func inlineTitle() -> some View {
         #if os(iOS)
         navigationBarTitleDisplayMode(.inline)

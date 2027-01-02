@@ -27,7 +27,7 @@ struct MacUsersWindow: View {
     var body: some View {
         NavigationStack {
             if let client = app.client, app.credentials?.isAdmin == true {
-                UsersView(model: UsersModel(api: client, myID: app.credentials?.userID ?? ""))
+                UsersView(model: UsersModel(api: client, myID: app.credentials?.userID ?? ""), client: client)
             }
         }
         .frame(minWidth: 420, minHeight: 360)
